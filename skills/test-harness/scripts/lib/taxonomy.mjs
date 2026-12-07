@@ -27,16 +27,17 @@ export const DEPTH_ALIASES = /** @type {Record<string, string>} */ ({ property: 
 /**
  * Source text a proof must not contain for its engine. Finding one means the proof rests on an unproven
  * assumption, so the obligation is reported as a hole instead of a pass. Extend through a pack, never by deleting.
- * @type {Record<string, { forbid: string[], note: string }>}
+ * `forbid` are plain substrings; `patterns` are [name, regular expression source] pairs for spellings a substring misses.
+ * @type {Record<string, { forbid: string[], patterns: Array<[string, string]>, note: string }>}
  */
 export const ENGINES = {
-  lean4: { forbid: ["sorry", "admit", "native_decide"], note: "Any `axiom` declaration is also reported. Check `#print axioms` for the theorem." },
-  verus: { forbid: ["assume(", "admit(", "external_body", "verifier::external", "assume_specification"], note: "SMT-backed: the solver is part of the trusted base." },
-  bend: { forbid: ["@unsafe"], note: "Record the `--verdict` run (Lean-formalised kernel), not the default checker." },
-  dafny: { forbid: ["assume ", "{:axiom}", "{:verify false}"], note: "SMT-backed." },
-  kani: { forbid: ["kani::assume("], note: "Bounded model checking: state the unwind bound in `bounds`." },
-  tla: { forbid: [], note: "Model checking is exhaustive only within the stated bounds. `subject` is always `model`." },
-  other: { forbid: [], note: "Unknown engine: no trusted-base scan is possible, and the report says so." },
+  lean4: { forbid: ["sorry", "admit", "native_decide", "sorryAx", "mkSorry"], patterns: [["axiom", "\\baxiom\\s"], ["unsafe", "\\bunsafe\\s"], ["implemented_by", "implemented_by"]], note: "Any `axiom` declaration is also reported. Check `#print axioms` for the theorem." },
+  verus: { forbid: ["external_body", "verifier::external", "assume_specification"], patterns: [["assume(", "\\bassume\\s*\\("], ["admit(", "\\badmit\\s*\\("]], note: "SMT-backed: the solver is part of the trusted base." },
+  bend: { forbid: ["@unsafe"], patterns: [], note: "Record the `--verdict` run (Lean-formalised kernel), not the default checker. The built-in scan list for Bend is short: add your own under proof.forbid in config.json." },
+  dafny: { forbid: ["{:axiom}"], patterns: [["assume", "\\bassume\\b"], ["{:verify false}", "\\{:verify\\s+false\\}"], ["{:extern}", "\\{:extern"]], note: "SMT-backed." },
+  kani: { forbid: [], patterns: [["assume(", "\\bassume\\s*\\("]], note: "Bounded model checking: state the unwind bound in `bounds`." },
+  tla: { forbid: [], patterns: [], note: "Model checking is exhaustive only within the stated bounds. `subject` is always `model`." },
+  other: { forbid: [], patterns: [], note: "Unknown engine: no trusted-base scan is possible, and the report says so." },
 };
 
 /**

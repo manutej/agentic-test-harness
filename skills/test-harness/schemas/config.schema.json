@@ -31,6 +31,7 @@
       }
     },
     "generated": { "type": "object", "properties": { "require_seed": { "type": "boolean", "default": true } } },
+    "evidence": { "type": "object", "properties": { "uncited_failures": { "enum": ["off", "warn", "require"], "default": "warn", "description": "What to do when a test that cites no obligation fails." } } },
     "proof": {
       "type": "object",
       "properties": {

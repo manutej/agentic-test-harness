@@ -41,6 +41,17 @@ function attrs(raw) {
 }
 
 /**
+ * JU8: how many testcase elements the text holds, counted independently of the reader (comments and CDATA removed).
+ * A report where this differs from the number of parsed cases was not read faithfully and must be refused.
+ * @param {string} xml
+ * @returns {number}
+ */
+export function countTestcaseTags(xml) {
+  const bare = xml.replace(/<!--[\s\S]*?-->/g, "").replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "");
+  return (bare.match(/<testcase[\s/>]/g) ?? []).length;
+}
+
+/**
  * @param {string} xml
  * @returns {TestCase[]}
  */
@@ -69,10 +80,12 @@ export function parseJUnit(xml) {
       if (a.name === "claim" && a.value) cur.claims.push(...a.value.split(/[\s,]+/).filter(Boolean));
       continue;
     }
-    if (name === "failure" || name === "error" || name === "skipped") {
+    // JU7: Surefire writes flakyFailure / flakyError for a test that failed and then passed on a rerun. That is a failure on record.
+    if (name === "failure" || name === "error" || name === "skipped" || name === "flakyFailure" || name === "flakyError" || name === "rerunFailure" || name === "rerunError") {
       const a = attrs(m[3] ?? "");
       /** @type {CaseStatus} */
-      const status = name === "failure" ? "fail" : name === "error" ? "error" : "skipped";
+      const status = name === "skipped" ? "skipped" : name.endsWith("Error") || name === "error" ? "error" : "fail";
+      if (name.startsWith("flaky")) a.message = `failed before passing on a rerun: ${a.message ?? a.type ?? ""}`;
       // the worst verdict wins: error > fail > skipped > pass
       const rank = { pass: 0, skipped: 1, fail: 2, error: 3 };
       if (rank[status] > rank[cur.status]) { cur.status = status; cur.message = a.message ?? a.type ?? ""; }

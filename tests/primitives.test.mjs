@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { canon, hashOf } from "../skills/test-harness/scripts/lib/canon.mjs";
 import { appendChain, containsHead, headOf, readChain, verifyChain } from "../skills/test-harness/scripts/lib/chain.mjs";
-import { decodeEntities, parseJUnit } from "../skills/test-harness/scripts/lib/junit.mjs";
+import { countTestcaseTags, decodeEntities, parseJUnit } from "../skills/test-harness/scripts/lib/junit.mjs";
 
 /** Small seeded generator (mulberry32) so a failing property can be replayed from its seed. @param {number} seed */
 export function rng(seed) {
@@ -167,4 +167,35 @@ test("JU4 text that is not a JUnit report yields zero cases", () => {
 
 test("JU5 a failure inside CDATA output is text, not a verdict", () => {
   assert.equal(parseJUnit(JUNIT)[4].status, "pass");
+});
+
+test("CAN5 known-answer vectors pin the canonical form and the hash (a change here breaks every existing ledger)", () => {
+  assert.equal(canon({ b: [1, "x", null, true], a: { z: 0, y: -0 } }), '{"a":{"y":0,"z":0},"b":[1,"x",null,true]}');
+  assert.equal(hashOf({ a: 1 }), "015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862");
+});
+
+test("CH7 a missing final newline never glues two records together", () => {
+  const f = tmpChain();
+  appendChain(f, { n: 1 });
+  appendChain(f, { n: 2 });
+  writeFileSync(f, readFileSync(f, "utf8").replace(/\n$/, ""));
+  appendChain(f, { n: 3 });
+  const { records, errors } = readChain(f);
+  assert.deepEqual(errors, []);
+  assert.equal(records.length, 3);
+  assert.deepEqual(verifyChain(records), []);
+});
+
+test("JU7 a Surefire test that failed and then passed on a rerun is a failure on record", () => {
+  const flaky = parseJUnit('<testsuite><testcase name="C1_a__x" classname="t"><flakyFailure message="expected true" type="AssertionError"/></testcase><testcase name="C1_b__y" classname="t"><flakyError message="NPE"/></testcase><testcase name="ok" classname="t"/></testsuite>');
+  assert.deepEqual(flaky.map((c) => c.status), ["fail", "error", "pass"]);
+  assert.match(flaky[0].message, /failed before passing on a rerun/);
+});
+
+test("JU8 the reader accounts for every testcase element, and comments and CDATA do not count", () => {
+  const ok = '<testsuite><!-- <testcase name="old"/> --><testcase name="a"/><testcase name="b"><system-out><![CDATA[<testcase name="x"/>]]></system-out></testcase></testsuite>';
+  assert.equal(countTestcaseTags(ok), 2);
+  assert.equal(parseJUnit(ok).length, 2);
+  const broken = '<testsuite><testcase name="[C1.a] x" classname=t><failure message="boom"/></testcase><testcase name="[C1.b] ok"/></testsuite>';
+  assert.notEqual(countTestcaseTags(broken), parseJUnit(broken).length, "an unreadable case shows up as a mismatch");
 });

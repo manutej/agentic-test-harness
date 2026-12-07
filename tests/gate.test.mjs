@@ -210,14 +210,15 @@ function proven(proof, contractEdit) {
   const rec = result("C1.p", "pass", { format: "proof", proof });
   return decide(gateInput({ contract: signed(c), bodies: [...greenLedger(), rec] }));
 }
-const goodProof = { engine: "lean4", statement_sha256: statementHash("theorem no_overlap : P"), forbidden: [] };
+const goodProof = { engine: "lean4", statement_sha256: statementHash("theorem no_overlap : P"), statement_found: true, forbidden: [] };
 
 test("proof: accepted only when it is a proof record, of the contract's statement, by the named engine, with a clean scan", () => {
   assert.equal(proven(goodProof).decision, "commit");
   assert.equal(proven({ ...goodProof, statement_sha256: statementHash("theorem no_overlap : True") }).decision, "reject", "a weaker theorem");
   assert.equal(proven({ ...goodProof, forbidden: ["sorry"] }).decision, "reject", "sorry is a hole");
   assert.equal(proven({ ...goodProof, engine: "verus" }).decision, "reject", "another engine");
-  assert.equal(proven({ engine: "lean4", statement_sha256: goodProof.statement_sha256 }).decision, "reject", "never scanned");
+  assert.equal(proven({ engine: "lean4", statement_sha256: goodProof.statement_sha256, statement_found: true }).decision, "reject", "never scanned");
+  assert.equal(proven({ ...goodProof, statement_found: false }).decision, "reject", "EV9: the proof files do not contain the contract's statement");
   const c = baseContract();
   c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "code", statement: "theorem no_overlap : P" } });
   assert.equal(decide(gateInput({ contract: signed(c), bodies: [...greenLedger(), result("C1.p")] })).decision, "reject", "a passing test is not a proof");
@@ -271,4 +272,37 @@ test("reuse: undeclared work is a warning by default and a failure when required
   cfg.calibration = { fail_first: "off", mutation: { required: false, min_score: 0 } };
   cfg.review.required = false;
   assert.equal(decide(gateInput({ contract: s, config: cfg })).decision, "reject");
+});
+
+test("G3 outside git: there is one shared revision, so the latest run of each check is the one judged", () => {
+  const bodies = [result("C1.a", "fail"), ...greenLedger()].map((b) => ({ ...b, rev: "unversioned" }));
+  const r = decide(gateInput({ bodies, rev: "unversioned" }));
+  assert.equal(r.decision, "commit", "fail, fix, pass is not a flake when nothing can tell the runs apart");
+  assert.ok(r.notes.some((n) => n.startsWith("HOLE: not a git repository")));
+  const stillRed = [...greenLedger(), result("C1.a", "fail")].map((b) => ({ ...b, rev: "unversioned" }));
+  assert.equal(decide(gateInput({ bodies: stillRed, rev: "unversioned" })).decision, "reject", "the latest run failed");
+});
+
+test("G4: evidence for a removed obligation is refused under the same contract, and ignored once a person re-signs a new one", () => {
+  const input = gateInput();
+  const hashNow = decide(input).contract_sha256;
+  const stray = (/** @type {string} */ sha) => [...greenLedger(), result("C7.a", "pass", { contract_sha256: sha })];
+  assert.equal(decide(gateInput({ bodies: stray(hashNow) })).decision, "invalid");
+  assert.equal(decide(gateInput({ bodies: stray("f".repeat(64)) })).decision, "commit");
+});
+
+test("G6: what weakens the result is said out loud: settings, missing lock, switch-signed contract, uncited failures", () => {
+  const c = signed(baseContract());
+  c.signature.via = "no-terminal";
+  const bodies = [...greenLedger(), { kind: "uncited", rev: REV, source_key: "pytest:r.xml", total: 3, failed: 2, names: ["a", "b"] }];
+  const r = decide(gateInput({ contract: c, bodies, notes: ["NO LOCK: .harness/lock.json is missing"] }));
+  assert.equal(r.decision, "commit");
+  for (const needle of ["Gate settings:", "NO LOCK", "signed without a terminal", "2 test case(s) that cite no obligation FAILED"]) assert.ok(r.notes.some((n) => n.includes(needle)), needle);
+  const cfg = strict();
+  cfg.calibration = { fail_first: "off", mutation: { required: false, min_score: 0 } };
+  cfg.review.required = false;
+  cfg.evidence = { uncited_failures: "require" };
+  assert.equal(decide(gateInput({ bodies, config: cfg })).decision, "reject", "in the strict profile an uncited failure fails the gate");
+  const later = [...bodies, { kind: "uncited", rev: REV, source_key: "pytest:r.xml", total: 3, failed: 0, names: [] }];
+  assert.equal(decide(gateInput({ bodies: later, config: cfg })).decision, "commit", "the latest report from the same source replaces the earlier count");
 });

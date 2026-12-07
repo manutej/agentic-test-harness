@@ -39,18 +39,26 @@ Pass every source file the proof depends on with repeated `--proof-file`. The ha
 
 1. stores the hash of the contract's statement with the record, so a proof recorded before the statement changed
    stops counting;
-2. scans the source for constructs that skip the work, and reports the obligation as failed if it finds one;
-3. requires the engine to be the one the contract names.
+2. requires the statement's text to appear in one of the proof files (whitespace aside), so a checker run on some
+   other theorem is not accepted. Write the statement in the contract exactly as it appears in the proof;
+3. scans the source for constructs that skip the work, and reports the obligation as failed if it finds one;
+4. requires the engine to be the one the contract names.
 
 | Engine | Subject it usually proves | Reported as an unproven assumption | Notes |
 |---|---|---|---|
-| Lean 4 | model | `sorry`, `admit`, `native_decide`, any `axiom` declaration | Also run `#print axioms <theorem>` and read the list. |
-| Verus | code (Rust) | `assume(`, `admit(`, `external_body`, `verifier::external`, `assume_specification` | SMT-backed: the solver is part of what you trust. |
-| Bend | model | `@unsafe` | Record the `--verdict` run. The scan list for Bend is short; review the proof's open obligations by hand. |
-| Dafny | code or model | `assume `, `{:axiom}`, `{:verify false}` | SMT-backed. |
-| Kani | code (Rust), bounded | `kani::assume(` | State the unwind bound. |
+| Lean 4 | model | `sorry`, `admit`, `native_decide`, `sorryAx`, any `axiom` or `unsafe` declaration, `implemented_by` | Also run `#print axioms <theorem>` and read the list. |
+| Verus | code (Rust) | `assume(...)`, `admit(...)`, `external_body`, `verifier::external`, `assume_specification` | SMT-backed: the solver is part of what you trust. |
+| Bend | model | `@unsafe` | Record the `--verdict` run. The built-in list for Bend is short: add your own markers (below). |
+| Dafny | code or model | `assume`, `{:axiom}`, `{:verify false}`, `{:extern}` | SMT-backed. |
+| Kani | code (Rust), bounded | `assume(...)` | State the unwind bound. |
 | TLA+ / TLC | model, bounded | none scanned | Always `subject: model`; exhaustive only within the model size. |
 | other | unknown | nothing can be scanned | The report says so. |
+
+A team can add markers per engine in `.harness/config.json`; the built-in list can be extended, never shortened:
+
+```json
+{ "format": "ath-config/v1", "proof": { "forbid": { "bend": ["TODO", "@axiom"] } } }
+```
 
 The scan is a text search. It catches the honest mistake and the lazy shortcut. It does not catch a determined
 attempt to hide an assumption, and it can flag the word inside a comment. Treat a clean scan as necessary, not

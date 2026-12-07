@@ -8,7 +8,8 @@
   "properties": {
     "id": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
     "prev": { "type": "string", "pattern": "^([0-9a-f]{64})?$" },
-    "kind": { "enum": ["result", "mutation", "review", "failfirst", "judgement"] },
+    "kind": { "enum": ["result", "mutation", "review", "failfirst", "judgement", "uncited"] },
+    "contract_sha256": { "type": "string", "description": "The contract this record was made under." },
     "rev": { "type": "string", "description": "Commit, plus +dirty.<digest> when the tree has uncommitted changes; 'unversioned' outside git." },
     "target": { "type": "string", "description": "An obligation id or a kept key." },
     "verdict": { "enum": ["pass", "fail", "error", "unknown", "skipped"] },

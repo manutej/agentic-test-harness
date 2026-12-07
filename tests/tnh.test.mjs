@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decide } from "../skills/test-harness/scripts/lib/gate.mjs";
 import { exportTnh } from "../skills/test-harness/scripts/lib/tnh.mjs";
-import { REV, baseContract, gateInput, greenLedger, result } from "./helpers.mjs";
+import { REV, baseContract, gateInput, greenLedger, result, strict } from "./helpers.mjs";
 
 const review = (/** @type {string} */ lens, score = 0.9, confidence = 0.8) => ({ kind: "review", rev: REV, lens, score, confidence, reviewer: "reviewer-1" });
 /** @param {Array<Record<string, unknown>>} bodies @param {Array<Record<string, unknown>>} [keptBodies] */
@@ -49,4 +49,48 @@ test("TN3: a hole is listed as not mapped and is never exported as a passing len
   assert.ok(x.unmapped.some((u) => u.startsWith("C1.h")));
   assert.equal(x.lensYaml.includes('id: "C1.h"'), false);
   assert.equal("C1.h" in /** @type {any} */ (x.bundle).critical, false);
+});
+
+test("TN4: the export is never greener than the gate: calibration and review failures arrive as a failing critical lens", () => {
+  const cfg = strict();
+  cfg.review.weights = { "claim-coverage": 2 };
+  const bodies = [
+    ...greenLedger(),
+    ...["C1.a", "C1.b", "C2.a"].map((target) => ({ kind: "failfirst", rev: REV, target, base_rev: "base", verdict: "fail" })),
+    { kind: "mutation", rev: REV, totals: { killed: 1, survived: 9, timeout: 0, no_coverage: 0 }, kills_by_target: {} },
+    { kind: "review", rev: REV, lens: "claim-coverage", score: 0.2, confidence: 1, reviewer: "r1" },
+    { kind: "review", rev: REV, lens: "claim-coverage", score: 0.95, confidence: 1, reviewer: "r2" },
+    { kind: "review", rev: REV, lens: "oracle-honesty", score: 0.8, confidence: 0.5, reviewer: "r2" },
+  ];
+  const input = gateInput({ bodies, config: cfg });
+  const report = decide(input);
+  assert.equal(report.decision, "reject");
+  const x = exportTnh({ contract: input.contract, report, ledger: input.ledger, hardStop: new Set(), before: 1, tau: cfg.review.tau, weights: cfg.review.weights });
+  assert.ok(x.ok);
+  if (!x.ok) return;
+  const bundle = /** @type {any} */ (x.bundle);
+  assert.equal(bundle.critical.harness_gate.exit_code, 1);
+  assert.match(bundle.critical.harness_gate.stdout, /mutation score/);
+  assert.ok(x.lensYaml.includes('id: "harness_gate"'));
+  assert.ok(x.lensYaml.includes('{ id: "claim-coverage", weight: 2.0'), "the configured weight is carried");
+  // every review counts, combined the way the gate combines them
+  const w = /** @type {Record<string, number>} */ (cfg.review.weights);
+  let num = 0;
+  let den = 0;
+  for (const [lens, s] of Object.entries(bundle.soft)) { const wt = w[lens] ?? 1; num += wt * s.confidence * s.score; den += wt * s.confidence; }
+  assert.ok(Math.abs(num / den - /** @type {number} */ (report.soft.score)) < 1e-12, "tnh's weighted mean equals the gate's review score");
+  for (const s of Object.values(bundle.soft)) assert.ok(s.confidence <= 1 && s.confidence >= 0);
+});
+
+test("TN3-TN4: an expired hole is a failure in the export; --before must be a whole number", () => {
+  const input = gateInput({ bodies: [...greenLedger(), review("claim-coverage")], asOf: "2027-06-01" });
+  const report = decide(input);
+  assert.equal(report.decision, "reject");
+  const x = exportTnh({ contract: input.contract, report, ledger: input.ledger, hardStop: new Set(), before: 1, tau: 0.75 });
+  assert.ok(x.ok);
+  if (x.ok) {
+    assert.equal(/** @type {any} */ (x.bundle).critical["C1.h"].exit_code, 1);
+    assert.equal(x.unmapped.some((u) => u.startsWith("C1.h")), false);
+  }
+  assert.equal(exportTnh({ contract: input.contract, report, ledger: input.ledger, hardStop: new Set(), before: 2.5, tau: 0.75 }).ok, false);
 });

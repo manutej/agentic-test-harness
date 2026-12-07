@@ -2,16 +2,18 @@
 /**
  * Evidence: turning what a tool printed into records the gate can read. Nothing here runs a test.
  * Every adapter is fail-closed: when a report cannot be understood, the result is an error, never a pass.
- * Laws: EV1 zero cases is never a pass · EV2 the worst case decides the verdict · EV3 a skipped case is not a pass ·
- *       EV4 a case that cites an unknown id is refused · EV5 mutation timeouts and uncovered mutants are not kills ·
- *       EV6 a proof that leans on a forbidden construct is not a pass.
+ * Laws (the same ids as docs/ONTOLOGY.md): EV1 zero cases is never a pass · EV2 the worst case decides the verdict ·
+ *       EV3 a report is grouped by the obligations its test names cite · EV4 a forced target takes every case ·
+ *       EV5 only a killed mutant is a kill; everything else that is a real mutant counts against the score ·
+ *       EV6 a proof that leans on a forbidden construct is not a pass · EV7 which spellings count as a citation ·
+ *       EV8 the revision follows content, not the index · EV9 a proof record is tied to its statement's text.
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { sha256 } from "./canon.mjs";
 import { citations, citationForms } from "./contract.mjs";
-import { decodeEntities, parseJUnit } from "./junit.mjs";
+import { countTestcaseTags, decodeEntities, parseJUnit } from "./junit.mjs";
 import { ENGINES } from "./taxonomy.mjs";
 
 /** @typedef {import("./types.mjs").CaseRef} CaseRef */
@@ -46,27 +48,34 @@ export function countsOf(cases) {
 
 /**
  * Group the cases of a JUnit report by the ids their names cite.
+ * EV7: which spellings count.
+ *   "[C1.a] title"  at the start of the test name: always deliberate; an unknown id is reported as unknown
+ *   "[C1.a]"        elsewhere, and "C1_a__": a citation only when the claim (or kept key) exists, so pytest's
+ *                   parametrize ids ("[HTTP1.1]") and names like SHA256_hash__ are left alone
  * @param {string} xml
- * @param {{ known: Set<string>, forcedTarget?: string }} opts `known` holds every obligation id and kept key
- * @returns {{ byTarget: Map<string, CaseRef[]>, total: number, uncited: string[], unknown: string[], duration_ms: number }}
+ * @param {{ known: Set<string>, forcedTarget?: string, retired?: Set<string> }} opts `known` holds every obligation id and live kept key; `retired` kept keys are dropped silently
+ * @returns {{ byTarget: Map<string, CaseRef[]>, total: number, uncited: CaseRef[], unknown: string[], duration_ms: number, dropped: number }}
  */
 export function groupJUnit(xml, opts) {
   const cases = parseJUnit(xml);
   /** @type {Map<string, CaseRef[]>} */
   const byTarget = new Map();
-  /** @type {string[]} */
+  /** @type {CaseRef[]} */
   const uncited = [];
   const unknown = new Set();
+  const retired = opts.retired ?? new Set();
   const claimIds = new Set([...opts.known].filter((id) => id.includes(".")).map((id) => id.split(".")[0]));
+  /** @param {string} id */
+  const plausible = (id) => opts.known.has(id) || retired.has(id) || claimIds.has(id.split(".")[0]);
   let duration = 0;
   for (const c of cases) {
     duration += c.time_ms;
     const label = c.classname ? `${c.classname} › ${c.name}` : c.name;
-    const forms = citationForms(label);
-    // EV7: an identifier-style name only counts as a citation when its claim exists; a deliberate one is never ignored
-    const identifier = forms.identifier.filter((id) => opts.known.has(id) || claimIds.has(id.split(".")[0]));
-    const ids = opts.forcedTarget ? [opts.forcedTarget] : [...new Set([...forms.explicit, ...identifier, ...c.claims])];
-    if (ids.length === 0) { uncited.push(label); continue; }
+    const own = citationForms(c.name);
+    const whole = citationForms(label);
+    const cited = [...own.leading, ...whole.explicit.filter(plausible), ...whole.identifier.filter(plausible), ...c.claims];
+    const ids = (opts.forcedTarget ? [opts.forcedTarget] : [...new Set(cited)]).filter((id) => !retired.has(id));
+    if (ids.length === 0) { uncited.push({ name: label, status: c.status }); continue; }
     for (const id of ids) {
       if (!opts.known.has(id)) { unknown.add(id); continue; }
       const list = byTarget.get(id) ?? [];
@@ -74,7 +83,7 @@ export function groupJUnit(xml, opts) {
       byTarget.set(id, list);
     }
   }
-  return { byTarget, total: cases.length, uncited, unknown: [...unknown].sort(), duration_ms: duration };
+  return { byTarget, total: cases.length, uncited, unknown: [...unknown].sort(), duration_ms: duration, dropped: Math.abs(countTestcaseTags(xml) - cases.length) };
 }
 
 /**
@@ -109,7 +118,8 @@ export function readMutationElements(doc) {
     for (const m of mutants) {
       if (!m || typeof m !== "object") continue;
       seen++;
-      const status = String(m.status ?? "");
+      const raw = String(m.status ?? "");
+      const status = { killed: "Killed", survived: "Survived", timeout: "Timeout", nocoverage: "NoCoverage", compileerror: "CompileError", runtimeerror: "RuntimeError", ignored: "Ignored" }[raw.toLowerCase()] ?? raw;
       if (status === "Killed") {
         totals.killed++;
         const by = Array.isArray(m.killedBy) ? m.killedBy : [];
@@ -123,7 +133,7 @@ export function readMutationElements(doc) {
         survivors.push({ id: String(m.id ?? ""), file: path, line: Number.isFinite(line) ? line : 0, mutator: String(m.mutatorName ?? ""), status });
       } else if (status === "CompileError" || status === "RuntimeError") totals.invalid++;
       else if (status === "Ignored") totals.ignored++;
-      else totals.pending++; // "Pending" and anything unrecognised: not evidence of anything
+      else totals.pending++; // "Pending" and anything unrecognised: counted as not killed
     }
   }
   if (seen === 0) return { ok: false, message: "the mutation report contains no mutants: refusing to record a score" };
@@ -148,7 +158,7 @@ export function readPitXml(xml) {
   const text = (block, tag) => { const m = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(block); return m ? decodeEntities(m[1].trim()) : ""; };
   for (const m of xml.matchAll(/<mutation\b([^>]*)>([\s\S]*?)<\/mutation>/g)) {
     seen++;
-    const status = (/status\s*=\s*["']([A-Z_]+)["']/.exec(m[1]) ?? ["", ""])[1];
+    const status = (/status\s*=\s*["']([A-Za-z_]+)["']/.exec(m[1]) ?? ["", ""])[1].toUpperCase();
     const body = m[2];
     if (status === "KILLED") {
       totals.killed++;
@@ -159,8 +169,8 @@ export function readPitXml(xml) {
       else totals.no_coverage++;
       const line = Number(text(body, "lineNumber"));
       survivors.push({ id: `${text(body, "mutatedClass")}:${text(body, "lineNumber")}`, file: text(body, "sourceFile"), line: Number.isFinite(line) ? line : 0, mutator: text(body, "mutator").split(".").pop() ?? "", status });
-    } else if (status === "NON_VIABLE" || status === "MEMORY_ERROR" || status === "RUN_ERROR") totals.invalid++;
-    else totals.pending++; // NOT_STARTED, STARTED and anything unrecognised: not evidence of anything
+    } else if (status === "NON_VIABLE") totals.invalid++;
+    else totals.pending++; // MEMORY_ERROR, RUN_ERROR, NOT_STARTED, STARTED and anything unrecognised: counted as not killed
   }
   if (seen === 0) return { ok: false, message: "not a PIT mutations.xml report, or it contains no mutants: refusing to record a score" };
   return { ok: true, totals, survivors, kills_by_target: kills };
@@ -172,7 +182,7 @@ export function readPitXml(xml) {
  * @returns {number} 0..1, or 0 when nothing was measured
  */
 export function mutationScore(t) {
-  const denom = (t.killed ?? 0) + (t.survived ?? 0) + (t.timeout ?? 0) + (t.no_coverage ?? 0);
+  const denom = (t.killed ?? 0) + (t.survived ?? 0) + (t.timeout ?? 0) + (t.no_coverage ?? 0) + (t.pending ?? 0);
   return denom === 0 ? 0 : (t.killed ?? 0) / denom;
 }
 
@@ -186,31 +196,52 @@ export function mutationScore(t) {
 export function scanProof(engine, text, extra = []) {
   const policy = ENGINES[engine] ?? ENGINES.other;
   const found = [...new Set([...policy.forbid, ...extra])].filter((tok) => text.includes(tok));
-  if (engine === "lean4" && /^\s*(?:private\s+|protected\s+)?axiom\s/m.test(text)) found.push("axiom");
+  for (const [name, source] of policy.patterns) if (!found.includes(name) && new RegExp(source).test(text)) found.push(name);
   return found;
 }
 
 /**
- * The revision evidence is bound to: the commit, plus a digest of uncommitted changes outside .harness/.
- * Evidence recorded for one revision never counts for another.
+ * EV9: a proof record is tied to its statement only if the statement's text is in the proof source.
+ * Whitespace is collapsed on both sides; nothing else is forgiven.
+ * @param {string} statement
+ * @param {string[]} sources
+ * @returns {boolean}
+ */
+export function statementInSources(statement, sources) {
+  const flat = (/** @type {string} */ s) => s.replace(/\s+/g, " ").trim();
+  const want = flat(statement);
+  return want !== "" && sources.some((s) => flat(s).includes(want));
+}
+
+/**
+ * The revision evidence is bound to: the commit, plus a digest of the content of every path that differs from it
+ * (tracked, staged or not, and untracked-but-not-ignored), anywhere in the repository, outside this root's .harness/.
+ * EV8: staging a file does not move the revision; editing one does; a git failure is an error, never a clean tree.
  * @param {string} cwd
  * @returns {string}
  */
 export function currentRev(cwd) {
-  const git = (/** @type {string[]} */ args) => spawnSync("git", args, { cwd, encoding: "utf8" });
+  /** @param {string[]} args @param {string} [dir] */
+  const git = (args, dir = cwd) => spawnSync("git", args, { cwd: dir, encoding: "utf8", maxBuffer: 1024 * 1024 * 1024 });
   const head = git(["rev-parse", "HEAD"]);
-  if (head.status !== 0) return "unversioned";
+  if (head.error || head.status !== 0) return "unversioned";
   const sha = head.stdout.trim();
-  const status = git(["status", "--porcelain", "--", ".", ":(exclude).harness"]);
-  const dirty = status.status === 0 ? status.stdout : "";
-  if (dirty.trim() === "") return sha;
-  const diff = git(["diff", "HEAD", "--", ".", ":(exclude).harness"]);
-  // a new file git does not track yet has no diff, so its content is hashed directly: editing it must change the revision
-  const others = git(["ls-files", "--others", "--exclude-standard", "-z", "--", ".", ":(exclude).harness"]);
   const top = git(["rev-parse", "--show-toplevel"]).stdout.trim();
-  const base = git(["rev-parse", "--show-prefix"]).stdout.trim();
-  const untracked = (others.stdout ?? "").split("\0").filter(Boolean).sort().map((f) => {
-    try { return `${f}:${sha256(readFileSync(join(top, base, f)))}`; } catch { return `${f}:unreadable`; }
-  });
-  return `${sha}+dirty.${sha256([dirty, diff.stdout ?? "", ...untracked].join("\n")).slice(0, 12)}`;
+  const prefix = git(["rev-parse", "--show-prefix"]).stdout.trim();
+  const scope = ["--", ".", `:(exclude)${prefix}.harness`];
+  const changed = git(["diff", "HEAD", "--name-only", "-z", ...scope], top);
+  const others = git(["ls-files", "--others", "--exclude-standard", "-z", ...scope], top);
+  for (const r of [changed, others]) if (r.error || r.status !== 0) throw new Error(`could not read the git state of ${top}: ${r.error ? r.error.message : (r.stderr ?? "").trim()}`);
+  const paths = [...new Set([...changed.stdout.split("\0"), ...others.stdout.split("\0")].filter(Boolean))].sort();
+  if (paths.length === 0) return sha;
+  /** @param {string} abs @returns {string} */
+  const digest = (abs) => {
+    try {
+      const st = statSync(abs);
+      if (!st.isDirectory()) return sha256(readFileSync(abs));
+      // an untracked directory git reports as one entry (a nested repository): hash what is in it, without its .git
+      return sha256(readdirSync(abs).filter((n) => n !== ".git").sort().map((n) => `${n}:${digest(join(abs, n))}`).join("\n"));
+    } catch { return "absent"; }
+  };
+  return `${sha}+dirty.${sha256(paths.map((p) => `${p}:${digest(join(top, p))}`).join("\n")).slice(0, 12)}`;
 }

@@ -26,17 +26,17 @@ Harness                                   global laws G1-G7
 │   ├── signature                         SG1-SG3
 │   └── citation                          CT1-CT3
 ├── Evidence                              what the tools printed
-│   ├── canonical form                    CAN1-CAN4
-│   ├── chain                             CH1-CH6
-│   ├── report readers                    JU1-JU6, EV3-EV5, EV7
+│   ├── canonical form                    CAN1-CAN5
+│   ├── chain                             CH1-CH8
+│   ├── report readers                    JU1-JU8, EV3-EV5, EV7
 │   ├── verdict                           EV1-EV2
-│   ├── proof scan                        EV6
+│   ├── proof scan and statement tie      EV6, EV9
 │   └── revision                          EV8
 ├── Gate                                  the pure decision (holds G1-G7)
 ├── Rails                                 kept · calibration · quarantine (decided inside the gate: G5, G6)
 ├── Reuse                                 PK1-PK5
-├── Export (to tnh)                       TN1-TN3
-└── Command line                          X1-X4, and the interface laws I1-I5
+├── Export (to tnh)                       TN1-TN4
+└── Command line                          X1-X8, and the interface laws I1-I5
 ```
 
 ## Global laws
@@ -46,7 +46,7 @@ Harness                                   global laws G1-G7
 | G1 | Determinism: the same inputs give the same report, byte for byte. | example | `tests/gate.test.mjs` |
 | G2 | Veto dominance: one failed obligation means no commit, whatever else is green. | generated | `tests/gate.test.mjs` |
 | G3 | Evidence or hole: every active obligation is passed by evidence at this revision, or is a signed, unexpired hole. | example | `tests/gate.test.mjs` |
-| G4 | No self-approval: unsigned, edited, rolled-back or unknown inputs are invalid; an author's review does not count. | example | `tests/gate.test.mjs` |
+| G4 | No silent self-approval: unsigned, edited, rolled-back or unknown inputs are invalid, and an author's review does not count. What only a person may do (sign, retire a kept case, judge a policy) is refused without a terminal; done through the test switch, the report says so. | example | `tests/gate.test.mjs` |
 | G5 | Kept stays kept: every kept case that was not retired passes at this revision. | example | `tests/gate.test.mjs` |
 | G6 | Weaker is louder: holes, quarantines, missing calibration and assumptions are always listed. | example | `tests/gate.test.mjs` |
 | G7 | Order: the order of unrelated ledger records never changes the decision. | generated | `tests/gate.test.mjs` |
@@ -101,20 +101,26 @@ Harness                                   global laws G1-G7
 | CH4 | Appending to a chain that does not verify is refused. | example | `tests/primitives.test.mjs` |
 | CH5 | Truncation is detected against an anchored head. | example | `tests/primitives.test.mjs` |
 | CH6 | A caller cannot supply its own id or link. | example | `tests/primitives.test.mjs` |
+| CH7 | A missing final newline never glues two records together. | example | `tests/primitives.test.mjs` |
+| CH8 | Two writers cannot interleave: an append holds an exclusive lock. | example | `tests/cli.test.mjs` |
+| CAN5 | Known-answer vectors pin the canonical form and the hash. | example | `tests/primitives.test.mjs` |
 | JU1 | A test case with no verdict child is a pass. | example | `tests/primitives.test.mjs` |
 | JU2 | Failure, error and skipped are not passes. | example | `tests/primitives.test.mjs` |
 | JU3 | Entities in names are decoded. | example | `tests/primitives.test.mjs` |
 | JU4 | Text that is not a JUnit report yields zero cases. | example | `tests/primitives.test.mjs` |
 | JU5 | Text inside CDATA or comments is never read as a test case or a verdict. | example | `tests/primitives.test.mjs` |
 | JU6 | A `claim` property inside a test case is a citation; a suite-level one is not. | example | `tests/ledger.test.mjs` |
+| JU7 | A test that failed and then passed on a rerun (`flakyFailure`, `flakyError`) is a failure on record. | example | `tests/primitives.test.mjs` |
+| JU8 | The reader accounts for every `testcase` element; a mismatch means the report is refused. | example | `tests/primitives.test.mjs` |
 | EV1 | Zero cases is an error, never a pass. | example | `tests/ledger.test.mjs` |
 | EV2 | The worst case decides: error over fail over skipped over pass. | example | `tests/ledger.test.mjs` |
 | EV3 | A report is grouped by the obligations its test names cite (real pytest output; hand-written Surefire and Gradle layouts). | example | `tests/ledger.test.mjs` |
 | EV4 | A forced target takes every case in the report. | example | `tests/ledger.test.mjs` |
 | EV5 | Only a killed mutant is a kill; timeouts and uncovered mutants count against the score. | example | `tests/ledger.test.mjs` |
 | EV6 | A proof source that skips the work is caught, per engine. | example | `tests/ledger.test.mjs` |
-| EV7 | An identifier-style name counts as a citation only when its claim exists; a bracket citation is never ignored. | example | `tests/ledger.test.mjs` |
-| EV8 | The revision changes when tracked or untracked content outside `.harness/` changes, and not when `.harness/` does. | example | `tests/ledger.test.mjs` |
+| EV7 | A leading bracket citation is always deliberate; any other spelling counts only when its claim exists, so parameter ids and ordinary names are left alone. A retired kept key is dropped quietly. | example | `tests/ledger.test.mjs` |
+| EV8 | The revision changes when tracked or untracked content anywhere outside `.harness/` changes; not when `.harness/` changes or a file is merely staged; a git failure is an error, never a clean tree. | example | `tests/ledger.test.mjs` |
+| EV9 | A proof record is tied to its statement only when the statement's text is in the proof source. | example | `tests/ledger.test.mjs` |
 
 ## Reuse
 
@@ -133,6 +139,7 @@ Harness                                   global laws G1-G7
 | TN1 | Every gated obligation and kept case becomes one critical lens; every review lens becomes one soft lens. | example | `tests/tnh.test.mjs` |
 | TN2 | An invalid gate, or a gate with no review, is not exported. | example | `tests/tnh.test.mjs` |
 | TN3 | Holes and quarantines are listed as not mapped, never exported as passing. | example | `tests/tnh.test.mjs` |
+| TN4 | The export is never greener than the gate: a critical lens carries the gate's own decision, and reviews are combined as the gate combines them. | example | `tests/tnh.test.mjs` |
 
 ## Command line
 
@@ -142,6 +149,10 @@ Harness                                   global laws G1-G7
 | X2 | `sign` refuses when there is no terminal. | example | `tests/cli.test.mjs` |
 | X3 | A report with no cases, no citations or an unknown deliberate citation writes nothing to the ledger. | example | `tests/cli.test.mjs` |
 | X4 | The documentation, the schemas and the vocabulary in code do not drift apart. | example | `tests/docs.test.mjs` |
+| X5 | Options are never dropped silently: an unknown option or a missing value is refused. | example | `tests/cli.test.mjs` |
+| X6 | Run through a symbolic link, the CLI still runs. | example | `tests/cli.test.mjs` |
+| X7 | A report the reader cannot fully account for is refused whole. | example | `tests/cli.test.mjs` |
+| X8 | A command that could not be started is refused, not recorded as evidence. | example | `tests/cli.test.mjs` |
 
 ## Holes
 
@@ -153,6 +164,8 @@ Stated the way the harness asks its users to state them.
 | HOLE-XCHECK | No second implementation cross-checks the gate (for example a Haskell `decide` run against the same ledgers). | maintainers | 2027-03-31 |
 | HOLE-JAVA | Java report readers are tested on hand-written fixtures, not real Surefire, Gradle or PIT output. The CI job `java-example` is the first real run. | maintainers | first CI run |
 | HOLE-TNH | The tnh export was checked by hand against the tnh binary (commit f569e41: `validate` accepts it; `cycle` agrees on one committing and one rejecting example). It is not checked in CI, because tnh is a private repository. | maintainers | when tnh is public |
-| HOLE-SIGN | The CLI cannot prove a person signed. Mitigation is review of `contract.json` (CODEOWNERS). | by design | — |
+| HOLE-SIGN | The CLI cannot prove a person signed, retired a kept case or recorded a judgement: it refuses without a terminal, but whoever can write `.harness/` can write those records by hand. Mitigation is review of `.harness/` (CODEOWNERS) and `harness lock --check` in CI. | by design | — |
+| HOLE-CONFIG | `config.json` is not signed. Relaxing it is reported by `lock --check` and in every gate report ("Gate settings"), not refused. | by design | — |
+| HOLE-WINDOWS | Not run on Windows. `harness run` starts commands through a shell there; this path is untested. | maintainers | first CI run |
 | HOLE-RECORD | A report is recorded as given; the CLI cannot know it came from a real run. Mitigation is recording in CI. | by design | — |
 | HOLE-LIVE | The Copilot and Claude packaging was not exercised in a live agent session. | maintainers | first team use |

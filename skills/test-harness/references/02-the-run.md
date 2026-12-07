@@ -98,7 +98,10 @@ harness record --format junit --file target/surefire-reports --seed 20261207 --t
 
 `--file` takes a report or a directory of `.xml` reports, and may be repeated. Each test case is evidence for the
 obligations its name cites. The command refuses a report with no cases, a report where nothing cites an obligation,
-and a deliberate `[X9.a]` citation of an id that is not in the contract.
+a report it cannot read completely, and a leading `[X9.a]` citation of an id that is not in the contract.
+
+A failing test that cites no obligation gates nothing. The command names such tests, and the gate reports them
+(under `"evidence": { "uncited_failures": "require" }`, which `init --strict` sets, they fail the gate).
 
 Other ways to record:
 
@@ -167,7 +170,7 @@ harness keep add --title "touching slots are not a double booking" --target C1.a
 harness keep list
 harness keep retire --key K1 --reason "feature removed" --by "Ana Souza"
 
-harness quarantine add --target C5.a --reason "depends on wall-clock time" --owner "ana" --expires 2027-01-15
+harness quarantine add --target C5.a --reason "depends on wall-clock time" --owner "ana" --expires 2027-01-15   # 90 days at most
 
 harness capture --kind lesson --id touching-intervals --title "Touching intervals are not overlaps" \
   --summary "Half-open slots that touch do not overlap; test the boundary." --tags interval,boundary --from notes/touching.md
@@ -187,7 +190,9 @@ harness lock --check    # in CI: fail when the contract or a pack drifted since 
   "reuse": { "require": "warn" },
   "calibration": { "fail_first": "warn", "mutation": { "required": false, "min_score": 0.6 } },
   "review": { "required": false, "min_reviewers": 1, "tau": 0.75, "weights": {} },
-  "generated": { "require_seed": true }
+  "generated": { "require_seed": true },
+  "evidence": { "uncited_failures": "warn" },
+  "proof": { "forbid": {} }
 }
 ```
 

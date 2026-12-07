@@ -55,6 +55,7 @@
  * @property {string} signed_by  a person, never an agent
  * @property {string} sha256     contractHash() at signing time
  * @property {string} [signed_on] YYYY-MM-DD
+ * @property {"terminal" | "no-terminal"} [via] how the signing command was run; "no-terminal" is the test switch and is reported by the gate
  */
 
 /**
@@ -116,6 +117,7 @@
  * @property {{ required: boolean, min_reviewers: number, tau: number, weights: Record<string, number> }} review
  * @property {{ require_seed: boolean }} generated
  * @property {{ forbid: Record<string, string[]> }} [proof]  extra source text to report as an unproven assumption, per engine
+ * @property {{ uncited_failures: "off" | "warn" | "require" }} [evidence]  what to do when a test that cites no obligation fails
  */
 
 /**

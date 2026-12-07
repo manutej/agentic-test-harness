@@ -29,7 +29,8 @@
       "properties": {
         "signed_by": { "type": "string", "minLength": 1 },
         "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-        "signed_on": { "type": "string", "format": "date" }
+        "signed_on": { "type": "string", "format": "date" },
+        "via": { "enum": ["terminal", "no-terminal"], "description": "How the signing command was run. no-terminal is the test switch; the gate reports it." }
       }
     }
   },

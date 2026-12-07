@@ -6,15 +6,27 @@ Stated plainly, so nobody discovers them in production.
 
 1. **It records; it does not run.** `harness record` stores what a report says. A hand-written report is accepted.
    The defence is who records (CI, from its own run), not the file format.
-2. **The signature is a statement, not a proof of identity.** `harness sign` refuses without a terminal, but anyone
-   who can edit `contract.json` can compute the hash and write a signature block. The defence is code review on
-   that file (`CODEOWNERS`).
-3. **The ledger is tamper-evident, not tamper-proof.** Editing or deleting a line breaks the chain. Rewriting the
-   whole chain consistently does not. The defence is `lock.json` committed in Git and checked in CI.
-4. **A commit means "nothing recorded contradicts the signed claims".** It does not mean the claims are the right
+2. **The signature is a statement, not a proof of identity.** `harness sign`, `keep retire` and
+   `record --format judgement` refuse without a terminal, but anyone who can edit `.harness/` can write a
+   signature block, a retire record or a judgement by hand. The defence is code review on those files
+   (`CODEOWNERS`). The environment switch `HARNESS_SIGN_NONINTERACTIVE=1` exists for tests and demos; whatever is
+   done through it is marked, and the gate report says so.
+3. **The gate settings are not signed.** Anyone can relax `.harness/config.json`. Every gate report prints the
+   settings in force, and `harness lock --check` reports a change since the lock. It is not refused.
+4. **The ledger is tamper-evident, not tamper-proof.** Editing a line, or deleting one from the middle, breaks the
+   chain. Deleting lines from the end does not, unless `lock.json` anchors them; and the lock anchors only what
+   existed when it was written (the gate says when newer records are not anchored yet). Rewriting the whole chain
+   consistently is caught only by `lock.json` committed in Git and checked in CI.
+5. **A commit means "nothing recorded contradicts the signed claims".** It does not mean the claims are the right
    ones, or that the checks are good. Calibration and review narrow that gap; they do not close it.
-5. **The proof scan is a text search.** See `06-proof-lanes.md`.
-6. **`--as-of` and `--rev` are trusted inputs.** They exist so reports can be reproduced. In CI, do not pass them.
+6. **The proof scan is a text search**, and "the statement's text is in the proof file" is a text check too.
+   See `06-proof-lanes.md`.
+7. **`--as-of` and `--rev` are trusted inputs.** They exist so reports can be reproduced. In CI, do not pass them.
+8. **Any file Git does not ignore is part of the revision.** A report, an export or a scratch file written into
+   the repository after recording makes the evidence stale. Ignore build and report folders, or write them outside
+   the repository. `.harness/` itself never counts.
+9. **Outside Git there is no revision.** The latest recorded run of each check is the one judged, and the report
+   says the evidence is not bound to the code.
 
 ## About this release
 
@@ -28,8 +40,10 @@ Stated plainly, so nobody discovers them in production.
    live Copilot or Claude session.
 6. **No law of the gate is machine-proven.** The gate's laws are held by example and seeded generated tests
    (`docs/ONTOLOGY.md` lists each law, its tier and its test). A Lean or Bend model of `decide` is an open hole.
-7. **The JUnit reader is a tokenizer, not an XML parser.** It handles the layouts above, comments and CDATA.
-   Exotic XML (DTD entities, namespaces on `testcase`) is not supported.
+7. **The JUnit reader is a tokenizer, not an XML parser.** It handles the layouts above, comments and CDATA, and
+   refuses a file when it cannot account for every `testcase` element. Exotic XML (DTD entities, namespaces on
+   `testcase`) is refused, not guessed at.
+8. **Windows is untested.** The code avoids POSIX-only calls, and CI runs on Windows, but nothing here was run there.
 
 ## About testing with agents
 

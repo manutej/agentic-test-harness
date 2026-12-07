@@ -84,7 +84,8 @@ export function loadPacks(roots) {
     for (const entry of readdirSync(root).sort()) {
       const dir = join(root, entry);
       const file = join(dir, "pack.json");
-      if (!statSync(dir).isDirectory() || !existsSync(file)) continue;
+      // a dangling link or an unreadable entry in a packs folder is skipped, never a crash
+      try { if (!statSync(dir).isDirectory() || !existsSync(file)) continue; } catch { continue; }
       try {
         const doc = JSON.parse(readFileSync(file, "utf8"));
         const problems = validatePack(doc, dir);

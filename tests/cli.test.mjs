@@ -2,10 +2,11 @@
 // The CLI end to end, as a child process with no terminal: the same conditions an agent or a CI job runs it under.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { baseContract, cli, fixture, signed, tmp, writeContract } from "./helpers.mjs";
+import { parseArgs } from "../skills/test-harness/scripts/harness.mjs";
+import { CLI, REPO, baseContract, cli, fixture, signed, tmp, writeContract } from "./helpers.mjs";
 
 const SIGN = { HARNESS_SIGN_NONINTERACTIVE: "1" };
 const JUNIT_GREEN = `<testsuite>
@@ -182,7 +183,7 @@ test("lock: rollback of the ledger or the kept cases is detected, and contract d
   assert.notEqual(drift.code, 0);
 });
 
-test("run: executes a command, binds its exit code to an obligation, and treats a timeout as not passing", () => {
+test("X8, run: executes a command, binds its exit code to an obligation, treats a timeout as not passing, refuses a command that cannot start", () => {
   const root = project();
   const ok = cli(root, ["run", "--target", "C1.a", "--", process.execPath, "-e", "console.log('1 passed')"]);
   assert.equal(ok.code, 0, ok.err);
@@ -190,7 +191,10 @@ test("run: executes a command, binds its exit code to an obligation, and treats 
   assert.match(cli(root, ["run", "--target", "C2.a", "--", process.execPath, "-e", "process.exit(4)"]).out, /FAIL/);
   assert.match(cli(root, ["run", "--target", "C2.a", "--expect", "5 passed", "--", process.execPath, "-e", "console.log('0 passed')"]).out, /FAIL/, "exit 0 with the wrong output is not a pass");
   assert.match(cli(root, ["run", "--target", "C2.a", "--timeout-ms", "200", "--", process.execPath, "-e", "setTimeout(()=>{}, 5000)"]).out, /UNKNOWN/);
-  assert.match(cli(root, ["run", "--target", "C2.a", "--", "definitely-not-a-command-xyz"]).out, /ERROR/);
+  const typo = cli(root, ["run", "--target", "C2.a", "--", "definitely-not-a-command-xyz"]);
+  assert.equal(typo.code, 3, "X8: a command that cannot start is refused, not recorded as evidence");
+  assert.match(typo.err, /Nothing was recorded/);
+  assert.equal(cli(root, ["run", "--target", "C2.a", "--timeout-ms", "-5", "--", process.execPath, "-e", "0"]).code, 3);
   assert.equal(cli(root, ["run", "--target", "C9.a", "--", process.execPath, "-e", "0"]).code, 3);
 });
 
@@ -219,6 +223,7 @@ test("quarantine is refused without recorded disagreement, and accepted with it"
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
   assert.equal(cli(root, ["gate", "--as-of", "2027-01-05"]).code, 2, "the quarantine expired");
   assert.equal(cli(root, ["quarantine", "add", "--target", "C1.a", "--reason", "r", "--owner", "o", "--expires", "2020-01-01", "--as-of", "2026-12-07"]).code, 3);
+  assert.equal(cli(root, ["quarantine", "add", "--target", "C1.a", "--reason", "r", "--owner", "o", "--expires", "9999-12-31", "--as-of", "2026-12-07"]).code, 3, "a quarantine for ever is a hole, and a hole is signed");
 });
 
 test("fail-first: a new check that passes on the base revision is refused", () => {
@@ -280,4 +285,112 @@ test("config: an invalid config is refused rather than silently defaulted", () =
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 3);
   writeFileSync(join(root, ".harness", "config.json"), "{ not json");
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 3);
+});
+
+test("X5: options are never dropped silently: --k=v works, a value may start with --, unknown options and missing values are refused", () => {
+  const p = parseArgs(["run", "--target", "C1.a", "--expect=5 passed", "--exit-code", "-1", "--", "npm", "--version"]);
+  assert.deepEqual(p.pos, ["run"]);
+  assert.equal(p.flags.expect, "5 passed");
+  assert.equal(p.flags["exit-code"], "-1");
+  assert.deepEqual(p.rest, ["npm", "--version"]);
+  assert.equal(parseArgs(["run", "--expect", "--- PASS: TestSlots"]).flags.expect, "--- PASS: TestSlots");
+  assert.deepEqual(parseArgs(["record", "--file", "a.xml", "--file", "b.xml", "--file=c.xml"]).flags.file, ["a.xml", "b.xml", "c.xml"]);
+  assert.throws(() => parseArgs(["record", "--timedout"]), /unknown option --timedout/);
+  assert.throws(() => parseArgs(["run", "--expect"]), /needs a value/);
+  assert.throws(() => parseArgs(["gate", "--json=yes"]), /takes no value/);
+  const root = project();
+  assert.match(cli(root, ["run", "--target", "C1.a", "--expect=5 passed", "--", process.execPath, "-e", "console.log('0 passed')"]).out, /FAIL/);
+  assert.match(cli(root, ["run", "--target", "C2.a", "--expect", "--- PASS", "--", process.execPath, "-e", "console.log('--- FAIL')"]).out, /FAIL/);
+  assert.equal(cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "0", "--timedout"]).code, 3, "a typo is refused, not ignored");
+  assert.equal(cli(root, ["gate", "--jsno"]).code, 3);
+});
+
+test("X6: run through a symbolic link, the CLI still runs (an unsigned contract is still invalid)", { skip: process.platform === "win32" }, () => {
+  const root = tmp();
+  writeContract(root, baseContract());
+  const link = join(root, "harness-link.mjs");
+  symlinkSync(CLI, link);
+  const r = spawnSync(process.execPath, [link, "gate", "--root", root, "--as-of", "2026-12-07"], { encoding: "utf8" });
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.match(r.stdout, /INVALID/);
+});
+
+test("X2: retiring a kept case and recording a judgement are refused without a terminal; done through the test switch, the gate says so", () => {
+  const c = baseContract();
+  c.claims[0].obligations[2] = { id: "C1.h", scope: "product", depth: "policy", judge: "release manager" };
+  const root = tmp();
+  writeContract(root, signed(c));
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  cli(root, ["keep", "add", "--title", "touching slots", "--target", "C1.a"]);
+  assert.equal(cli(root, ["keep", "add", "--title", "x", "--bin", "not-a-bin"]).code, 3);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2);
+  const retire = ["keep", "retire", "--key", "K1", "--reason", "obsolete", "--by", "ana"];
+  const judge = ["record", "--format", "judgement", "--target", "C1.h", "--verdict", "pass", "--by", "release manager"];
+  assert.equal(cli(root, retire).code, 3);
+  assert.equal(cli(root, judge).code, 3);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2, "nothing an agent could run without a terminal moved the gate");
+  assert.equal(cli(root, retire, SIGN).code, 0);
+  assert.equal(cli(root, judge, SIGN).code, 0);
+  const g = cli(root, ["gate", "--as-of", "2026-12-07", "--json"]);
+  assert.equal(g.code, 0);
+  const notes = JSON.parse(g.out).notes.join("\n");
+  assert.match(notes, /retired without a terminal/);
+  assert.match(JSON.parse(g.out).obligations.find((/** @type {any} */ o) => o.id === "C1.h").detail, /recorded without a terminal/);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", put(root, "old.xml", JUNIT_GREEN.replace("</testsuite>", '<testcase classname="t" name="[K1] touching slots"/></testsuite>')), "--seed", "1"]).code, 0, "a suite that still names a retired kept case can be recorded");
+});
+
+test("X1: malformed state files are named refusals, never stack traces", () => {
+  for (const [file, text] of [["quarantine.json", "{}"], ["config.json", "null"], ["lock.json", "null"], ["lock.json", "[]"], ["contract.json", "[]"]]) {
+    const root = project();
+    writeFileSync(join(root, ".harness", file), text);
+    const r = cli(root, ["gate", "--as-of", "2026-12-07"]);
+    assert.equal(r.code, 3, `${file} = ${text}: ${r.err}`);
+    assert.doesNotMatch(r.err, /\n\s+at /, "no stack trace");
+  }
+  const root = project();
+  writeFileSync(join(root, ".harness", "quarantine.json"), "{}");
+  assert.equal(cli(root, ["quarantine", "list"]).code, 3);
+  mkdirSync(join(root, "reports", "TEST-weird.xml"), { recursive: true });
+  put(root, "reports/ok.xml", JUNIT_GREEN);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", join(root, "reports"), "--seed", "1"]).code, 0, "a folder that happens to be named like a report is skipped, not a crash");
+});
+
+test("X7: a report the reader cannot fully account for is refused whole", () => {
+  const root = project();
+  const broken = '<testsuite><testcase name="[C1.a] x" classname=t><failure message="boom"/></testcase><testcase classname="t" name="[C1.b] ok"/><testcase classname="t" name="[C2.a] ok"/></testsuite>';
+  const r = cli(root, ["record", "--format", "junit", "--file", put(root, "broken.xml", broken), "--seed", "1"]);
+  assert.equal(r.code, 3);
+  assert.match(r.err, /could not be read/);
+  assert.equal(existsSync(join(root, ".harness", "ledger.jsonl")), false);
+  const flaky = '<testsuite><testcase classname="t" name="C1_a__x"><flakyFailure message="first try failed"/></testcase><testcase classname="t" name="C1_b__y"/><testcase classname="t" name="C2_a__z"/></testsuite>';
+  assert.match(cli(root, ["record", "--format", "junit", "--file", put(root, "flaky.xml", flaky), "--seed", "1"]).out, /C1\.a\s+FAIL/, "JU7: a rerun that failed first is not a clean pass");
+});
+
+test("lock: relaxing the gate settings or editing a cited pack item is reported; a gate with no lock says so", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  assert.match(JSON.parse(cli(root, ["gate", "--as-of", "2026-12-07", "--json"]).out).notes.join("\n"), /NO LOCK/);
+  cli(root, ["pack", "add", join(REPO, "skills", "test-harness", "packs", "core")]);
+  writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", review: { required: true } }));
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"]).code, 0);
+  assert.equal(cli(root, ["lock", "--check", "--as-of", "2026-12-07"]).code, 0);
+  writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", review: { required: false } }));
+  const drift = cli(root, ["lock", "--check", "--as-of", "2026-12-07"]);
+  assert.equal(drift.code, 2);
+  assert.match(drift.out, /gate settings/);
+  assert.match(JSON.parse(cli(root, ["gate", "--as-of", "2026-12-07", "--json"]).out).notes.join("\n"), /settings \(config\.json\) changed since the last/);
+  writeFileSync(join(root, ".harness", "packs", "core", "relations", "symmetry.md"), "# rewritten\n");
+  assert.match(cli(root, ["lock", "--check", "--as-of", "2026-12-07"]).out, /pack core changed/);
+});
+
+test("CH8: twelve records written at once all land, in one chain that verifies", async () => {
+  const root = project();
+  const one = () => new Promise((res) => { const c = spawn(process.execPath, [CLI, "record", "--root", root, "--format", "exit", "--target", "C1.a", "--exit-code", "0"], { stdio: "ignore" }); c.on("close", res); });
+  const codes = await Promise.all(Array.from({ length: 12 }, one));
+  assert.deepEqual(codes, Array(12).fill(0));
+  const lines = readFileSync(join(root, ".harness", "ledger.jsonl"), "utf8").split("\n").filter(Boolean);
+  assert.equal(lines.length, 12);
+  assert.equal(existsSync(join(root, ".harness", "ledger.jsonl.lock")), false, "the lock file is released");
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0, "the chain verifies");
 });

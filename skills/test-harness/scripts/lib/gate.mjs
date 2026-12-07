@@ -6,7 +6,9 @@
  *   G1 determinism      same inputs, same report, byte for byte
  *   G2 veto dominance   one failed obligation means no commit, whatever else is green
  *   G3 evidence or hole every active obligation is passed by evidence at THIS revision, or is a signed, unexpired hole
- *   G4 no self-approval nothing an agent can write turns a refusal into a commit: unsigned, edited or rolled-back inputs are invalid
+ *   G4 no silent self-approval  unsigned, edited, rolled-back or unknown inputs are invalid, and an author's review does not count.
+ *                       What only a person may do (sign, retire a kept case, judge a policy) is refused without a terminal;
+ *                       when the test switch is used instead, the report says so. What the tool cannot prove is in references/10-limits.md.
  *   G5 kept stays kept  every kept case that was not retired passes at this revision
  *   G6 weaker is louder holes, quarantines, missing calibration and unproven assumptions are always listed, never hidden
  *   G7 order            the order of unrelated ledger records never changes the decision
@@ -32,6 +34,7 @@ import { DEPTHS, ENGINES, EXIT, SCOPES } from "./taxonomy.mjs";
  * @property {string} asOf                   YYYY-MM-DD; the only clock the gate knows
  * @property {string[]} refusals             reasons the inputs cannot be trusted (found while loading)
  * @property {Set<string> | null} packItems  "<pack>/<item>" for every installed item, or null when no pack is installed
+ * @property {string[]} [notes]              things the loader noticed that weaken the result (for example: no lock file)
  */
 
 /**
@@ -88,9 +91,12 @@ export function hasFlakeEvidence(ledger, target) {
  * Judge the recorded results for one target at one revision.
  * @param {ChainRecord[]} results every result record for the target at this revision, in ledger order
  * @param {string} [elsewhere] the latest other revision that has a result for this target, if any
+ * @param {boolean} [latestOnly] true when the tree is unversioned
  * @returns {{ ok: boolean, detail: string, last: ChainRecord | null }}
  */
-function judgeResults(results, elsewhere = "") {
+function judgeResults(results, elsewhere = "", latestOnly = false) {
+  // outside git every run shares one "revision", so a fix after a failure would read as a flake for ever: judge the latest run
+  if (latestOnly && results.length > 1) results = [results[results.length - 1]];
   if (results.length === 0) return { ok: false, detail: elsewhere ? `no evidence at this revision (last recorded at ${elsewhere.slice(0, 12)}${elsewhere.includes("+dirty.") ? "+dirty" : ""}; the code or an untracked file changed since: rerun and record again)` : "no evidence at this revision", last: null };
   const passes = results.filter((r) => r.verdict === "pass").length;
   if (passes > 0 && passes < results.length) return { ok: false, detail: "disagrees with itself at this revision (flaky): fix it, or quarantine it with an owner and an expiry", last: results[results.length - 1] };
@@ -113,11 +119,14 @@ export function decide(input) {
   /** @type {string[]} */
   const failures = [];
   /** @type {string[]} */
-  const notes = ["This gate read recorded results. It ran no test and called no model."];
+  const notes = ["This gate read recorded results. It ran no test and called no model.", ...(input.notes ?? [])];
+  const unversioned = rev === "unversioned";
+  const hashNow = contractHash(contract);
 
   const sig = checkSignature(contract);
   if (!sig.ok) refusals.push(sig.message);
-  if (rev === "unversioned") notes.push("HOLE: not a git repository, so evidence is not bound to a code revision.");
+  if (sig.ok && contract.signature?.via === "no-terminal") notes.push("The contract was signed without a terminal (the test switch HARNESS_SIGN_NONINTERACTIVE). Outside demos and tests, treat it as unsigned.");
+  if (unversioned) notes.push("HOLE: not a git repository, so evidence is not bound to a code revision; the latest recorded run of each check is the one judged.");
   else if (rev.includes("+dirty.")) notes.push("The working tree has uncommitted changes; evidence is bound to this exact state.");
 
   const obligations = obligationsOf(contract);
@@ -136,7 +145,9 @@ export function decide(input) {
   for (const r of ledger) if (r.kind === "result" && r.rev !== rev && typeof r.rev === "string") elsewhere.set(String(r.target ?? ""), r.rev);
   const known = new Set([...obligations.map((o) => o.id), ...kept.filter((k) => k.kind === "kept").map((k) => String(k.key))]);
   for (const r of ledger) {
-    if ((r.kind === "result" || r.kind === "failfirst" || r.kind === "judgement") && r.rev === rev && !known.has(String(r.target ?? ""))) {
+    // evidence recorded under an earlier version of the contract, for an obligation a person has since removed, is ignored
+    const sameContract = r.contract_sha256 === undefined || r.contract_sha256 === hashNow;
+    if ((r.kind === "result" || r.kind === "failfirst" || r.kind === "judgement") && r.rev === rev && sameContract && !known.has(String(r.target ?? ""))) {
       refusals.push(`the ledger holds evidence for "${String(r.target ?? "")}", which is not an obligation or a kept case in this contract`);
     }
   }
@@ -161,7 +172,7 @@ export function decide(input) {
       const js = at(ledger, "judgement", rev).filter((r) => r.target === o.id);
       const last = js[js.length - 1];
       const ok = last !== undefined && last.verdict === "pass" && typeof last.by === "string" && last.by.trim() !== "";
-      put({ ...base, status: ok ? "pass" : "fail", detail: ok ? `judged by ${String(last.by)}` : `no passing judgement recorded at this revision (judge: ${o.judge})` });
+      put({ ...base, status: ok ? "pass" : "fail", detail: ok ? `judged by ${String(last.by)}${last.via === "no-terminal" ? " (recorded without a terminal)" : ""}` : `no passing judgement recorded at this revision (judge: ${o.judge})` });
       continue;
     }
     const q = quarantined.get(o.id);
@@ -172,7 +183,7 @@ export function decide(input) {
       else put({ ...base, status: "quarantined", detail: `quarantined until ${q.expires} (owner: ${q.owner}): ${q.reason}` });
       continue;
     }
-    const j = judgeResults(byTarget.get(o.id) ?? [], elsewhere.get(o.id));
+    const j = judgeResults(byTarget.get(o.id) ?? [], elsewhere.get(o.id), unversioned);
     if (!j.ok || !j.last) { put({ ...base, status: "fail", detail: j.detail }); continue; }
     if (o.depth === "generated" && config.generated.require_seed && !(typeof j.last.seed === "string" && j.last.seed !== "")) {
       put({ ...base, status: "fail", detail: "no seed recorded: a generated check must be replayable" });
@@ -185,9 +196,10 @@ export function decide(input) {
       if (j.last.format !== "proof" || !p) put({ ...base, status: "fail", detail: "a proven obligation needs a proof record, not a test result" });
       else if (p.statement_sha256 !== want) put({ ...base, status: "fail", detail: "the proof is about a different statement than the one in the contract" });
       else if (o.proof && p.engine !== o.proof.engine) put({ ...base, status: "fail", detail: `proved with ${String(p.engine)}, but the contract names ${o.proof.engine}` });
+      else if (p.statement_found !== true) put({ ...base, status: "fail", detail: "the proof files do not contain the contract's statement: nothing ties this checker run to the claim" });
       else if (forbidden === null) put({ ...base, status: "fail", detail: "the proof source was not scanned for unproven assumptions" });
       else if (forbidden.length > 0) put({ ...base, status: "fail", detail: `the proof rests on ${forbidden.join(", ")}: that is a hole, not a proof` });
-      else put({ ...base, status: "pass", detail: `proven (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` });
+      else put({ ...base, status: "pass", detail: `checker exit 0, statement present, scan clean (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` });
       continue;
     }
     put({ ...base, status: "pass", detail: "pass" });
@@ -212,6 +224,8 @@ export function decide(input) {
 
   // rail: kept cases
   const retired = new Set(kept.filter((k) => k.kind === "retire").map((k) => String(k.key)));
+  const quietRetire = kept.filter((k) => k.kind === "retire" && k.via === "no-terminal").map((k) => String(k.key));
+  if (quietRetire.length) notes.push(`Kept case(s) retired without a terminal (test switch): ${quietRetire.join(", ")}.`);
   /** @type {Report["kept"]} */
   const keptOut = [];
   for (const k of kept) {
@@ -220,7 +234,7 @@ export function decide(input) {
     if (retired.has(key)) continue;
     const q = quarantined.get(key);
     if (q && hasFlakeEvidence(ledger, key) && q.expires >= asOf) { keptOut.push({ key, title: String(k.title ?? ""), status: "fail", detail: `quarantined until ${q.expires}: a kept case that is not running is not kept` }); failures.push(`${key}: kept case is quarantined`); continue; }
-    const j = judgeResults(byTarget.get(key) ?? [], elsewhere.get(key));
+    const j = judgeResults(byTarget.get(key) ?? [], elsewhere.get(key), unversioned);
     keptOut.push({ key, title: String(k.title ?? ""), status: j.ok ? "pass" : "fail", detail: j.detail });
     if (!j.ok) failures.push(`${key} (kept): ${j.detail}`);
   }
@@ -245,6 +259,15 @@ export function decide(input) {
   const failFirstMissing = evidenceObs.filter((o) => !failFirstSeen.has(o.id)).map((o) => o.id);
   if (failFirstMissing.length && config.calibration.fail_first === "require") failures.push(`calibration: no fail-first record for ${failFirstMissing.join(", ")}`);
   else if (failFirstMissing.length && config.calibration.fail_first === "warn") notes.push(`Never seen failing before the change: ${failFirstMissing.join(", ")}.`);
+
+  // uncited failures: a failing test that names no obligation gates nothing, so it must at least be seen
+  /** @type {Map<string, ChainRecord>} */
+  const uncitedBySource = new Map();
+  for (const r of at(ledger, "uncited", rev)) uncitedBySource.set(String(r.source_key ?? ""), r);
+  const uncitedFailed = [...uncitedBySource.values()].reduce((n, r) => n + Number(r.failed ?? 0), 0);
+  const uncitedMode = config.evidence?.uncited_failures ?? "warn";
+  if (uncitedFailed > 0 && uncitedMode === "require") failures.push(`${uncitedFailed} test case(s) that cite no obligation failed or errored at this revision`);
+  else if (uncitedFailed > 0 && uncitedMode === "warn") notes.push(`${uncitedFailed} test case(s) that cite no obligation FAILED or errored at this revision. They gate nothing: cite an obligation in their names, or fix them.`);
 
   // soft lenses: independent review
   const reviews = at(ledger, "review", rev);
@@ -288,6 +311,7 @@ export function decide(input) {
     else if (s.status === "fail") cell.fail++;
     else cell.hole++;
   }
+  notes.push(`Gate settings: reuse ${config.reuse.require} · fail-first ${config.calibration.fail_first} · mutation ${config.calibration.mutation.required ? `required, min ${config.calibration.mutation.min_score}` : "not required"} · review ${config.review.required ? `required, tau ${config.review.tau}` : "not required"} · uncited failures ${uncitedMode}.`);
   const holes = [...status.values()].filter((s) => s.status === "hole" || s.status === "quarantined");
   if (holes.length) notes.push(`${holes.length} obligation(s) are open holes or quarantined: ${holes.map((h) => h.id).join(", ")}.`);
   const engines = [...new Set(obligations.filter((o) => o.depth === "proven" && o.proof).map((o) => String(o.proof?.engine)))];

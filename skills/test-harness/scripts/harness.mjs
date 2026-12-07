@@ -7,7 +7,7 @@
  * Zero dependencies, Node 18+. Exit codes: 0 commit/ok · 1 internal error · 2 reject · 3 invalid/refused · 5 halt.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -15,10 +15,10 @@ import { hashOf, sha256 } from "./lib/canon.mjs";
 import { appendChain, containsHead, headOf, readChain, verifyChain } from "./lib/chain.mjs";
 import { KEPT_KEY, checkSignature, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
 import { decide, hasFlakeEvidence } from "./lib/gate.mjs";
-import { countsOf, currentRev, groupJUnit, mutationScore, readMutationElements, readPitXml, scanProof, verdictOf } from "./lib/ledger.mjs";
+import { countsOf, currentRev, groupJUnit, mutationScore, readMutationElements, readPitXml, scanProof, statementInSources, verdictOf } from "./lib/ledger.mjs";
 import { addPack, allItems, capture, loadPacks, search } from "./lib/packs.mjs";
 import { renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
-import { ENGINES, EXIT, ORACLES, PACK_KINDS, isOneOf } from "./lib/taxonomy.mjs";
+import { BINS, ENGINES, EXIT, ORACLES, PACK_KINDS, isOneOf } from "./lib/taxonomy.mjs";
 import { exportTnh } from "./lib/tnh.mjs";
 
 /** @typedef {import("./lib/types.mjs").Contract} Contract */
@@ -37,6 +37,13 @@ class Refusal extends Error {
   }
 }
 
+/** Options that take no value. */
+const BOOL_FLAGS = new Set(["strict", "json", "check", "timed-out", "help"]);
+/** Options that take exactly one value (some may be repeated). Anything else is refused: a typo must never be silently dropped. */
+const VALUE_FLAGS = new Set(["root", "as-of", "rev", "by", "format", "file", "target", "seed", "author", "tool", "tool-version", "command", "exit-code", "output-file", "expect", "engine", "proof-file",
+  "killed", "survived", "timeout", "no-coverage", "scope", "lens", "score", "confidence", "reviewer", "note", "base-rev", "verdict", "timeout-ms", "title", "origin", "oracle", "approved-by", "bin",
+  "key", "reason", "owner", "expires", "kind", "id", "summary", "tags", "from", "pack", "out", "before"]);
+
 /**
  * @param {string[]} argv
  * @returns {{ pos: string[], flags: Flags, rest: string[] }}
@@ -51,14 +58,22 @@ export function parseArgs(argv) {
   const rest = cut === -1 ? [] : argv.slice(cut + 1);
   for (let i = 0; i < head.length; i++) {
     const a = head[i];
+    if (a === "-h") { flags.help = true; continue; }
     if (!a.startsWith("--")) { pos.push(a); continue; }
-    const k = a.slice(2);
-    const next = head[i + 1];
-    /** @type {string | boolean} */
-    const v = next !== undefined && !next.startsWith("--") ? (i++, next) : true;
+    const eq = a.indexOf("=");
+    const k = eq === -1 ? a.slice(2) : a.slice(2, eq);
+    if (BOOL_FLAGS.has(k)) {
+      if (eq !== -1) throw new Refusal(`--${k} takes no value`);
+      flags[k] = true;
+      continue;
+    }
+    if (!VALUE_FLAGS.has(k)) throw new Refusal(`unknown option --${k}. Run \`harness help\`.`);
+    // X5: a value flag takes the next token whatever it looks like, so `--expect "--- PASS"` and `--exit-code -1` both work
+    /** @type {string | undefined} */
+    const v = eq !== -1 ? a.slice(eq + 1) : head[++i];
+    if (v === undefined) throw new Refusal(`--${k} needs a value`);
     const prev = flags[k];
-    if (prev === undefined) flags[k] = v;
-    else if (typeof v === "string") flags[k] = Array.isArray(prev) ? [...prev, v] : typeof prev === "string" ? [prev, v] : v;
+    flags[k] = prev === undefined || prev === true ? v : Array.isArray(prev) ? [...prev, v] : [/** @type {string} */ (prev), v];
   }
   return { pos, flags, rest };
 }
@@ -97,6 +112,8 @@ export function defaultConfig(strict) {
     calibration: { fail_first: strict ? "require" : "warn", mutation: { required: strict, min_score: 0.6 } },
     review: { required: strict, min_reviewers: 1, tau: 0.75, weights: {} },
     generated: { require_seed: true },
+    proof: { forbid: {} },
+    evidence: { uncited_failures: strict ? "require" : "warn" },
   };
 }
 
@@ -106,6 +123,7 @@ function loadConfig(root) {
   const d = defaultConfig(false);
   if (!existsSync(p.config)) return d;
   const raw = /** @type {Record<string, any>} */ (readJson(p.config));
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw new Refusal("config.json must be a JSON object");
   /** @type {Config} */
   const c = {
     format: "ath-config/v1",
@@ -114,6 +132,7 @@ function loadConfig(root) {
     review: { required: raw.review?.required ?? d.review.required, min_reviewers: raw.review?.min_reviewers ?? d.review.min_reviewers, tau: raw.review?.tau ?? d.review.tau, weights: raw.review?.weights ?? {} },
     generated: { require_seed: raw.generated?.require_seed ?? d.generated.require_seed },
     proof: { forbid: raw.proof?.forbid ?? {} },
+    evidence: { uncited_failures: raw.evidence?.uncited_failures ?? "warn" },
   };
   const three = ["off", "warn", "require"];
   /** @type {string[]} */
@@ -121,6 +140,7 @@ function loadConfig(root) {
   if (raw.format !== "ath-config/v1") bad.push('config.format must be "ath-config/v1"');
   if (!three.includes(c.reuse.require)) bad.push("config.reuse.require must be off, warn or require");
   if (!three.includes(c.calibration.fail_first)) bad.push("config.calibration.fail_first must be off, warn or require");
+  if (!three.includes(c.evidence?.uncited_failures ?? "")) bad.push("config.evidence.uncited_failures must be off, warn or require");
   if (typeof c.calibration.mutation.required !== "boolean") bad.push("config.calibration.mutation.required must be true or false");
   if (!(typeof c.calibration.mutation.min_score === "number" && c.calibration.mutation.min_score >= 0 && c.calibration.mutation.min_score <= 1)) bad.push("config.calibration.mutation.min_score must be between 0 and 1");
   if (typeof c.review.required !== "boolean") bad.push("config.review.required must be true or false");
@@ -155,6 +175,28 @@ function loadContract(root) {
  */
 function refusing(f) {
   try { return f(); } catch (e) { throw new Refusal(e instanceof Error ? e.message : String(e)); }
+}
+
+/**
+ * Signing, retiring a kept case and judging a policy obligation are a person's acts. Without a terminal they are refused.
+ * HARNESS_SIGN_NONINTERACTIVE=1 is the switch tests and demos use; whatever is done through it is marked and the gate reports it.
+ * @param {string} what
+ * @returns {"terminal" | "no-terminal"}
+ */
+function personOnly(what) {
+  if (process.stdin.isTTY) return "terminal";
+  if (process.env.HARNESS_SIGN_NONINTERACTIVE === "1") return "no-terminal";
+  throw new Refusal([`${what} needs a person at a terminal.`, "An agent must not do this: it is one of the few things in this harness that only a human gives."]);
+}
+
+/**
+ * The revision, or a refusal when git cannot be read (never a silent "clean").
+ * @param {string} root
+ * @param {Flags} flags
+ * @returns {string}
+ */
+function revOf(root, flags) {
+  return opt(flags, "rev") ?? refusing(() => currentRev(root));
 }
 
 /** @param {string} root */
@@ -206,30 +248,40 @@ function loadAll(root, flags) {
       });
     }
   }
+  /** @type {string[]} */
+  const notes = [];
   if (existsSync(p.lock)) {
-    const lock = /** @type {Record<string, unknown>} */ (readJson(p.lock));
-    if (!containsHead(ledger, String(lock.ledger_head ?? ""))) refusals.push("the ledger no longer contains the record the lock anchored: it was truncated or replaced");
-    if (!containsHead(kept, String(lock.kept_head ?? ""))) refusals.push("the kept cases no longer contain the record the lock anchored: a kept case was deleted");
-  }
+    const lock = /** @type {Record<string, unknown> | null} */ (readJson(p.lock));
+    if (lock === null || typeof lock !== "object" || Array.isArray(lock)) refusals.push("lock.json must be a JSON object: run `harness lock` again");
+    else {
+      if (!containsHead(ledger, String(lock.ledger_head ?? ""))) refusals.push("the ledger no longer contains the record the lock anchored: it was truncated or replaced");
+      if (!containsHead(kept, String(lock.kept_head ?? ""))) refusals.push("the kept cases no longer contain the record the lock anchored: a kept case was deleted");
+      if (ledger.length > Number(lock.ledger_len ?? 0) || kept.length > Number(lock.kept_len ?? 0)) notes.push("Records added after the last `harness lock` are not anchored yet: a rollback of those would go unnoticed. Run `harness lock` and commit it.");
+      if (typeof lock.config_sha256 === "string" && lock.config_sha256 !== hashOf(config)) notes.push("The gate settings (config.json) changed since the last `harness lock`.");
+    }
+  } else notes.push("NO LOCK: .harness/lock.json is missing, so deleting recorded results or kept cases would go unnoticed. Run `harness lock` and commit it.");
   const { packs, errors } = loadPacks(packRoots(root));
   refusals.push(...errors);
   const items = allItems(packs);
-  const rev = opt(flags, "rev") ?? currentRev(root);
-  return { p, contract, config, ledger, kept, quarantine, refusals, packs, items, packItems: new Set(items.map((i) => i.ref)), rev, asOf: asOfOf(flags) };
+  const rev = revOf(root, flags);
+  return { p, contract, config, ledger, kept, quarantine, refusals, notes, packs, items, packItems: new Set(items.map((i) => i.ref)), rev, asOf: asOfOf(flags) };
 }
 
-/** @param {string} root @param {Contract} contract @returns {Set<string>} */
+/** @param {string} root @param {Contract} contract @returns {{ known: Set<string>, retired: Set<string> }} */
 function knownTargets(root, contract) {
   const kept = readChain(paths(root).kept).records;
   const retired = new Set(kept.filter((k) => k.kind === "retire").map((k) => String(k.key)));
-  return new Set([...obligationsOf(contract).map((o) => o.id), ...kept.filter((k) => k.kind === "kept" && !retired.has(String(k.key))).map((k) => String(k.key))]);
+  return { known: new Set([...obligationsOf(contract).map((o) => o.id), ...kept.filter((k) => k.kind === "kept" && !retired.has(String(k.key))).map((k) => String(k.key))]), retired };
 }
 
 /** @param {string} file @returns {{ path: string, sha256: string, text: string }} */
 function source(file) {
-  if (!existsSync(file)) throw new Refusal(`${file} does not exist`);
-  const text = readFileSync(file, "utf8");
-  return { path: file.replace(/\\/g, "/"), sha256: sha256(text), text };
+  if (!existsSync(file) || !statSync(file).isFile()) throw new Refusal(`${file} does not exist or is not a file`);
+  const bytes = readFileSync(file);
+  const utf16 = bytes.length >= 2 && ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff));
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) bytes.swap16();
+  const text = (utf16 ? bytes.toString("utf16le") : bytes.toString("utf8")).replace(/^\uFEFF/, "");
+  return { path: file.replace(/\\/g, "/"), sha256: sha256(bytes), text };
 }
 
 /**
@@ -244,7 +296,7 @@ function reportFiles(given) {
   const files = [];
   for (const g of given) {
     if (existsSync(g) && statSync(g).isDirectory()) {
-      const inside = readdirSync(g).filter((f) => f.toLowerCase().endsWith(".xml")).sort().map((f) => join(g, f));
+      const inside = readdirSync(g).filter((f) => f.toLowerCase().endsWith(".xml") && statSync(join(g, f)).isFile()).sort().map((f) => join(g, f));
       if (inside.length === 0) throw new Refusal(`${g} contains no .xml reports`);
       files.push(...inside);
     } else files.push(g);
@@ -301,7 +353,7 @@ function cmdCheck(root) {
   const sig = checkSignature(contract);
   const { errors } = loadPacks(packRoots(root));
   if (errors.length) throw new Refusal(errors);
-  say(`Contract is valid: ${contract.claims.length} claim(s), ${obs.length} obligation(s), ${obs.filter((o) => needsEvidence(o.depth)).length} needing evidence.`, sig.ok ? `Signature: ${sig.message}.` : `Signature: ${sig.message}.`);
+  say(`Contract is valid: ${contract.claims.length} claim(s), ${obs.length} obligation(s), ${obs.filter((o) => needsEvidence(o.depth)).length} needing evidence.`, `Signature: ${sig.message}.`);
   return EXIT.commit;
 }
 
@@ -311,9 +363,7 @@ async function cmdSign(root, flags) {
   const contract = loadContract(root);
   const by = req(flags, "by");
   const on = asOfOf(flags);
-  if (!process.stdin.isTTY && process.env.HARNESS_SIGN_NONINTERACTIVE !== "1") {
-    throw new Refusal(["signing needs a person at a terminal.", "An agent must not sign a contract: the signature is the one thing in this harness that only a human gives."]);
-  }
+  const via = personOnly("signing");
   const hash = contractHash(contract);
   say(`You are signing "${contract.story.title}" (${hash.slice(0, 12)}):`);
   for (const c of contract.claims.filter((x) => x.status !== "candidate")) say(`  ${c.id}  ${c.statement}`, ...c.obligations.map((o) => `        ${o.id}  ${o.scope}/${o.depth}${o.depth === "hole" ? `  HOLE until ${o.expires}: ${o.reason}` : ""}`));
@@ -324,7 +374,7 @@ async function cmdSign(root, flags) {
     if (String(answer).trim() !== "sign") throw new Refusal("not signed");
   }
   const raw = /** @type {Record<string, unknown>} */ (readJson(p.contract));
-  raw.signature = { signed_by: by, sha256: hash, signed_on: on };
+  raw.signature = { signed_by: by, sha256: hash, signed_on: on, via };
   writeFileSync(p.contract, JSON.stringify(raw, null, 2) + "\n");
   say(`Signed by ${by} on ${on}.`);
   return EXIT.commit;
@@ -345,15 +395,15 @@ function cmdMap(root) {
  * @returns {ChainRecord}
  */
 function put(root, body) {
-  return appendChain(paths(root).ledger, body);
+  return refusing(() => appendChain(paths(root).ledger, { ...body, contract_sha256: contractHash(loadContract(root)) }));
 }
 
 /** @param {string} root @param {Flags} flags */
 function cmdRecord(root, flags) {
   const contract = loadContract(root);
   const format = req(flags, "format");
-  const rev = opt(flags, "rev") ?? currentRev(root);
-  const known = knownTargets(root, contract);
+  const rev = revOf(root, flags);
+  const { known, retired } = knownTargets(root, contract);
   const obs = new Map(obligationsOf(contract).map((o) => [o.id, o]));
   const tool = { name: opt(flags, "tool") ?? format, version: opt(flags, "tool-version") ?? "", command: opt(flags, "command") ?? "" };
   const author = opt(flags, "author") ?? "";
@@ -366,22 +416,28 @@ function cmdRecord(root, flags) {
     const forced = opt(flags, "target");
     if (forced) mustKnow(forced);
     /** @type {ReturnType<typeof groupJUnit>} */
-    const g = { byTarget: new Map(), total: 0, uncited: [], unknown: [], duration_ms: 0 };
+    const g = { byTarget: new Map(), total: 0, uncited: [], unknown: [], duration_ms: 0, dropped: 0 };
     for (const one of srcs) {
-      const part = groupJUnit(one.text, { known, forcedTarget: forced });
+      const part = groupJUnit(one.text, { known, retired, forcedTarget: forced });
+      // X7: the reader must account for every testcase element in the file, or the report is not recorded at all
+      if (part.dropped > 0) throw new Refusal([`${one.path}: ${part.dropped} test case element(s) could not be read (malformed XML, or a layout this reader does not know).`, "Nothing was recorded. Please open an issue with the file."]);
       g.total += part.total; g.duration_ms += part.duration_ms; g.uncited.push(...part.uncited);
       g.unknown = [...new Set([...g.unknown, ...part.unknown])].sort();
       for (const [t, cases] of part.byTarget) g.byTarget.set(t, [...(g.byTarget.get(t) ?? []), ...cases]);
     }
-    const src = srcs.length === 1 ? { path: srcs[0].path, sha256: srcs[0].sha256 } : { path: `${srcs.length} report files`, sha256: sha256(srcs.map((x) => x.sha256).join("\n")) };
+    const src = srcs.length === 1 ? { path: srcs[0].path, sha256: srcs[0].sha256 } : { path: `${srcs.length} report files`, sha256: sha256(srcs.map((x) => x.sha256).join("\n")), files: srcs.map((x) => ({ path: x.path, sha256: x.sha256 })) };
     if (g.total === 0) throw new Refusal(`${src.path} contains no test cases: refusing to record success for a run that tested nothing`);
     if (g.unknown.length) throw new Refusal([`${src.path} cites ids that are not in the contract: ${g.unknown.join(", ")}`, "Fix the test names or add the obligations; evidence for an unknown claim is never recorded."]);
-    if (g.byTarget.size === 0) throw new Refusal([`none of the ${g.total} case(s) in ${src.path} cites an obligation.`, 'Name tests after what they check, e.g. "[C1.a] rejects an overlapping slot", or pass --target.']);
+    if (g.byTarget.size === 0) throw new Refusal([`none of the ${g.total} case(s) in ${src.path} cites an obligation.`, 'Name tests after what they check: test_C1_a__rejects_overlap (Python), C1_a__rejectsOverlap (Java) or "[C1.a] rejects overlap". Or pass --target <id> to bind the whole report to one obligation.']);
     for (const [target, cases] of [...g.byTarget.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
-      const r = put(root, { kind: "result", rev, target, verdict: verdictOf(cases), counts: countsOf(cases), cases, format, tool, source: { path: src.path, sha256: src.sha256 }, seed, author });
+      const r = put(root, { kind: "result", rev, target, verdict: verdictOf(cases), counts: countsOf(cases), cases, format, tool, source: src, seed, author });
       say(`${target}  ${String(r.verdict).toUpperCase()}  (${cases.length} case(s))  ${r.id.slice(0, 12)}`);
     }
+    // a failing test that names no obligation gates nothing; it is recorded so the gate can say so (or fail on it, in the strict profile)
+    const uncitedFailed = g.uncited.filter((c) => c.status === "fail" || c.status === "error");
+    put(root, { kind: "uncited", rev, source_key: `${tool.name}:${srcs.map((x) => x.path).join("|")}`, total: g.uncited.length, failed: uncitedFailed.length, names: uncitedFailed.slice(0, 20).map((c) => c.name) });
     if (g.uncited.length) say(`${g.uncited.length} case(s) cite no obligation and were not recorded as evidence.`);
+    if (uncitedFailed.length) say(`  ${uncitedFailed.length} of them FAILED or errored:`, ...uncitedFailed.slice(0, 10).map((c) => `    ${c.name}`));
     return EXIT.commit;
   }
   if (format === "exit" || format === "proof") {
@@ -403,11 +459,12 @@ function cmdRecord(root, flags) {
       if (!(engine in ENGINES)) throw new Refusal(`--engine must be one of ${Object.keys(ENGINES).join(", ")}`);
       const files = many(flags, "proof-file").map(source);
       if (files.length === 0) throw new Refusal("--proof-file is required at least once: the source is scanned for sorry, admit, assume and the like");
-      const statementFile = opt(flags, "statement-file");
-      const claimed = statementFile ? statementHash(source(statementFile).text) : statementHash(o.proof.statement);
+      const claimed = statementHash(o.proof.statement);
+      const found = statementInSources(o.proof.statement, files.map((f) => f.text));
       const extra = loadConfig(root).proof?.forbid[engine] ?? [];
       const forbidden = [...new Set(files.flatMap((f) => scanProof(engine, f.text, extra)))].sort();
-      body.proof = { engine, statement_sha256: claimed, forbidden, files: files.map((f) => ({ path: f.path, sha256: f.sha256 })) };
+      body.proof = { engine, statement_sha256: claimed, statement_found: found, forbidden, files: files.map((f) => ({ path: f.path, sha256: f.sha256 })) };
+      if (!found) say("Note: none of the proof files contains the contract's statement text. The gate will not accept this record: the proof must state exactly what the contract says.");
       if (forbidden.length) say(`Note: the proof source contains ${forbidden.join(", ")}; the gate will report this obligation as a hole, not a proof.`);
     }
     const r = put(root, body);
@@ -457,7 +514,7 @@ function cmdRecord(root, flags) {
     const target = mustKnow(req(flags, "target"));
     const srcs = reportFiles(many(flags, "file"));
     const src = srcs.length === 1 ? srcs[0] : { path: `${srcs.length} report files`, sha256: sha256(srcs.map((x) => x.sha256).join("\n")) };
-    const cases = srcs.flatMap((one) => groupJUnit(one.text, { known }).byTarget.get(target) ?? []);
+    const cases = srcs.flatMap((one) => groupJUnit(one.text, { known, retired }).byTarget.get(target) ?? []);
     if (cases.length === 0) throw new Refusal(`${src.path} has no case citing ${target}`);
     const v = verdictOf(cases);
     if (v === "pass") throw new Refusal(`${target} passed on the base revision: it does not test the change (a new check must fail first)`);
@@ -472,7 +529,8 @@ function cmdRecord(root, flags) {
     if (!o || o.depth !== "policy") throw new Refusal(`${target} is not a policy obligation`);
     const verdict = req(flags, "verdict");
     if (verdict !== "pass" && verdict !== "fail") throw new Refusal("--verdict must be pass or fail");
-    const r = put(root, { kind: "judgement", rev, target, verdict, by: req(flags, "by"), note: opt(flags, "note") ?? "" });
+    const via = personOnly("recording a person's judgement");
+    const r = put(root, { kind: "judgement", rev, target, verdict, by: req(flags, "by"), note: opt(flags, "note") ?? "", via });
     say(`${target}  judged ${verdict} by ${String(r.by)}  ${r.id.slice(0, 12)}`);
     return EXIT.commit;
   }
@@ -483,18 +541,22 @@ function cmdRecord(root, flags) {
 function cmdRun(root, flags, rest) {
   const contract = loadContract(root);
   const target = req(flags, "target");
-  if (!knownTargets(root, contract).has(target)) throw new Refusal(`"${target}" is not an obligation or a kept case in the contract`);
+  if (!knownTargets(root, contract).known.has(target)) throw new Refusal(`"${target}" is not an obligation or a kept case in the contract`);
   if (rest.length === 0) throw new Refusal("give the command after --, e.g. harness run --target C2.a -- npm test");
   const timeout = opt(flags, "timeout-ms") ? num(flags, "timeout-ms") : 600000;
+  if (!(timeout > 0)) throw new Refusal("--timeout-ms must be a positive number of milliseconds");
   const started = Date.now();
-  const r = spawnSync(rest[0], rest.slice(1), { cwd: root, encoding: "utf8", timeout, maxBuffer: 64 * 1024 * 1024 });
+  // on Windows, npm, mvn, gradlew and pytest are .cmd shims that only a shell can start
+  const r = spawnSync(rest[0], rest.slice(1), { cwd: root, encoding: "utf8", timeout, maxBuffer: 256 * 1024 * 1024, shell: process.platform === "win32" });
   const out = (r.stdout ?? "") + (r.stderr ?? "");
   const timedOut = r.error !== undefined && /** @type {NodeJS.ErrnoException} */ (r.error).code === "ETIMEDOUT";
+  // X8: a command that could not be started is a mistake in the command line, not evidence about the code
+  if (r.error && !timedOut) throw new Refusal(`could not run "${rest[0]}": ${r.error.message}. Nothing was recorded.`);
   const expect = opt(flags, "expect");
   /** @type {string} */
   let verdict = timedOut ? "unknown" : r.error ? "error" : r.status === 0 ? "pass" : "fail";
   if (verdict === "pass" && expect !== undefined && !out.includes(expect)) verdict = "fail";
-  const rec = put(root, { kind: "result", rev: opt(flags, "rev") ?? currentRev(root), target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: verdict === "error" ? 1 : 0, skipped: 0 }, format: "exit", tool: { name: rest[0], version: "", command: rest.join(" ") }, exit_code: r.status ?? -1, output_sha256: sha256(out), duration_ms: Date.now() - started, seed: opt(flags, "seed") ?? "", author: opt(flags, "author") ?? "" });
+  const rec = put(root, { kind: "result", rev: revOf(root, flags), target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: verdict === "error" ? 1 : 0, skipped: 0 }, format: "exit", tool: { name: rest[0], version: "", command: rest.join(" ") }, exit_code: r.status ?? -1, output_sha256: sha256(out), duration_ms: Date.now() - started, seed: opt(flags, "seed") ?? "", author: opt(flags, "author") ?? "" });
   say(`${target}  ${verdict.toUpperCase()}  exit ${r.status ?? "none"}  ${rec.id.slice(0, 12)}`);
   return EXIT.commit;
 }
@@ -528,9 +590,11 @@ function cmdKeep(root, pos, flags) {
       if (hits.length !== 1) throw new Refusal(`--origin ${origin} matches ${hits.length} ledger records; give the id of the failing record`);
       origin = hits[0].id;
     }
+    const bin = opt(flags, "bin") ?? "product-bug";
+    if (!isOneOf(BINS, bin)) throw new Refusal(`--bin must be one of ${BINS.join(", ")}`);
     const key = `K${records.filter((k) => k.kind === "kept").length + 1}`;
     if (!KEPT_KEY.test(key)) throw new Refusal("internal: bad kept key");
-    appendChain(p.kept, { kind: "kept", key, title, target, oracle, approved_by: approved, origin, bin: opt(flags, "bin") ?? "product-bug", rev: opt(flags, "rev") ?? currentRev(root) });
+    appendChain(p.kept, { kind: "kept", key, title, target, oracle, approved_by: approved, origin, bin, rev: revOf(root, flags) });
     say(`${key}  kept. Name its check "[${key}] ${title}" so every later run proves it still holds.`);
     return EXIT.commit;
   }
@@ -538,7 +602,8 @@ function cmdKeep(root, pos, flags) {
     const key = req(flags, "key");
     if (!records.some((k) => k.kind === "kept" && k.key === key)) throw new Refusal(`${key} is not a kept case`);
     if (retired.has(key)) throw new Refusal(`${key} is already retired`);
-    appendChain(p.kept, { kind: "retire", key, reason: req(flags, "reason"), by: req(flags, "by") });
+    const via = personOnly("retiring a kept case");
+    appendChain(p.kept, { kind: "retire", key, reason: req(flags, "reason"), by: req(flags, "by"), via });
     say(`${key} retired. The record stays in the chain; only its obligation to pass ends.`);
     return EXIT.commit;
   }
@@ -551,6 +616,7 @@ function cmdQuarantine(root, pos, flags) {
   const contract = loadContract(root);
   /** @type {Array<Record<string, string>>} */
   const list = existsSync(p.quarantine) ? /** @type {any} */ (readJson(p.quarantine)) : [];
+  if (!Array.isArray(list)) throw new Refusal("quarantine.json must be a list");
   if ((pos[0] ?? "list") === "list") {
     if (list.length === 0) say("Nothing is quarantined.");
     for (const q of list) say(`${q.target}  until ${q.expires}  owner ${q.owner}  ${q.reason}`);
@@ -558,9 +624,10 @@ function cmdQuarantine(root, pos, flags) {
   }
   if (pos[0] !== "add") throw new Refusal("quarantine: use list or add");
   const target = req(flags, "target");
-  if (!knownTargets(root, contract).has(target)) throw new Refusal(`"${target}" is not an obligation or a kept case`);
+  if (!knownTargets(root, contract).known.has(target)) throw new Refusal(`"${target}" is not an obligation or a kept case`);
   const expires = req(flags, "expires");
   if (!isDate(expires) || expires < asOfOf(flags)) throw new Refusal("--expires must be a real date, today or later");
+  if (expires > addDays(asOfOf(flags), 90)) throw new Refusal("a quarantine lasts 90 days at most. A check that will be off for longer is a hole: write it in the contract and have a person sign it.");
   if (!hasFlakeEvidence(readChain(p.ledger).records, target)) throw new Refusal([`the ledger never shows ${target} both passing and failing at one revision.`, "Flaky is a recorded fact, not an opinion: rerun it at the same revision and record both results first."]);
   if (list.some((q) => q.target === target)) throw new Refusal(`${target} is already quarantined`);
   list.push({ target, reason: req(flags, "reason"), owner: req(flags, "owner"), expires });
@@ -573,7 +640,7 @@ function cmdQuarantine(root, pos, flags) {
 /** @param {string} root @param {Flags} flags */
 function cmdGate(root, flags) {
   const a = loadAll(root, flags);
-  const report = decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems });
+  const report = decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems, notes: a.notes });
   mkdirSync(a.p.dir, { recursive: true });
   writeFileSync(a.p.gateMd, renderGate(report));
   writeFileSync(a.p.gateJson, JSON.stringify(report, null, 2) + "\n");
@@ -597,7 +664,9 @@ function cmdLock(root, flags) {
     contract_sha256: contractHash(a.contract),
     obligations: obligationsOf(a.contract).map((o) => ({ id: o.id, scope: o.scope, depth: o.depth, ...(o.proof ? { statement_sha256: statementHash(o.proof.statement) } : {}) })).sort((x, y) => (x.id < y.id ? -1 : 1)),
     ledger_head: headOf(a.ledger), ledger_len: a.ledger.length, kept_head: headOf(a.kept), kept_len: a.kept.length,
-    packs: Object.fromEntries(a.packs.map((p) => [p.name, `${p.version}:${hashOf(p.items).slice(0, 16)}`])),
+    config_sha256: hashOf(a.config),
+    // the digest covers each item's file, not only the index: editing a cited pattern is a change
+    packs: Object.fromEntries(a.packs.map((p) => [p.name, `${p.version}:${hashOf(p.items.map((it) => [it, (() => { try { return sha256(readFileSync(join(p.dir, it.file))); } catch { return "missing"; } })()])).slice(0, 16)}`])),
   };
   if (flags.check !== true) {
     writeFileSync(a.p.lock, JSON.stringify(now, null, 2) + "\n");
@@ -606,6 +675,7 @@ function cmdLock(root, flags) {
   }
   if (!existsSync(a.p.lock)) throw new Refusal("no lock to check: run `harness lock` and commit it");
   const old = /** @type {Record<string, any>} */ (readJson(a.p.lock));
+  if (old === null || typeof old !== "object" || Array.isArray(old)) throw new Refusal("lock.json must be a JSON object: run `harness lock` again");
   /** @type {string[]} */
   const drift = [];
   if (old.contract_sha256 !== now.contract_sha256) drift.push("the contract changed since the lock");
@@ -620,7 +690,9 @@ function cmdLock(root, flags) {
     oldObs.delete(o.id);
   }
   for (const id of oldObs.keys()) drift.push(`${id} was removed`);
+  if (typeof old.config_sha256 === "string" && old.config_sha256 !== now.config_sha256) drift.push("the gate settings (config.json) changed since the lock");
   for (const [name, v] of Object.entries(now.packs)) if ((old.packs ?? {})[name] !== v) drift.push(`pack ${name} changed`);
+  for (const name of Object.keys(old.packs ?? {})) if (!(name in now.packs)) drift.push(`pack ${name} was removed`);
   if (drift.length === 0) { say("LOCK: unchanged"); return EXIT.commit; }
   say("LOCK: DRIFT", ...drift.map((d) => `  ${d}`));
   return EXIT.reject;
@@ -691,9 +763,9 @@ function cmdIndex(root) {
 /** @param {string} root @param {Flags} flags */
 function cmdExportTnh(root, flags) {
   const a = loadAll(root, flags);
-  const report = decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems });
+  const report = decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems, notes: a.notes });
   const hardStop = new Set(obligationsOf(a.contract).filter((o) => o.hard_stop).map((o) => o.id));
-  const x = exportTnh({ contract: a.contract, report, ledger: a.ledger, hardStop, before: num(flags, "before"), tau: a.config.review.tau });
+  const x = exportTnh({ contract: a.contract, report, ledger: a.ledger, hardStop, before: num(flags, "before"), tau: a.config.review.tau, weights: a.config.review.weights });
   if (!x.ok) throw new Refusal(x.message);
   const out = resolve(root, opt(flags, "out") ?? join(".harness", "tnh"));
   mkdirSync(out, { recursive: true });
@@ -716,7 +788,7 @@ First run
 Evidence (nothing is run unless you use \`run\`)
   record --format junit --file <xml or directory of xml> [--seed S] [--author A]
   record --format exit --target <id> --exit-code N [--output-file F] [--expect TEXT] [--timed-out]
-  record --format proof --target <id> --engine <lean4|verus|bend|dafny|kani|tla|other> --exit-code N --proof-file F
+  record --format proof --target <id> --engine <lean4|verus|bend|dafny|kani|tla|other> --exit-code N --proof-file F [--proof-file F ...]
   record --format mutation-pit --file mutations.xml          (Java: PIT)
   record --format mutation-elements --file <json>            (Stryker family)
   record --format mutation-summary --killed N --survived N   (any other tool, e.g. mutmut)
@@ -748,17 +820,17 @@ Every command accepts --root <dir> (default: current directory).`;
  * @returns {Promise<number>}
  */
 export async function main(argv) {
-  const { pos, flags, rest } = parseArgs(argv);
-  const cmd = pos[0];
-  const root = resolve(opt(flags, "root") ?? ".");
   try {
+    const { pos, flags, rest } = parseArgs(argv);
+    const cmd = flags.help === true ? "help" : pos[0];
+    const root = resolve(opt(flags, "root") ?? ".");
     switch (cmd) {
       case "init": return cmdInit(root, flags);
       case "check": return cmdCheck(root);
       case "sign": return await cmdSign(root, flags);
       case "map": return cmdMap(root);
       case "guide": say(renderGuide(pos[1])); return EXIT.commit;
-      case "rev": say(currentRev(root)); return EXIT.commit;
+      case "rev": say(revOf(root, flags)); return EXIT.commit;
       case "record": return cmdRecord(root, flags);
       case "run": return cmdRun(root, flags, rest);
       case "keep": return cmdKeep(root, pos.slice(1), flags);
@@ -780,7 +852,8 @@ export async function main(argv) {
   }
 }
 
-const isMain = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+// X6: compare real paths, or a symlinked entry (npm's bin link, `install --link`) would run nothing and exit 0
+const isMain = (() => { try { return process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 // X1: a closed pipe (`harness gate | head`) must not turn into a stack trace or change the exit code
 if (isMain) for (const s of [process.stdout, process.stderr]) s.on("error", (e) => { if (/** @type {NodeJS.ErrnoException} */ (e).code !== "EPIPE") throw e; });
 if (isMain) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });

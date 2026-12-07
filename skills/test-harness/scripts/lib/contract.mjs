@@ -22,8 +22,8 @@ export const KEPT_KEY = /^K\d+$/;
  *   identifier form  test_C1_a__overlap_is_symmetric        Java and Python method names (id, then two underscores)
  */
 export const CITATION = /\[([A-Z]{1,10}\d+\.[a-z0-9]+|K\d+)\]/g;
-const IDENT_OBLIGATION = /(?:^|[^A-Za-z0-9])([A-Z]{1,10}\d+)_([a-z0-9]+)__/g;
-const IDENT_KEPT = /(?:^|[^A-Za-z0-9])(K\d+)__/g;
+const IDENT_OBLIGATION = /(?<![A-Za-z0-9])([A-Z]{1,10}\d+)_([a-z0-9]+)__/g;
+const IDENT_KEPT = /(?<![A-Za-z0-9])(K\d+)__/g;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const CONTRACT_KEYS = ["format", "story", "claims", "signature"];
@@ -170,7 +170,8 @@ export function validateContract(doc) {
   if (doc.signature !== undefined) {
     if (!isObj(doc.signature)) out.push({ law: "V14", where: "signature", message: "signature must be an object" });
     else {
-      denyUnknown(doc.signature, ["signed_by", "sha256", "signed_on"], "signature", out);
+      denyUnknown(doc.signature, ["signed_by", "sha256", "signed_on", "via"], "signature", out);
+      if (doc.signature.via !== undefined && doc.signature.via !== "terminal" && doc.signature.via !== "no-terminal") out.push({ law: "V14", where: "signature.via", message: 'via is "terminal" or "no-terminal"' });
       if (!nonEmpty(doc.signature.signed_by)) out.push({ law: "V14", where: "signature.signed_by", message: "signed_by names the person who signed" });
       if (!(typeof doc.signature.sha256 === "string" && /^[0-9a-f]{64}$/.test(doc.signature.sha256))) out.push({ law: "V14", where: "signature.sha256", message: "sha256 must be a 64-character hex hash" });
       if (doc.signature.signed_on !== undefined && !isDate(doc.signature.signed_on)) out.push({ law: "V14", where: "signature.signed_on", message: "signed_on must be YYYY-MM-DD" });
@@ -267,10 +268,12 @@ export function citations(name) {
  * Citations split by how they were written. A bracket citation is always deliberate. An identifier citation
  * (C1_a__...) can be an accident of naming (SHA256_hash__...), so callers may ignore one whose claim is unknown.
  * @param {string} name
- * @returns {{ explicit: string[], identifier: string[] }}
+ * `leading` are bracket citations at the very start of the name ("[C1.a] title"): the one unmistakably deliberate spelling.
+ * @returns {{ leading: string[], explicit: string[], identifier: string[] }}
  */
 export function citationForms(name) {
   return {
+    leading: (/^\s*((?:\[(?:[A-Z]{1,10}\d+\.[a-z0-9]+|K\d+)\]\s*)+)/.exec(name)?.[1].match(/[A-Z]{1,10}\d+\.[a-z0-9]+|K\d+/g)) ?? [],
     explicit: [...name.matchAll(CITATION)].map((m) => m[1]),
     identifier: [...[...name.matchAll(IDENT_OBLIGATION)].map((m) => `${m[1]}.${m[2]}`), ...[...name.matchAll(IDENT_KEPT)].map((m) => m[1])],
   };

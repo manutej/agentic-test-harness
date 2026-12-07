@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { countsOf, currentRev, groupJUnit, mutationScore, readMutationElements, readPitXml, scanProof, verdictOf } from "../skills/test-harness/scripts/lib/ledger.mjs";
+import { countsOf, currentRev, groupJUnit, mutationScore, readMutationElements, readPitXml, scanProof, statementInSources, verdictOf } from "../skills/test-harness/scripts/lib/ledger.mjs";
 import { fixture, tmp } from "./helpers.mjs";
 
 const known = new Set(["C1.a", "C1.b", "C1.c", "C2.a", "K1"]);
@@ -127,4 +127,65 @@ test("EV8: the revision changes when tracked or untracked content changes, and i
   assert.notEqual(d1, d2, "editing a file git does not track yet must change the revision");
   writeFileSync(join(dir, "a.txt"), "two\n");
   assert.notEqual(currentRev(dir), d2);
+});
+
+test("EV7: pytest parametrize ids in brackets are not citations; a retired kept key is dropped quietly", () => {
+  const xml = '<testsuite><testcase classname="t" name="test_C1_a__request[HTTP1.1]"/><testcase classname="t" name="test_C1_b__x[V2.0-True]"/><testcase classname="t" name="[K9] old kept case"/><testcase classname="t" name="test_K9__old_kept_case"/></testsuite>';
+  const g = groupJUnit(xml, { known, retired: new Set(["K9"]) });
+  assert.deepEqual(g.unknown, [], "[HTTP1.1] and [V2.0-True] are parameters, not obligations");
+  assert.deepEqual([...g.byTarget.keys()].sort(), ["C1.a", "C1.b"]);
+  assert.equal(g.uncited.length, 2, "cases that cite only a retired key are left out, not refused");
+});
+
+test("EV3: an uncited case keeps its verdict, so a failing test nobody cited can be reported", () => {
+  const g = groupJUnit('<testsuite><testcase classname="t" name="test_C1_a__x"/><testcase classname="tests.test_more" name="collect"><error message="ImportError"/></testcase></testsuite>', { known });
+  assert.deepEqual(g.uncited, [{ name: "tests.test_more › collect", status: "error" }]);
+  assert.equal(g.dropped, 0);
+});
+
+test("EV5: statuses the reader does not know count against the score, in any letter case", () => {
+  const pit = (/** @type {string} */ status, n = 9) => readPitXml(`<mutations><mutation status='KILLED'><killingTest>t</killingTest></mutation>${`<mutation status='${status}'><mutator>x</mutator></mutation>`.repeat(n)}</mutations>`);
+  for (const status of ["NOT_STARTED", "STARTED", "RUN_ERROR", "MEMORY_ERROR", "Survived", "SOMETHING_NEW"]) {
+    const m = pit(status);
+    assert.ok(m.ok);
+    if (m.ok) assert.equal(mutationScore(m.totals), 0.1, status);
+  }
+  const nonViable = pit("NON_VIABLE");
+  assert.ok(nonViable.ok && mutationScore(nonViable.totals) === 1, "a mutant that could not be built is not a mutant");
+  const el = readMutationElements({ files: { "a.js": { mutants: [{ id: "1", status: "killed" }, { id: "2", status: "survived" }, { id: "3", status: "Pending" }, { id: "4", status: "weird" }] } } });
+  assert.ok(el.ok);
+  if (el.ok) assert.equal(mutationScore(el.totals), 0.25);
+});
+
+test("EV8: staging a file does not move the revision; a large change is hashed in full; a sibling folder counts", () => {
+  const dir = tmp();
+  const git = (/** @type {string[]} */ a) => execFileSync("git", a, { cwd: dir, encoding: "utf8" });
+  git(["init", "-q", "-b", "main"]); git(["config", "user.email", "t@example.invalid"]); git(["config", "user.name", "t"]);
+  mkdirSync(join(dir, "app")); mkdirSync(join(dir, "lib"));
+  writeFileSync(join(dir, "app", "a.txt"), "one\n");
+  writeFileSync(join(dir, "big.txt"), "x\n".repeat(10));
+  git(["add", "."]); git(["commit", "-q", "-m", "init"]);
+  writeFileSync(join(dir, "new.py"), "x = 1\n");
+  const untracked = currentRev(dir);
+  git(["add", "new.py"]);
+  assert.equal(currentRev(dir), untracked, "git add changes the index, not the content");
+  writeFileSync(join(dir, "big.txt"), Array.from({ length: 300000 }, (_, i) => `line ${i}`).join("\n"));
+  const big = currentRev(dir);
+  assert.equal(currentRev(dir), big, "stable across calls with a multi-megabyte diff");
+  writeFileSync(join(dir, "new.py"), "x = 2\n");
+  assert.notEqual(currentRev(dir), big, "a one-character edit still moves the revision beside a huge diff");
+  const fromApp = currentRev(join(dir, "app"));
+  writeFileSync(join(dir, "lib", "other.py"), "y = 1\n");
+  assert.notEqual(currentRev(join(dir, "app")), fromApp, "a change in a sibling folder moves the revision seen from a subfolder");
+});
+
+test("EV9: a proof is tied to its statement only when the statement's text is in the proof source", () => {
+  const stmt = "theorem no_overlap (s : Schedule) :\n  Built s → NoOverlap s";
+  assert.equal(statementInSources(stmt, ["-- file\ntheorem no_overlap (s : Schedule) : Built s → NoOverlap s := by\n  simp"]), true);
+  assert.equal(statementInSources(stmt, ["theorem unrelated : True := trivial"]), false);
+  assert.equal(statementInSources("  ", ["anything"]), false);
+  assert.ok(scanProof("lean4", "@[simp] axiom cheat : False").includes("axiom"));
+  assert.ok(scanProof("verus", "assume (false);").length > 0);
+  assert.ok(scanProof("dafny", "assume\tfalse;").length > 0);
+  assert.ok(scanProof("kani", "use kani::assume; assume(x > 0);").length > 0);
 });

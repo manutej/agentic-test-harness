@@ -132,6 +132,10 @@ test("SG3: a candidate claim is outside the signature; promoting it voids the si
   assert.equal(checkSignature(s).ok, false);
 });
 
+test("SG1: a known-answer vector pins what a signature covers (a change here voids every existing signature)", () => {
+  assert.equal(contractHash(baseContract()), "d6173670b7ad8bebe6937e84ab30c1ff1ef7020c06075235d01cb22d7d4524e1");
+});
+
 test("SG: the hash does not depend on key order or on the signature itself", () => {
   const a = baseContract();
   const b = { claims: a.claims, story: a.story, format: a.format };
@@ -163,4 +167,10 @@ test("CT3: the two forms are told apart", () => {
 test("statementHash ignores surrounding whitespace and line endings, nothing else", () => {
   assert.equal(statementHash("theorem t : a = b\r\n"), statementHash("  theorem t : a = b\n"));
   assert.notEqual(statementHash("theorem t : a = b"), statementHash("theorem t : a = a"));
+});
+
+test("CT1: two identifier citations side by side are both read", () => {
+  assert.deepEqual(citations("test_C1_a__C1_b__both"), ["C1.a", "C1.b"]);
+  assert.deepEqual(citationForms("[C1.a] [K2] leading, then [C9.z] later").leading, ["C1.a", "K2"]);
+  assert.deepEqual(citationForms("test_x[C1.a]").leading, [], "a bracket at the end is not a leading citation");
 });
