@@ -1,0 +1,93 @@
+#!/usr/bin/env node
+// @ts-check
+/**
+ * Builds the illustrated guide and its drawings from the repository itself.
+ *
+ *   node tools/build-docs.mjs            write docs/index.html and docs/assets/
+ *   node tools/build-docs.mjs --check    exit 1 and name every file that is stale
+ *
+ * No dependencies and no clock: the same repository gives the same bytes. The nine step names come from
+ * SKILL.md, the scopes and depths from the code's own vocabulary, the command reference from `harness help`,
+ * and the pack numbers from the starter pack, so the guide cannot quietly disagree with the skill.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { DEPTHS, SCOPES } from "../skills/test-harness/scripts/lib/taxonomy.mjs";
+import { ICONS, bannerSvg, flowSvg, gridSvg, iconFile, iconsSvg, loopSvg, markSvg, socialSvg, stampsSvg, standalone, zeroSvg } from "./docs/draw.mjs";
+import { LOOP, page } from "./docs/page.mjs";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const SKILL = join(REPO, "skills", "test-harness");
+/** @param {...string} p */
+const read = (...p) => readFileSync(join(...p), "utf8").replace(/\r\n/g, "\n");
+
+/** What each station of the loop shows in the drawing: an icon, and who acts. */
+const STATIONS = [
+  ["claim", "agent writes the contract"], ["search", "agent reuses the pack"], ["sign", "a person, at a terminal"],
+  ["check", "agent, named for obligations"], ["record", "your tools, then the CLI"], ["calibrate", "fail-first or mutation"],
+  ["review", "someone who did not write it"], ["gate", "the CLI decides"], ["capture", "agent keeps what was learned"],
+];
+
+/**
+ * Every generated file, by its path from the top of the repository.
+ * @returns {Record<string, string>}
+ */
+export function build() {
+  const version = String(JSON.parse(read(REPO, "package.json")).version);
+  const skill = read(SKILL, "SKILL.md");
+  const loop = /\n## The loop\n([\s\S]*?)\n## /.exec(skill);
+  const stepTitles = [...(loop ? loop[1] : "").matchAll(/^\d+\. \*\*(.+?)\.\*\*/gm)].map((m) => m[1]);
+  if (stepTitles.length !== STATIONS.length || stepTitles.length !== LOOP.length) throw new Error(`SKILL.md lists ${stepTitles.length} steps in "The loop"; the guide draws ${STATIONS.length}. Update tools/docs/page.mjs and tools/build-docs.mjs together.`);
+  const help = spawnSync(process.execPath, [join(SKILL, "scripts", "harness.mjs"), "help"], { encoding: "utf8" });
+  if (help.status !== 0) throw new Error(`harness help failed: ${help.stderr}`);
+  /** @type {{ items: { kind: string }[] }} */
+  const pack = JSON.parse(read(SKILL, "packs", "core", "pack.json"));
+  /** @type {Record<string, number>} */
+  const kinds = {};
+  for (const it of pack.items) kinds[it.kind] = (kinds[it.kind] ?? 0) + 1;
+
+  const stations = stepTitles.map((title, i) => ({ title, who: /** @type {"agent" | "other" | "cli"} */ (LOOP[i].who), icon: STATIONS[i][0], says: STATIONS[i][1] }));
+  /** @type {Record<string, string>} */
+  const out = {};
+  out["docs/index.html"] = page({
+    version, stepTitles, help: help.stdout.replace(/\r\n/g, "\n"), kinds, items: pack.items.length,
+    references: readdirSync(join(SKILL, "references")).length,
+    css: read(REPO, "tools", "docs", "page.css"), js: read(REPO, "tools", "docs", "page.js"),
+    drawings: { flow: flowSvg(), grid: gridSvg(SCOPES, DEPTHS), loop: loopSvg(stations), zero: zeroSvg(SCOPES, DEPTHS) },
+  });
+  /** @param {string} name @param {string} markup */
+  const file = (name, markup) => {
+    const box = /viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"/.exec(markup);
+    if (!box) throw new Error(`${name}: no viewBox`);
+    out[`docs/assets/${name}.svg`] = standalone(markup, Number(box[1]), Number(box[2]));
+  };
+  file("mark", markSvg(true));
+  file("banner", bannerSvg(version));
+  file("social-preview", socialSvg(version));
+  file("who-decides", flowSvg(true));
+  file("grid", gridSvg(SCOPES, DEPTHS, true));
+  file("loop", loopSvg(stations, true));
+  file("day-one", zeroSvg(SCOPES, DEPTHS, true));
+  file("verdicts", stampsSvg(true));
+  file("icons", iconsSvg(true));
+  for (const name of Object.keys(ICONS)) out[`docs/assets/icons/${name}.svg`] = iconFile(name);
+  return out;
+}
+
+// compare real paths: a clone under a symlinked folder must still run
+const isMain = (() => { try { return process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
+if (isMain) {
+  const unknown = process.argv.slice(2).filter((a) => a !== "--check");
+  if (unknown.length) { process.stderr.write(`unknown option ${unknown[0]}. Usage: node tools/build-docs.mjs [--check]\n`); process.exit(3); }
+  const files = build();
+  if (process.argv.includes("--check")) {
+    const stale = Object.entries(files).filter(([rel, text]) => !existsSync(join(REPO, rel)) || read(REPO, rel) !== text).map(([rel]) => rel);
+    if (stale.length) { process.stderr.write(`stale, run \`npm run docs\`:\n  ${stale.join("\n  ")}\n`); process.exit(1); }
+    process.stdout.write(`${Object.keys(files).length} generated files are up to date.\n`);
+  } else {
+    for (const [rel, text] of Object.entries(files)) { mkdirSync(dirname(join(REPO, rel)), { recursive: true }); writeFileSync(join(REPO, rel), text); }
+    process.stdout.write(`wrote ${Object.keys(files).length} files under docs/\n`);
+  }
+}

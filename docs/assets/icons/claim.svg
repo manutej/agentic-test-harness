@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" class="dw" id="i-claim" viewBox="0 0 24 24" role="img" aria-labelledby="i-claim-t i-claim-d"><title id="i-claim-t">claim</title><desc id="i-claim-d">a claim: one sentence that could be shown false</desc><style>.dw{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
+.dw .sheet{fill:#EEF2F8;stroke:#1B2E72;stroke-width:1.5}
+.dw .sheet2{fill:none;stroke:#1B2E72;stroke-width:.75}
+.dw .ln{fill:none;stroke:#1B2E72;stroke-width:1.5}
+.dw .hv{fill:none;stroke:#1B2E72;stroke-width:3;stroke-linecap:square}
+.dw .th{fill:none;stroke:#B4C2DF;stroke-width:1}
+.dw .da{fill:none;stroke:#5368A2;stroke-width:1;stroke-dasharray:4 4}
+.dw .pa{fill:#EEF2F8;stroke:#1B2E72;stroke-width:1.5}
+.dw .pn{fill:#DFE7F3;stroke:#1B2E72;stroke-width:1.5}
+.dw .sl{fill:#DFE7F3;stroke:#B4C2DF;stroke-width:1}
+.dw .br{fill:none;stroke:#8F5508;stroke-width:1.75}
+.dw .bp{fill:#EEF2F8;stroke:#8F5508;stroke-width:1.75}
+.dw .bd{fill:none;stroke:#8F5508;stroke-width:1.5;stroke-dasharray:6 5}
+.dw .brf{fill:#8F5508;stroke:none}
+.dw .inkf{fill:#1B2E72;stroke:none}
+.dw .hl{stroke:#5368A2;stroke-width:1}
+.dw .ah{fill:#1B2E72;stroke:none}
+.dw .ahb{fill:#8F5508;stroke:none}
+.dw text{stroke:none}
+.dw .t{font:400 13px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#1B2E72}
+.dw .ts{font:400 11.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#5368A2}
+.dw .tb{font:600 13.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#1B2E72}
+.dw .m{font:500 10.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;letter-spacing:.12em;fill:#5368A2}
+.dw .mk{font:600 12.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#1B2E72}
+.dw .lt{font:600 16px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#1B2E72}
+.dw .ls{font:400 13px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#5368A2}
+.dw .d{font:400 28px "Iowan Old Style","Palatino Linotype",Georgia,"Times New Roman",serif;fill:#1B2E72}
+.dw .di{font:italic 400 30px "Iowan Old Style","Palatino Linotype",Georgia,"Times New Roman",serif;fill:#8F5508}
+.dw .lead{font:400 15.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#1B2E72}
+.dw .hd{font:italic 400 15px "Iowan Old Style","Palatino Linotype",Georgia,serif;fill:#8F5508}
+.dw .bal circle{fill:#EEF2F8;stroke:#1B2E72;stroke-width:1.5}
+.dw .bal text{font:600 11px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#1B2E72;text-anchor:middle}
+.dw .ic{fill:none;stroke:#1B2E72;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.dw .ic .f{fill:#1B2E72;stroke:none}
+.dw .sta{fill:#EEF2F8;stroke:#1B2E72;stroke-width:1.5}
+.dw .stc{fill:#DFE7F3;stroke:#1B2E72;stroke-width:3}
+.dw .stamp rect{fill:none;stroke:currentColor}
+.dw .stamp .so{stroke-width:3}
+.dw .stamp .si{stroke-width:1}
+.dw .stamp text{fill:currentColor;text-anchor:middle;font-family:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+.dw .stamp .sw{font-weight:700;font-size:25px;letter-spacing:.14em}
+.dw .stamp .ss{font-weight:600;font-size:9.5px;letter-spacing:.2em}
+.dw .s-ok{color:#1E6B4C}
+.dw .s-no{color:#BE381E}
+.dw .s-in{color:#8F5508}
+.dw .s-ha{color:#1B2E72}
+.dw .wm{fill:#1B2E72;stroke:none}
+@media (prefers-color-scheme:dark){
+.dw{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
+.dw .sheet{fill:#0A2152;stroke:#E7EFFF;stroke-width:1.5}
+.dw .sheet2{fill:none;stroke:#E7EFFF;stroke-width:.75}
+.dw .ln{fill:none;stroke:#E7EFFF;stroke-width:1.5}
+.dw .hv{fill:none;stroke:#E7EFFF;stroke-width:3;stroke-linecap:square}
+.dw .th{fill:none;stroke:#31508F;stroke-width:1}
+.dw .da{fill:none;stroke:#A4B9E8;stroke-width:1;stroke-dasharray:4 4}
+.dw .pa{fill:#0A2152;stroke:#E7EFFF;stroke-width:1.5}
+.dw .pn{fill:#112E6B;stroke:#E7EFFF;stroke-width:1.5}
+.dw .sl{fill:#112E6B;stroke:#31508F;stroke-width:1}
+.dw .br{fill:none;stroke:#F3BD58;stroke-width:1.75}
+.dw .bp{fill:#0A2152;stroke:#F3BD58;stroke-width:1.75}
+.dw .bd{fill:none;stroke:#F3BD58;stroke-width:1.5;stroke-dasharray:6 5}
+.dw .brf{fill:#F3BD58;stroke:none}
+.dw .inkf{fill:#E7EFFF;stroke:none}
+.dw .hl{stroke:#A4B9E8;stroke-width:1}
+.dw .ah{fill:#E7EFFF;stroke:none}
+.dw .ahb{fill:#F3BD58;stroke:none}
+.dw text{stroke:none}
+.dw .t{font:400 13px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#E7EFFF}
+.dw .ts{font:400 11.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#A4B9E8}
+.dw .tb{font:600 13.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#E7EFFF}
+.dw .m{font:500 10.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;letter-spacing:.12em;fill:#A4B9E8}
+.dw .mk{font:600 12.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#E7EFFF}
+.dw .lt{font:600 16px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#E7EFFF}
+.dw .ls{font:400 13px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#A4B9E8}
+.dw .d{font:400 28px "Iowan Old Style","Palatino Linotype",Georgia,"Times New Roman",serif;fill:#E7EFFF}
+.dw .di{font:italic 400 30px "Iowan Old Style","Palatino Linotype",Georgia,"Times New Roman",serif;fill:#F3BD58}
+.dw .lead{font:400 15.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#E7EFFF}
+.dw .hd{font:italic 400 15px "Iowan Old Style","Palatino Linotype",Georgia,serif;fill:#F3BD58}
+.dw .bal circle{fill:#0A2152;stroke:#E7EFFF;stroke-width:1.5}
+.dw .bal text{font:600 11px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#E7EFFF;text-anchor:middle}
+.dw .ic{fill:none;stroke:#E7EFFF;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.dw .ic .f{fill:#E7EFFF;stroke:none}
+.dw .sta{fill:#0A2152;stroke:#E7EFFF;stroke-width:1.5}
+.dw .stc{fill:#112E6B;stroke:#E7EFFF;stroke-width:3}
+.dw .stamp rect{fill:none;stroke:currentColor}
+.dw .stamp .so{stroke-width:3}
+.dw .stamp .si{stroke-width:1}
+.dw .stamp text{fill:currentColor;text-anchor:middle;font-family:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+.dw .stamp .sw{font-weight:700;font-size:25px;letter-spacing:.14em}
+.dw .stamp .ss{font-weight:600;font-size:9.5px;letter-spacing:.2em}
+.dw .s-ok{color:#86DDB0}
+.dw .s-no{color:#FF977C}
+.dw .s-in{color:#F3BD58}
+.dw .s-ha{color:#E7EFFF}
+.dw .wm{fill:#E7EFFF;stroke:none}
+}</style><defs><marker id="i-claim-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="ah" d="M0 1.2L10 5L0 8.8z"/></marker><marker id="i-claim-ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ahb" d="M0 1.2L10 5L0 8.8z"/></marker><pattern id="i-claim-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hl" x1="0" y1="0" x2="0" y2="7"/></pattern></defs><g class="ic"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h6M9 16h4"/></g></svg>

@@ -1,5 +1,7 @@
 # Agentic Test Harness
 
+<p align="center"><img src="docs/assets/banner.svg" width="100%" alt="Agentic Test Harness. Agents write the tests. The gate decides. A skill and a zero-dependency gate for Java and Python teams working with GitHub Copilot, Claude and other agents."></p>
+
 Writing code is cheap now. Verifying it is the work.
 
 This is a skill, and a small command-line gate, that let AI agents write tests **without being the ones who decide
@@ -15,9 +17,20 @@ The philosophy is Geoffrey Huntley's ["engineer away the slop"](https://ghuntley
 costs almost nothing, the engineering is in making it reliable. How each idea lands here:
 [`references/00-why.md`](skills/test-harness/references/00-why.md).
 
+**New here?** The illustrated field guide walks through all of it: [`docs/index.html`](docs/index.html). Open the
+file in a browser, or turn on GitHub Pages for the `docs/` folder to serve it.
+
+## Who decides
+
+<p align="center"><img src="docs/assets/who-decides.svg" width="100%" alt="Agents write claims, checks, proofs and planted bugs. A person signs the contract. Your test tools run. Only their reports pass the wall to the CLI, which records them in a ledger and decides: commit, reject, invalid or halt. CI repeats the run on a clean checkout."></p>
+
 ## The idea in one picture
 
 Every test answers two questions. Most confusion about "the testing pyramid" comes from mixing them.
+
+<p align="center"><img src="docs/assets/grid.svg" width="100%" alt="One grid, two rails: four scopes (static, logic, service, product) by five depths (hole, policy, example, generated, proven). The testing pyramid is the front view of the grid. Kept cases and calibration run under every cell."></p>
+
+<details><summary>The same grid as a table</summary>
 
 | where it is checked ↓ / how strong the evidence → | `example`: one case in, one result out | `generated`: a rule on many generated inputs, seed recorded | `proven`: checked for all inputs |
 |---|---|---|---|
@@ -25,6 +38,8 @@ Every test answers two questions. Most confusion about "the testing pyramid" com
 | **`service`** one deployable with its real database | API or integration test | schema-driven and stateful tests | model check of the protocol |
 | **`logic`** one function or module | unit test | property-based and metamorphic test | proof in Lean 4, Verus, Bend |
 | **`static`** nothing runs | type check, lint, scan | — | — |
+
+</details>
 
 Two more columns hold what is *not* machine evidence: `hole` (a gap someone signed for, with an owner and a date)
 and `policy` (a named person's judgement). And two rails run beside every cell:
@@ -52,6 +67,8 @@ The example runs the loop on a ten-line booking service and prints each command.
 4. The tests are rerun. Three of four checks still pass. Only the kept case catches the bug.
 
 ## Use it in your repository
+
+<p align="center"><img src="docs/assets/loop.svg" width="78%" alt="The loop, nine steps for one story: frame, search before you write, stop for a person, write the checks, run and record, calibrate, review by someone else, gate, capture. What step nine captures, the next story finds at step two."></p>
 
 ```bash
 # from a clone of this repository: install the skill where your agent looks for it
@@ -106,6 +123,8 @@ That is a fine place to start. The harness needs one claim, not a test suite, an
 map of what is not checked. `harness init` tells you when it finds no tests and names the next two commands.
 The first hour, step by step: [`references/11-starting-from-zero.md`](skills/test-harness/references/11-starting-from-zero.md).
 
+<p align="center"><img src="docs/assets/day-one.svg" width="66%" alt="Day one in a codebase with no tests: one claim checked by an example and a generated rule, three signed holes, a person's signature, and a gate that commits while listing what it did not establish."></p>
+
 ### With GitHub Copilot
 
 The install above gives Copilot the skill (cloud agent, Copilot code review, CLI, the Copilot app, VS Code agent
@@ -128,6 +147,8 @@ The plugin adds five role agents (planner, author, prover, breaker, reviewer):
 an agent tells you where you stand; the report says which kind it was.
 
 ## What the gate will not let through
+
+<p align="center"><img src="docs/assets/verdicts.svg" width="100%" alt="The four verdicts: commit exits 0, reject exits 2, invalid exits 3, halt exits 5."></p>
 
 | Attempt | Result |
 |---|---|
@@ -175,6 +196,7 @@ The starter pack has 36 items. Every relation has a worked example in Python and
 | `agents/`, `.claude-plugin/` | Claude plugin with five role agents. |
 | `.github/agents/`, `.github/prompts/` | GitHub Copilot custom agents and prompt files. |
 | `examples/booking-python/`, `examples/booking-java/` | The same story and contract in both languages. |
+| [`docs/index.html`](docs/index.html), `docs/assets/` | The illustrated field guide, and its drawings as SVG: banner, mark, diagrams, verdict stamps and a [set of 24 icons](docs/assets/icons.svg). Built by `npm run docs`. |
 | [`docs/ONTOLOGY.md`](docs/ONTOLOGY.md) | Every law of the harness, as a tree, with its test. |
 | [`docs/REVIEW.md`](docs/REVIEW.md) | What four independent reviewers found, and what was done about each finding. |
 | [`docs/DESIGN.md`](docs/DESIGN.md) | Why it is built this way. |

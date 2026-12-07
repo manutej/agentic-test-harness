@@ -31,4 +31,8 @@ Added after a re-check against GitHub Copilot's documentation, before the first 
 - `assets/copilot-setup-steps.yml` for the Copilot cloud agent; the Copilot section of `references/09-ci-and-agents.md`
   rewritten from GitHub's documentation; a test holds the published frontmatter rules.
 
+- An illustrated field guide, `docs/index.html`, and its drawings in `docs/assets/`: banner, mark, four diagrams,
+  verdict stamps and 24 icons. `npm run docs` builds them from `SKILL.md`, the code's vocabulary, `harness help` and
+  the core pack; a test fails when they are stale.
+
 Known limits are listed in `skills/test-harness/references/10-limits.md` and as holes in `docs/ONTOLOGY.md`.

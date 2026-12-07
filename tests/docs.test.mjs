@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { normaliseContract, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
 import { allItems, loadPacks } from "../skills/test-harness/scripts/lib/packs.mjs";
 import { DEPTHS, ENGINES, ORACLES, PACK_KINDS, QUALITIES, SCOPES, VERDICTS } from "../skills/test-harness/scripts/lib/taxonomy.mjs";
+import { build } from "../tools/build-docs.mjs";
 import { install } from "../tools/install.mjs";
 import { REPO, cli, tmp } from "./helpers.mjs";
 
@@ -234,4 +235,22 @@ test("X4: installed for Copilot into a repository with no tests, the skill works
   assert.equal(zero.status, 0, zero.stderr);
   assert.match(zero.stdout, /recorded/);
   assert.ok(existsSync(join(dest, ".github", "skills", "test-harness", "references", "11-starting-from-zero.md")));
+});
+
+test("X4: the guide and its drawings are built from the repository, are not stale, and every link inside the guide lands", () => {
+  const files = build();
+  for (const [rel, text] of Object.entries(files)) {
+    assert.ok(existsSync(join(REPO, rel)), `${rel} is missing: run npm run docs`);
+    assert.equal(read(rel).replace(/\r\n/g, "\n"), text, `${rel} is stale: run npm run docs`);
+  }
+  const html = files["docs/index.html"];
+  const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length, "every id in the guide is unique");
+  for (const m of html.matchAll(/(?:href="#|aria-controls="|url\(#)([^")]+)/g)) assert.ok(ids.includes(m[1]), `#${m[1]} has no target`);
+  assert.ok(!/https?:\/\/[^"' )]+\.(js|css)\b/.test(html.replace(/https:\/\/fonts\.googleapis\.com[^"]*/g, "")), "the guide loads no script or stylesheet from outside, fonts apart");
+  // the nine steps and the two axes are the skill's own words
+  for (const t of [...read("skills", "test-harness", "SKILL.md").matchAll(/^\d+\. \*\*(.+?)\.\*\*/gm)].map((m) => m[1]).slice(0, 9)) assert.ok(html.includes(t.replace(/&/g, "&amp;")), t);
+  for (const w of [...SCOPES, ...DEPTHS]) assert.ok(html.includes(`<code>${w}</code>`), w);
+  // every drawing the README shows exists
+  for (const m of read("README.md").matchAll(/(?:src|\]\()="?(docs\/assets\/[a-z-]+\.svg)/g)) assert.ok(existsSync(join(REPO, m[1])), m[1]);
 });

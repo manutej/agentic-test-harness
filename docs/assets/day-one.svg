@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="486" class="dw" id="fig-zero" viewBox="0 0 760 486" role="img" aria-labelledby="fig-zero-t fig-zero-d"><title id="fig-zero-t">Day one in a codebase with no tests</title><desc id="fig-zero-d">An example map: one claim checked by an example and a generated rule at the logic scope, and three signed holes at product, service and static. A person signs, and the gate commits while listing what it did not establish.</desc><style>.dw{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
+.dw .sheet{fill:#EEF2F8;stroke:#1B2E72;stroke-width:1.5}
+.dw .sheet2{fill:none;stroke:#1B2E72;stroke-width:.75}
+.dw .ln{fill:none;stroke:#1B2E72;stroke-width:1.5}
+.dw .hv{fill:none;stroke:#1B2E72;stroke-width:3;stroke-linecap:square}
+.dw .th{fill:none;stroke:#B4C2DF;stroke-width:1}
+.dw .da{fill:none;stroke:#5368A2;stroke-width:1;stroke-dasharray:4 4}
+.dw .pa{fill:#EEF2F8;stroke:#1B2E72;stroke-width:1.5}
+.dw .pn{fill:#DFE7F3;stroke:#1B2E72;stroke-width:1.5}
+.dw .sl{fill:#DFE7F3;stroke:#B4C2DF;stroke-width:1}
+.dw .br{fill:none;stroke:#8F5508;stroke-width:1.75}
+.dw .bp{fill:#EEF2F8;stroke:#8F5508;stroke-width:1.75}
+.dw .bd{fill:none;stroke:#8F5508;stroke-width:1.5;stroke-dasharray:6 5}
+.dw .brf{fill:#8F5508;stroke:none}
+.dw .inkf{fill:#1B2E72;stroke:none}
+.dw .hl{stroke:#5368A2;stroke-width:1}
+.dw .ah{fill:#1B2E72;stroke:none}
+.dw .ahb{fill:#8F5508;stroke:none}
+.dw text{stroke:none}
+.dw .t{font:400 13px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#1B2E72}
+.dw .ts{font:400 11.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#5368A2}
+.dw .tb{font:600 13.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#1B2E72}
+.dw .m{font:500 10.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;letter-spacing:.12em;fill:#5368A2}
+.dw .mk{font:600 12.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#1B2E72}
+.dw .lt{font:600 16px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#1B2E72}
+.dw .ls{font:400 13px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#5368A2}
+.dw .d{font:400 28px "Iowan Old Style","Palatino Linotype",Georgia,"Times New Roman",serif;fill:#1B2E72}
+.dw .di{font:italic 400 30px "Iowan Old Style","Palatino Linotype",Georgia,"Times New Roman",serif;fill:#8F5508}
+.dw .lead{font:400 15.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#1B2E72}
+.dw .hd{font:italic 400 15px "Iowan Old Style","Palatino Linotype",Georgia,serif;fill:#8F5508}
+.dw .bal circle{fill:#EEF2F8;stroke:#1B2E72;stroke-width:1.5}
+.dw .bal text{font:600 11px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#1B2E72;text-anchor:middle}
+.dw .ic{fill:none;stroke:#1B2E72;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.dw .ic .f{fill:#1B2E72;stroke:none}
+.dw .sta{fill:#EEF2F8;stroke:#1B2E72;stroke-width:1.5}
+.dw .stc{fill:#DFE7F3;stroke:#1B2E72;stroke-width:3}
+.dw .stamp rect{fill:none;stroke:currentColor}
+.dw .stamp .so{stroke-width:3}
+.dw .stamp .si{stroke-width:1}
+.dw .stamp text{fill:currentColor;text-anchor:middle;font-family:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+.dw .stamp .sw{font-weight:700;font-size:25px;letter-spacing:.14em}
+.dw .stamp .ss{font-weight:600;font-size:9.5px;letter-spacing:.2em}
+.dw .s-ok{color:#1E6B4C}
+.dw .s-no{color:#BE381E}
+.dw .s-in{color:#8F5508}
+.dw .s-ha{color:#1B2E72}
+.dw .wm{fill:#1B2E72;stroke:none}
+@media (prefers-color-scheme:dark){
+.dw{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
+.dw .sheet{fill:#0A2152;stroke:#E7EFFF;stroke-width:1.5}
+.dw .sheet2{fill:none;stroke:#E7EFFF;stroke-width:.75}
+.dw .ln{fill:none;stroke:#E7EFFF;stroke-width:1.5}
+.dw .hv{fill:none;stroke:#E7EFFF;stroke-width:3;stroke-linecap:square}
+.dw .th{fill:none;stroke:#31508F;stroke-width:1}
+.dw .da{fill:none;stroke:#A4B9E8;stroke-width:1;stroke-dasharray:4 4}
+.dw .pa{fill:#0A2152;stroke:#E7EFFF;stroke-width:1.5}
+.dw .pn{fill:#112E6B;stroke:#E7EFFF;stroke-width:1.5}
+.dw .sl{fill:#112E6B;stroke:#31508F;stroke-width:1}
+.dw .br{fill:none;stroke:#F3BD58;stroke-width:1.75}
+.dw .bp{fill:#0A2152;stroke:#F3BD58;stroke-width:1.75}
+.dw .bd{fill:none;stroke:#F3BD58;stroke-width:1.5;stroke-dasharray:6 5}
+.dw .brf{fill:#F3BD58;stroke:none}
+.dw .inkf{fill:#E7EFFF;stroke:none}
+.dw .hl{stroke:#A4B9E8;stroke-width:1}
+.dw .ah{fill:#E7EFFF;stroke:none}
+.dw .ahb{fill:#F3BD58;stroke:none}
+.dw text{stroke:none}
+.dw .t{font:400 13px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#E7EFFF}
+.dw .ts{font:400 11.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#A4B9E8}
+.dw .tb{font:600 13.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#E7EFFF}
+.dw .m{font:500 10.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;letter-spacing:.12em;fill:#A4B9E8}
+.dw .mk{font:600 12.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#E7EFFF}
+.dw .lt{font:600 16px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#E7EFFF}
+.dw .ls{font:400 13px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#A4B9E8}
+.dw .d{font:400 28px "Iowan Old Style","Palatino Linotype",Georgia,"Times New Roman",serif;fill:#E7EFFF}
+.dw .di{font:italic 400 30px "Iowan Old Style","Palatino Linotype",Georgia,"Times New Roman",serif;fill:#F3BD58}
+.dw .lead{font:400 15.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#E7EFFF}
+.dw .hd{font:italic 400 15px "Iowan Old Style","Palatino Linotype",Georgia,serif;fill:#F3BD58}
+.dw .bal circle{fill:#0A2152;stroke:#E7EFFF;stroke-width:1.5}
+.dw .bal text{font:600 11px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#E7EFFF;text-anchor:middle}
+.dw .ic{fill:none;stroke:#E7EFFF;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.dw .ic .f{fill:#E7EFFF;stroke:none}
+.dw .sta{fill:#0A2152;stroke:#E7EFFF;stroke-width:1.5}
+.dw .stc{fill:#112E6B;stroke:#E7EFFF;stroke-width:3}
+.dw .stamp rect{fill:none;stroke:currentColor}
+.dw .stamp .so{stroke-width:3}
+.dw .stamp .si{stroke-width:1}
+.dw .stamp text{fill:currentColor;text-anchor:middle;font-family:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+.dw .stamp .sw{font-weight:700;font-size:25px;letter-spacing:.14em}
+.dw .stamp .ss{font-weight:600;font-size:9.5px;letter-spacing:.2em}
+.dw .s-ok{color:#86DDB0}
+.dw .s-no{color:#FF977C}
+.dw .s-in{color:#F3BD58}
+.dw .s-ha{color:#E7EFFF}
+.dw .wm{fill:#E7EFFF;stroke:none}
+}</style><defs><marker id="fig-zero-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="ah" d="M0 1.2L10 5L0 8.8z"/></marker><marker id="fig-zero-ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ahb" d="M0 1.2L10 5L0 8.8z"/></marker><pattern id="fig-zero-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hl" x1="0" y1="0" x2="0" y2="7"/></pattern></defs><rect class="sheet" x="1" y="1" width="758" height="484" rx="4"/><rect class="sheet2" x="6" y="6" width="748" height="474" rx="2"/><text class="m" x="20" y="26">AN EXAMPLE · AN INVOICING MODULE ON ITS FIRST DAY</text><text class="m" x="189" y="74" text-anchor="middle">HOLE</text><text class="m" x="307" y="74" text-anchor="middle">POLICY</text><text class="m" x="425" y="74" text-anchor="middle">EXAMPLE</text><text class="m" x="543" y="74" text-anchor="middle">GENERATED</text><text class="m" x="661" y="74" text-anchor="middle">PROVEN</text><text class="mk" x="118" y="123" text-anchor="end">product</text><rect class="th" x="130" y="88" width="118" height="62"/><rect class="th" x="248" y="88" width="118" height="62"/><rect class="th" x="366" y="88" width="118" height="62"/><rect class="th" x="484" y="88" width="118" height="62"/><rect class="th" x="602" y="88" width="118" height="62"/><text class="mk" x="118" y="185" text-anchor="end">service</text><rect class="th" x="130" y="150" width="118" height="62"/><rect class="th" x="248" y="150" width="118" height="62"/><rect class="th" x="366" y="150" width="118" height="62"/><rect class="th" x="484" y="150" width="118" height="62"/><rect class="th" x="602" y="150" width="118" height="62"/><text class="mk" x="118" y="247" text-anchor="end">logic</text><rect class="th" x="130" y="212" width="118" height="62"/><rect class="th" x="248" y="212" width="118" height="62"/><rect class="th" x="366" y="212" width="118" height="62"/><rect class="th" x="484" y="212" width="118" height="62"/><rect class="th" x="602" y="212" width="118" height="62"/><text class="mk" x="118" y="309" text-anchor="end">static</text><rect class="th" x="130" y="274" width="118" height="62"/><rect class="th" x="248" y="274" width="118" height="62"/><rect class="th" x="366" y="274" width="118" height="62"/><rect class="th" x="484" y="274" width="118" height="62"/><rect class="th" x="602" y="274" width="118" height="62"/><g data-k="z-holes z-claims"><rect class="pa" x="144" y="103" width="90" height="32"/><rect x="144" y="103" width="90" height="32" fill="url(#fig-zero-hatch)"/><rect class="pa" x="160" y="109" width="58" height="20" style="stroke-width:0"/><text class="mk" x="189" y="124" text-anchor="middle">C1.h</text><rect class="pa" x="144" y="165" width="90" height="32"/><rect x="144" y="165" width="90" height="32" fill="url(#fig-zero-hatch)"/><rect class="pa" x="160" y="171" width="58" height="20" style="stroke-width:0"/><text class="mk" x="189" y="186" text-anchor="middle">C2.h</text><rect class="pa" x="144" y="289" width="90" height="32"/><rect x="144" y="289" width="90" height="32" fill="url(#fig-zero-hatch)"/><rect class="pa" x="160" y="295" width="58" height="20" style="stroke-width:0"/><text class="mk" x="189" y="310" text-anchor="middle">C3.h</text></g><g data-k="z-checks z-claims"><rect class="bp" x="380" y="227" width="90" height="32"/><text class="mk" x="392" y="248">C1.a</text><path class="br" d="M442 244l5 5 10-12"/><rect class="bp" x="498" y="227" width="90" height="32"/><text class="mk" x="510" y="248">C1.b</text><path class="br" d="M560 244l5 5 10-12"/></g><path class="da" d="M189 336V358"/><text class="hd" x="130" y="376">the list of holes is the plan</text><path class="da" d="M425 264v124"/><text class="hd" x="435" y="402">start here: one example, one rule</text><g data-k="z-sign"><path class="br" d="M130 440h230"/><g class="ic" transform="translate(366 418) scale(0.9)"><path d="M12 2.5l4.5 8.5L12 19l-4.5-8z"/><path d="M12 11.5V19M5 22h14"/><circle cx="12" cy="9.8" r="1.2"/></g><text class="ts" x="130" y="456">a person reads the contract and signs</text></g><g data-k="z-gate"><g class="stamp s-ok" transform="translate(612 432) rotate(-4) scale(0.6)"><rect class="so" x="-92" y="-34" width="184" height="68" rx="6"/><rect class="si" x="-85" y="-27" width="170" height="54" rx="3"/><text class="ss" y="-13">HARNESS GATE</text><text class="sw" y="9">COMMIT</text><text class="ss" y="23">EXIT 0</text></g><text class="ts" x="612" y="472" text-anchor="middle">and lists what it did not establish</text></g></svg>

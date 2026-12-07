@@ -34,6 +34,7 @@
     "test": "node tools/run-tests.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "example": "node tools/example.mjs",
+    "docs": "node tools/build-docs.mjs",
     "check": "npm run typecheck && npm test && npm run example"
   },
   "devDependencies": {

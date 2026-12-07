@@ -18,6 +18,7 @@ and other agents use it. Read `skills/test-harness/SKILL.md` to use the skill; r
 | `examples/` | The booking story in Python (run for real) and Java (not run here). |
 | `tests/` | `node:test` suites, one per element, titled by law id. |
 | `docs/ONTOLOGY.md` | The laws: global, then per element, each with its test and its tier. |
+| `docs/index.html`, `docs/assets/` | The illustrated guide and its drawings. Generated: edit `tools/docs/`, then `npm run docs`. |
 
 ## Working rules
 
@@ -29,3 +30,5 @@ and other agents use it. Read `skills/test-harness/SKILL.md` to use the skill; r
 5. Write for a reader who is new to testing: plain words, numbered steps listed vertically, one idea per sentence.
 6. State what was not run. `references/10-limits.md` is part of the product.
 7. Code is reviewed by someone other than its author, human or agent.
+8. The guide is built from the repository. After changing the loop in `SKILL.md`, the CLI help, the scopes and
+   depths, or the core pack, run `npm run docs`. A test fails while `docs/` is stale.
