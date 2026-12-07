@@ -1,0 +1,493 @@
+{
+  "format": "ath-pack/v1",
+  "name": "core",
+  "version": "0.1.0",
+  "description": "Starter commons: relations, claim patterns, mutant operators, review lenses, Java and Python recipes, and lessons.",
+  "license": "MIT",
+  "items": [
+    {
+      "id": "accessible-form",
+      "kind": "pattern",
+      "title": "The form is usable with assistive technology",
+      "summary": "Accessibility as a claim: labels, focus order, contrast and error announcement, checked by tool and by a person.",
+      "tags": [
+        "accessibility",
+        "a11y",
+        "ui",
+        "form",
+        "quality"
+      ],
+      "file": "patterns/accessible-form.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "authz-deny-by-default",
+      "kind": "pattern",
+      "title": "Access is denied unless granted",
+      "summary": "Security as a claim: every protected operation refuses a caller without the right role, including callers nobody listed.",
+      "tags": [
+        "security",
+        "authorization",
+        "api",
+        "quality",
+        "service"
+      ],
+      "file": "patterns/authz-deny-by-default.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "can-the-test-fail",
+      "kind": "rubric",
+      "title": "Review lens: can the test fail?",
+      "summary": "Would each check fail on a wrong implementation, or does it mirror the code it tests?",
+      "tags": [
+        "review",
+        "lens",
+        "mutation",
+        "oracle",
+        "reviewer"
+      ],
+      "file": "rubrics/can-the-test-fail.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "claim-coverage",
+      "kind": "rubric",
+      "title": "Review lens: claim coverage",
+      "summary": "Does every claim have checks that would fail if the claim were false? Score 0 to 1 with confidence.",
+      "tags": [
+        "review",
+        "lens",
+        "coverage",
+        "reviewer"
+      ],
+      "file": "rubrics/claim-coverage.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "conservation",
+      "kind": "relation",
+      "title": "Conservation: a total is neither created nor lost",
+      "summary": "Moving things around must leave a stated total unchanged. For transfers, allocation, splitting, inventory.",
+      "tags": [
+        "metamorphic",
+        "property",
+        "invariant",
+        "total",
+        "accounting"
+      ],
+      "file": "relations/conservation.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "equivalent-to-reference",
+      "kind": "relation",
+      "title": "Agreement with a reference implementation",
+      "summary": "A slow, obviously correct version and the real one must agree on every generated input. Differential testing.",
+      "tags": [
+        "differential",
+        "property",
+        "reference",
+        "oracle",
+        "model"
+      ],
+      "file": "relations/equivalent-to-reference.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "essential-mutants",
+      "kind": "operator",
+      "title": "Essential mutant operators",
+      "summary": "The small set of planted bugs every suite should catch: boundary, negation, removed call, changed constant, swapped arguments.",
+      "tags": [
+        "mutation",
+        "calibration",
+        "mutant",
+        "pit",
+        "mutmut"
+      ],
+      "file": "operators/essential-mutants.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "evidence-complete",
+      "kind": "rubric",
+      "title": "Review lens: evidence complete",
+      "summary": "Is every pass backed by a record at this revision, with seeds, tool versions and nothing skipped?",
+      "tags": [
+        "review",
+        "lens",
+        "evidence",
+        "ledger",
+        "reviewer"
+      ],
+      "file": "rubrics/evidence-complete.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "flaky-is-a-recorded-fact",
+      "kind": "lesson",
+      "title": "Flaky is a recorded fact, not an opinion",
+      "summary": "Calling a failure flaky removes it from the gate. Only recorded disagreement at one revision earns that.",
+      "tags": [
+        "lesson",
+        "flake",
+        "quarantine",
+        "triage"
+      ],
+      "file": "lessons/flaky-is-a-recorded-fact.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "form-fields-served",
+      "kind": "pattern",
+      "title": "The service serves every field the form needs",
+      "summary": "Backend check: the API returns each field the story needs, with the right type and constraints.",
+      "tags": [
+        "backend",
+        "service",
+        "api",
+        "schema",
+        "form",
+        "contract"
+      ],
+      "file": "patterns/form-fields-served.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "goldens-lock-in-bugs",
+      "kind": "lesson",
+      "title": "A golden records what happened, not what should happen",
+      "summary": "Snapshots and baselines written from observed output make today's bug tomorrow's expected value.",
+      "tags": [
+        "lesson",
+        "oracle",
+        "golden",
+        "snapshot",
+        "regression"
+      ],
+      "file": "lessons/goldens-lock-in-bugs.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "healed-locator-can-retarget",
+      "kind": "lesson",
+      "title": "A repaired locator can point at a different element",
+      "summary": "Self-healing keeps a browser test green by finding something clickable, which may not be the thing the story meant.",
+      "tags": [
+        "lesson",
+        "ui",
+        "selenium",
+        "playwright",
+        "healing"
+      ],
+      "file": "lessons/healed-locator-can-retarget.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "idempotence",
+      "kind": "relation",
+      "title": "Idempotence: doing it twice equals doing it once",
+      "summary": "Repeating an operation must not change the result. For PUT, retries, de-duplication, normalisation, migrations.",
+      "tags": [
+        "metamorphic",
+        "property",
+        "retry",
+        "api",
+        "idempotent"
+      ],
+      "file": "relations/idempotence.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "idempotent-create",
+      "kind": "pattern",
+      "title": "Creating twice creates once",
+      "summary": "A repeated create request (retry, double click) leaves exactly one record.",
+      "tags": [
+        "backend",
+        "service",
+        "api",
+        "idempotent",
+        "retry"
+      ],
+      "file": "patterns/idempotent-create.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "intervals",
+      "kind": "generator",
+      "title": "Generating intervals and schedules",
+      "summary": "Strategies for valid time slots and schedules in Hypothesis and jqwik, without discarding most draws.",
+      "tags": [
+        "generator",
+        "hypothesis",
+        "jqwik",
+        "interval",
+        "booking"
+      ],
+      "file": "generators/intervals.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "invariant-after-any-sequence",
+      "kind": "relation",
+      "title": "Invariant after any sequence of operations",
+      "summary": "Whatever calls are made, in whatever order, a stated invariant holds on the resulting state. Stateful property.",
+      "tags": [
+        "property",
+        "stateful",
+        "invariant",
+        "sequence",
+        "model-based"
+      ],
+      "file": "relations/invariant-after-any-sequence.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "inverse-undo",
+      "kind": "relation",
+      "title": "Inverse: undo(do(x)) = x",
+      "summary": "An operation followed by its inverse returns to the starting state. For cancel, refund, rollback, remove-after-add.",
+      "tags": [
+        "metamorphic",
+        "property",
+        "undo",
+        "cancel",
+        "state"
+      ],
+      "file": "relations/inverse-undo.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "junit-from-maven-gradle",
+      "kind": "adapter",
+      "title": "Java: JUnit 5, jqwik, Selenium and REST Assured to evidence",
+      "summary": "How to name Java tests so they cite obligations, where Maven and Gradle write reports, and how to record them.",
+      "tags": [
+        "java",
+        "junit",
+        "jqwik",
+        "maven",
+        "gradle",
+        "selenium",
+        "rest-assured",
+        "recipe"
+      ],
+      "file": "adapters/junit-from-maven-gradle.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "junit-from-pytest",
+      "kind": "adapter",
+      "title": "Python: pytest and Hypothesis to evidence",
+      "summary": "How to name pytest tests so they cite obligations, record the Hypothesis seed, and hand the report to the harness.",
+      "tags": [
+        "python",
+        "pytest",
+        "hypothesis",
+        "junit",
+        "recipe"
+      ],
+      "file": "adapters/junit-from-pytest.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "monotonicity",
+      "kind": "relation",
+      "title": "Monotonicity: more input never gives less output",
+      "summary": "If the input grows in a stated direction the output must not shrink (or the reverse). For pricing, limits, search filters, permissions.",
+      "tags": [
+        "metamorphic",
+        "property",
+        "ordering",
+        "filter",
+        "pricing"
+      ],
+      "file": "relations/monotonicity.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "no-double-allocation",
+      "kind": "pattern",
+      "title": "No double allocation",
+      "summary": "One resource is never given to two holders at once: bookings, seats, stock, locks, usernames.",
+      "tags": [
+        "booking",
+        "claim",
+        "concurrency",
+        "overlap",
+        "uniqueness"
+      ],
+      "file": "patterns/no-double-allocation.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "oracle-honesty",
+      "kind": "rubric",
+      "title": "Review lens: oracle honesty",
+      "summary": "Where did each expected value come from: the contract, an approved recording, or the output of the code under test?",
+      "tags": [
+        "review",
+        "lens",
+        "oracle",
+        "golden",
+        "reviewer"
+      ],
+      "file": "rubrics/oracle-honesty.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "order-independence",
+      "kind": "relation",
+      "title": "Order independence: any permutation, same result",
+      "summary": "Reordering the inputs must not change the outcome. For aggregation, voting, merging, batch processing.",
+      "tags": [
+        "metamorphic",
+        "property",
+        "permutation",
+        "aggregate",
+        "commutative"
+      ],
+      "file": "relations/order-independence.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "pit-mutations-xml",
+      "kind": "adapter",
+      "title": "Java: PIT mutation report to calibration evidence",
+      "summary": "Run PIT with XML output and record mutations.xml; how the harness counts each PIT status.",
+      "tags": [
+        "java",
+        "pit",
+        "pitest",
+        "mutation",
+        "calibration",
+        "recipe"
+      ],
+      "file": "adapters/pit-mutations-xml.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "proof-of-a-weaker-statement",
+      "kind": "lesson",
+      "title": "A proof can be about the wrong statement",
+      "summary": "A verifier accepting a proof says nothing about whether the theorem is the one you needed.",
+      "tags": [
+        "lesson",
+        "formal",
+        "proof",
+        "lean",
+        "verus",
+        "bend"
+      ],
+      "file": "lessons/proof-of-a-weaker-statement.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "rejects-invalid-input",
+      "kind": "pattern",
+      "title": "Invalid input is refused, visibly",
+      "summary": "Input outside the stated domain is rejected with a reason the caller can act on, at every scope.",
+      "tags": [
+        "validation",
+        "claim",
+        "input",
+        "error",
+        "form"
+      ],
+      "file": "patterns/rejects-invalid-input.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "round-trip",
+      "kind": "relation",
+      "title": "Round trip: decode(encode(x)) = x",
+      "summary": "Serialise then parse, save then load, export then import: you get back what you put in.",
+      "tags": [
+        "metamorphic",
+        "property",
+        "serialisation",
+        "parser",
+        "encode"
+      ],
+      "file": "relations/round-trip.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "story-happy-path",
+      "kind": "pattern",
+      "title": "The user can finish the story",
+      "summary": "Product scope: one scripted path through the real interface per acceptance line, asserting what the contract says.",
+      "tags": [
+        "ui",
+        "ux",
+        "product",
+        "story",
+        "selenium",
+        "playwright",
+        "browser"
+      ],
+      "file": "patterns/story-happy-path.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "symmetry",
+      "kind": "relation",
+      "title": "Symmetry: f(a, b) = f(b, a)",
+      "summary": "Swapping the arguments must not change the answer. For comparisons, overlap, distance, equality, merge.",
+      "tags": [
+        "metamorphic",
+        "property",
+        "commutative",
+        "overlap",
+        "compare"
+      ],
+      "file": "relations/symmetry.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "zero-tests-is-not-a-pass",
+      "kind": "lesson",
+      "title": "Zero tests ran is not a pass",
+      "summary": "A run that executed nothing often exits 0. Count cases, not exit codes.",
+      "tags": [
+        "lesson",
+        "fail-open",
+        "runner"
+      ],
+      "file": "lessons/zero-tests-is-not-a-pass.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    }
+  ]
+}

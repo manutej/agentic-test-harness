@@ -1,0 +1,35 @@
+{
+  "format": "ath-contract/v1",
+  "story": {
+    "id": "S-1",
+    "title": "Book a room",
+    "as": "a member",
+    "want": "to reserve a free slot in a room",
+    "so": "nobody else can take it",
+    "acceptance": [
+      "Given a room with a booking from 9:00 to 10:00, when I ask for 9:30 to 10:30, then I am refused.",
+      "Given the same booking, when I ask for 10:00 to 11:00, then I get it.",
+      "Given any slot that ends before or when it starts, when I ask for it, then I am refused."
+    ]
+  },
+  "claims": [
+    {
+      "id": "C1",
+      "statement": "No two confirmed bookings of one room overlap.",
+      "obligations": [
+        { "id": "C1.a", "scope": "logic", "depth": "example", "oracle": "specified", "uses": "core/no-double-allocation" },
+        { "id": "C1.b", "scope": "logic", "depth": "generated", "oracle": "relational", "uses": "core/symmetry" },
+        { "id": "C1.c", "scope": "logic", "depth": "generated", "oracle": "specified", "uses": "core/invariant-after-any-sequence" },
+        { "id": "C1.d", "scope": "service", "depth": "hole", "reason": "No check yet that two concurrent requests for one slot give exactly one booking.", "owner": "booking-team", "expires": "2027-03-31" },
+        { "id": "C1.e", "scope": "product", "depth": "hole", "reason": "No browser check yet that the second member sees a clear refusal.", "owner": "booking-team", "expires": "2027-03-31" }
+      ]
+    },
+    {
+      "id": "C2",
+      "statement": "A slot that ends before or when it starts is refused.",
+      "obligations": [
+        { "id": "C2.a", "scope": "logic", "depth": "example", "oracle": "specified", "uses": "core/rejects-invalid-input" }
+      ]
+    }
+  ]
+}

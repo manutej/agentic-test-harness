@@ -1,0 +1,52 @@
+{
+  "name": "agentic-test-harness",
+  "version": "0.1.0",
+  "description": "A skill and a zero-dependency gate that let AI agents write tests without deciding that they passed. Java and Python first; GitHub Copilot and Claude ready.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "author": "Manu Mulaveesala",
+  "homepage": "https://github.com/manutej/agentic-test-harness",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/manutej/agentic-test-harness.git"
+  },
+  "keywords": [
+    "testing",
+    "test-harness",
+    "agent-skills",
+    "github-copilot",
+    "claude",
+    "regression",
+    "property-based-testing",
+    "formal-verification",
+    "mutation-testing",
+    "pytest",
+    "junit"
+  ],
+  "bin": {
+    "harness": "skills/test-harness/scripts/harness.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node tools/run-tests.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "example": "node tools/example.mjs",
+    "check": "npm run typecheck && npm test && npm run example"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  },
+  "files": [
+    "skills/",
+    "agents/",
+    "tools/",
+    ".claude-plugin/",
+    "README.md",
+    "LICENSE",
+    "AGENTS.md"
+  ]
+}

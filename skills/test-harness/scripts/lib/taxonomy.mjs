@@ -1,0 +1,108 @@
+// @ts-check
+/**
+ * The vocabulary of the harness. One place, so the contract schema, the gate, the map and the guide cannot drift.
+ * Two axes describe a check: SCOPE (where it runs) and DEPTH (how strong a claim a pass makes).
+ * Two rails run under every cell: KEPT (confirmed cases rerun forever) and CALIBRATION (a planted bug must be caught).
+ * Regression is a rail, not a depth: it answers "since when", not "how strong".
+ */
+
+export const SCOPES = /** @type {const} */ (["static", "logic", "service", "product"]);
+/** Ordered weakest to strongest. `hole` and `policy` need no machine evidence; the other three do. */
+export const DEPTHS = /** @type {const} */ (["hole", "policy", "example", "generated", "proven"]);
+export const EVIDENCE_DEPTHS = /** @type {const} */ (["example", "generated", "proven"]);
+export const QUALITIES = /** @type {const} */ (["functional", "performance", "security", "accessibility", "compatibility", "resilience"]);
+export const ORACLES = /** @type {const} */ (["specified", "recorded", "relational", "reference", "implicit", "judged"]);
+export const VERDICTS = /** @type {const} */ (["pass", "fail", "error", "unknown", "skipped"]);
+export const BINS = /** @type {const} */ (["product-bug", "test-bug", "spec-gap", "flake", "infra"]);
+export const PROOF_SUBJECTS = /** @type {const} */ (["code", "model"]);
+export const PACK_KINDS = /** @type {const} */ (["pattern", "relation", "generator", "operator", "rubric", "adapter", "lesson"]);
+
+/** Process exit codes. Same numbers as tnh, so the two can be swapped in CI. */
+export const EXIT = /** @type {const} */ ({ commit: 0, error: 1, reject: 2, invalid: 3, stall: 4, halt: 5 });
+
+/** Aliases people type; normalised on input, never written back. */
+export const SCOPE_ALIASES = /** @type {Record<string, string>} */ ({ unit: "logic", backend: "service", api: "service", integration: "service", ui: "product", e2e: "product", ux: "product", types: "static", lint: "static" });
+export const DEPTH_ALIASES = /** @type {Record<string, string>} */ ({ property: "generated", pbt: "generated", metamorphic: "generated", fuzz: "generated", proof: "proven", formal: "proven", fixture: "example", unit: "example" });
+
+/**
+ * Source text a proof must not contain for its engine. Finding one means the proof rests on an unproven
+ * assumption, so the obligation is reported as a hole instead of a pass. Extend through a pack, never by deleting.
+ * @type {Record<string, { forbid: string[], note: string }>}
+ */
+export const ENGINES = {
+  lean4: { forbid: ["sorry", "admit", "native_decide"], note: "Any `axiom` declaration is also reported. Check `#print axioms` for the theorem." },
+  verus: { forbid: ["assume(", "admit(", "external_body", "verifier::external", "assume_specification"], note: "SMT-backed: the solver is part of the trusted base." },
+  bend: { forbid: ["@unsafe"], note: "Record the `--verdict` run (Lean-formalised kernel), not the default checker." },
+  dafny: { forbid: ["assume ", "{:axiom}", "{:verify false}"], note: "SMT-backed." },
+  kani: { forbid: ["kani::assume("], note: "Bounded model checking: state the unwind bound in `bounds`." },
+  tla: { forbid: [], note: "Model checking is exhaustive only within the stated bounds. `subject` is always `model`." },
+  other: { forbid: [], note: "Unknown engine: no trusted-base scan is possible, and the report says so." },
+};
+
+/**
+ * Plain-language definitions used by `harness guide` and by the generated reports.
+ * Each entry: what it is, what a pass means, what it cannot see.
+ * @type {Record<string, Record<string, { is: string, pass: string, blind: string, tools?: string }>>}
+ */
+export const GUIDE = {
+  scope: {
+    static: { is: "No execution: types, lints, dependency and secret scans.", pass: "The source obeys the rule everywhere the checker looked.", blind: "Anything that only shows up when the code runs.", tools: "mypy, ruff, bandit (Python) · javac -Xlint, Error Prone, SpotBugs, ArchUnit (Java) · Semgrep" },
+    logic: { is: "One function or module, in-process, milliseconds.", pass: "This unit behaves as claimed in isolation.", blind: "How units talk to each other, real data, the network.", tools: "pytest, Hypothesis (Python) · JUnit 5, jqwik (Java)" },
+    service: { is: "One deployable with its real collaborators: API, database, queue. Backend, contract and integration tests live here.", pass: "The service honours its contract for these calls and keeps its data consistent.", blind: "What the user actually sees and does.", tools: "pytest + httpx, Schemathesis (Python) · REST Assured, Testcontainers, Pact (Java)" },
+    product: { is: "The whole system through the user's interface, from a user story.", pass: "A user can finish this story, in this browser, this time.", blind: "Paths nobody scripted. Slow, and timing makes it flaky.", tools: "Selenium, Playwright (Java and Python)" },
+  },
+  depth: {
+    hole: { is: "A gap someone signed for: no evidence, a reason, an owner and an expiry date.", pass: "Nothing. It is visible, and it fails the gate when it expires.", blind: "Everything." },
+    policy: { is: "A human judgement recorded against the claim, such as an exploratory session or a design review.", pass: "A named person looked and agreed.", blind: "Whatever that person did not look at." },
+    example: { is: "One input, one expected result.", pass: "This case works.", blind: "Every input nobody wrote down." },
+    generated: { is: "A rule checked on many generated inputs, with the seed recorded. Property-based, metamorphic and fuzz tests.", pass: "No sampled input broke the rule. A failure is shrunk to the smallest case.", blind: "Inputs the generator never produced. Rules nobody stated." },
+    proven: { is: "A checker verified the rule for all inputs of a named subject, within stated bounds.", pass: "Proven for that model or code, against that statement.", blind: "A wrong or weakened statement. Everything outside the model: network, browser, LLM." },
+  },
+  rail: {
+    kept: { is: "Regression. Every confirmed failure becomes a kept case and reruns on every later change, at whatever scope and depth found it.", pass: "What was fixed is still fixed.", blind: "A past that was wrong. Anything nobody kept." },
+    calibration: { is: "The test of the tests: a new check must fail before the change, and a planted bug (mutant) must be caught.", pass: "This suite can fail.", blind: "Bugs unlike the mutants." },
+  },
+  oracle: {
+    specified: { is: "The expected result comes from the signed contract.", pass: "Matches what was promised.", blind: "A wrong promise." },
+    recorded: { is: "The expected result is an approved past output: a golden file or a baseline screenshot. A person must approve it.", pass: "Same as the approved output.", blind: "It detects change, not correctness." },
+    relational: { is: "No expected value. Two or more runs must relate in a stated way (metamorphic).", pass: "The relation held.", blind: "Bugs that keep the relation intact." },
+    reference: { is: "Another implementation or model gives the expected result (differential).", pass: "Both agree.", blind: "A bug they share." },
+    implicit: { is: "A generic rule nobody had to state: no crash, no 5xx, no accessibility violation.", pass: "Nothing obviously broke.", blind: "Wrong answers delivered politely." },
+    judged: { is: "A person or a recorded rubric score decides.", pass: "The judge agreed.", blind: "The judge's blind spots." },
+  },
+  quality: {
+    functional: { is: "It does what the claim says. The default.", pass: "", blind: "" },
+    performance: { is: "A time or resource budget under a stated load.", pass: "", blind: "" },
+    security: { is: "No unauthorised access and no leak.", pass: "", blind: "" },
+    accessibility: { is: "Usable with assistive technology.", pass: "", blind: "" },
+    compatibility: { is: "The same result across the stated environments.", pass: "", blind: "" },
+    resilience: { is: "It degrades and recovers under faults.", pass: "", blind: "" },
+  },
+};
+
+/**
+ * @param {string} v
+ * @returns {string} the canonical scope, or the input unchanged if unknown
+ */
+export function normScope(v) {
+  const k = v.toLowerCase();
+  return SCOPE_ALIASES[k] ?? k;
+}
+
+/**
+ * @param {string} v
+ * @returns {string} the canonical depth, or the input unchanged if unknown
+ */
+export function normDepth(v) {
+  const k = v.toLowerCase();
+  return DEPTH_ALIASES[k] ?? k;
+}
+
+/**
+ * @param {readonly string[]} set
+ * @param {unknown} v
+ * @returns {boolean}
+ */
+export function isOneOf(set, v) {
+  return typeof v === "string" && set.includes(v);
+}

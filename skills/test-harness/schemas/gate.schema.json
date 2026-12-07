@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/manutej/agentic-test-harness/schemas/gate.schema.json",
+  "title": "ath-gate/v1",
+  "description": "The report `harness gate --json` prints and writes to .harness/gate.json.",
+  "type": "object",
+  "required": ["format", "decision", "exit", "rev", "as_of", "contract_sha256", "refusals", "failures", "obligations", "kept", "calibration", "soft", "reuse", "grid", "notes"],
+  "properties": {
+    "format": { "const": "ath-gate/v1" },
+    "decision": { "enum": ["commit", "reject", "invalid", "halt"] },
+    "exit": { "enum": [0, 2, 3, 5] },
+    "rev": { "type": "string" },
+    "as_of": { "type": "string", "format": "date" },
+    "contract_sha256": { "type": "string" },
+    "signed_by": { "type": "string" },
+    "refusals": { "type": "array", "items": { "type": "string" }, "description": "Why the inputs cannot be trusted. Any entry makes the decision invalid." },
+    "failures": { "type": "array", "items": { "type": "string" } },
+    "obligations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "claim", "scope", "depth", "status", "detail"],
+        "properties": {
+          "id": { "type": "string" }, "claim": { "type": "string" },
+          "scope": { "enum": ["static", "logic", "service", "product"] },
+          "depth": { "enum": ["hole", "policy", "example", "generated", "proven"] },
+          "status": { "enum": ["pass", "fail", "hole", "quarantined"] },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "kept": { "type": "array", "items": { "type": "object", "required": ["key", "title", "status", "detail"], "properties": { "key": { "type": "string" }, "title": { "type": "string" }, "status": { "enum": ["pass", "fail"] }, "detail": { "type": "string" } } } },
+    "calibration": { "type": "object", "properties": { "mutation": { "type": ["object", "null"] }, "fail_first_missing": { "type": "array", "items": { "type": "string" } } } },
+    "soft": { "type": "object", "properties": { "reviews": { "type": "integer" }, "reviewers": { "type": "array", "items": { "type": "string" } }, "score": { "type": ["number", "null"] }, "tau": { "type": "number" }, "required": { "type": "boolean" } } },
+    "reuse": { "type": "object", "properties": { "uses": { "type": "integer" }, "novel": { "type": "integer" }, "undeclared": { "type": "array", "items": { "type": "string" } } } },
+    "grid": { "type": "object" },
+    "candidates": { "type": "array", "items": { "type": "string" } },
+    "notes": { "type": "array", "items": { "type": "string" }, "description": "What this gate did not establish." }
+  }
+}

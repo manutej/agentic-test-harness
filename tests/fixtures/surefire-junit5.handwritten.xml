@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report-3.0.xsd" version="3.0" name="booking.SlotsTest" time="0.412" tests="6" errors="0" skipped="1" failures="1">
+  <properties>
+    <property name="java.version" value="21.0.13"/>
+    <property name="claim" value="this suite-level property is not a citation"/>
+  </properties>
+  <testcase name="C1_a__anOverlappingSlotIsRejected" classname="booking.SlotsTest" time="0.021"/>
+  <testcase name="C1_b__overlapIsSymmetric" classname="booking.SlotsTest" time="0.184"/>
+  <testcase name="C1_c__noSequenceOfReservationsEndsDoubleBooked" classname="booking.SlotsTest" time="0.151">
+    <failure message="expected: &lt;false&gt; but was: &lt;true&gt;" type="org.opentest4j.AssertionFailedError"><![CDATA[org.opentest4j.AssertionFailedError: expected: <false> but was: <true>
+	at booking.SlotsTest.C1_c__noSequenceOfReservationsEndsDoubleBooked(SlotsTest.java:41)]]></failure>
+    <system-out><![CDATA[seed = 20261207 <testcase name="[C9.z] text inside CDATA is not a test case"/>]]></system-out>
+  </testcase>
+  <testcase name="C2_a__aSlotThatEndsBeforeItStartsIsRefused" classname="booking.SlotsTest" time="0.004"/>
+  <testcase name="K1__backToBackSlotsAreNotADoubleBooking" classname="booking.SlotsTest" time="0.003">
+    <skipped message="@Disabled"/>
+  </testcase>
+  <testcase name="helperRoundsToTheMinute" classname="booking.SlotsTest" time="0.002"/>
+</testsuite>

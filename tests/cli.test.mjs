@@ -1,0 +1,283 @@
+// @ts-check
+// The CLI end to end, as a child process with no terminal: the same conditions an agent or a CI job runs it under.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { baseContract, cli, fixture, signed, tmp, writeContract } from "./helpers.mjs";
+
+const SIGN = { HARNESS_SIGN_NONINTERACTIVE: "1" };
+const JUNIT_GREEN = `<testsuite>
+  <testcase classname="t" name="[C1.a] rejects an overlapping slot"/>
+  <testcase classname="t" name="test_C1_b__overlap_is_symmetric"/>
+  <testcase classname="t" name="test_C2_a__ends_before_start_is_refused"/>
+</testsuite>`;
+
+/** @param {string} root @param {string} name @param {string} text */
+function put(root, name, text) { const f = join(root, name); writeFileSync(f, text); return f; }
+
+/** A repo-like directory with a signed base contract. Not a git repository, so the revision is "unversioned". */
+function project() {
+  const root = tmp();
+  writeContract(root, signed(baseContract()));
+  return root;
+}
+
+test("X1: help lists every command and exits 0; an unknown command is refused with exit 3", () => {
+  const root = tmp();
+  const h = cli(root, ["help"]);
+  assert.equal(h.code, 0);
+  for (const c of ["init", "check", "map", "guide", "record", "run", "keep", "quarantine", "sign", "gate", "lock", "export-tnh", "reuse", "pack", "capture", "index"]) assert.ok(h.out.includes(c), c);
+  assert.equal(cli(root, ["frobnicate"]).code, 3);
+});
+
+test("first run: init, check, map, guide", () => {
+  const root = tmp();
+  assert.equal(cli(root, ["init", "--as-of", "2026-12-07"]).code, 0);
+  assert.ok(existsSync(join(root, ".harness", "contract.json")));
+  assert.equal(cli(root, ["init"]).code, 3, "init never overwrites a contract");
+  const check = cli(root, ["check"]);
+  assert.equal(check.code, 0, check.err);
+  assert.match(check.out, /not signed/);
+  const map = cli(root, ["map"]);
+  assert.equal(map.code, 0);
+  assert.ok(existsSync(join(root, ".harness", "MAP.md")));
+  const g = cli(root, ["guide", "generated"]);
+  assert.equal(g.code, 0);
+  assert.match(g.out, /generated/i);
+  assert.equal(cli(root, ["guide"]).code, 0);
+});
+
+test("check names every problem in a broken contract and exits 3", () => {
+  const root = tmp();
+  const c = baseContract();
+  c.claims[0].obligations[0].scope = "sideways";
+  c.claims[1].statement = "";
+  writeContract(root, c);
+  const r = cli(root, ["check"]);
+  assert.equal(r.code, 3);
+  assert.match(r.err, /V8/);
+  assert.match(r.err, /V4/);
+});
+
+test("X2 (HOLE-SIGN boundary): sign is refused without a terminal; an unsigned contract cannot pass the gate", () => {
+  const root = tmp();
+  writeContract(root, baseContract());
+  const s = cli(root, ["sign", "--by", "an agent"]);
+  assert.equal(s.code, 3);
+  assert.match(s.err, /person/);
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
+  assert.equal(g.code, 3);
+  assert.match(g.out, /INVALID/);
+  assert.equal(cli(root, ["sign", "--by", "Ana (test fixture)", "--as-of", "2026-12-07"], SIGN).code, 0);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
+});
+
+test("I5: record a JUnit report, the gate commits with exit 0, GATE.md and gate.json are written", () => {
+  const root = project();
+  const rec = cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "20261207", "--tool", "pytest"]);
+  assert.equal(rec.code, 0, rec.err);
+  assert.match(rec.out, /C1\.a\s+PASS/);
+  const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
+  assert.equal(g.code, 0, g.out + g.err);
+  assert.match(g.out, /COMMIT/);
+  const md = readFileSync(join(root, ".harness", "GATE.md"), "utf8");
+  assert.match(md, /did not establish/i);
+  const json = JSON.parse(readFileSync(join(root, ".harness", "gate.json"), "utf8"));
+  assert.equal(json.decision, "commit");
+  assert.equal(json.format, "ath-gate/v1");
+  const j = cli(root, ["gate", "--as-of", "2026-12-07", "--json"]);
+  assert.equal(JSON.parse(j.out).decision, "commit");
+});
+
+test("Python: the real pytest + Hypothesis report is accepted from a file or a directory", () => {
+  const c = baseContract();
+  c.claims[0].obligations.push({ id: "C1.c", scope: "logic", depth: "generated", oracle: "specified", uses: "core/invariant-after-any-sequence" });
+  const root = tmp();
+  writeContract(root, signed(c));
+  mkdirSync(join(root, "reports"));
+  put(root, "reports/pytest.xml", fixture("pytest-hypothesis.real.xml"));
+  const early = cli(root, ["record", "--format", "junit", "--file", join(root, "reports"), "--seed", "20261207"]);
+  assert.equal(early.code, 0, early.err);
+  assert.match(early.out, /1 case\(s\) cite no obligation/, "test_K1__... is only a name until K1 is kept");
+  assert.equal(cli(root, ["keep", "add", "--title", "back-to-back slots are not a double booking", "--target", "C1.a"]).code, 0);
+  const rec = cli(root, ["record", "--format", "junit", "--file", join(root, "reports"), "--seed", "20261207"]);
+  assert.equal(rec.code, 0, rec.err);
+  const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
+  assert.equal(g.code, 0, g.out);
+  assert.match(g.out, /kept 1\/1/);
+});
+
+test("Java: a Surefire-layout report with a failure and a disabled kept case rejects; PIT calibration is recorded", () => {
+  const c = baseContract();
+  c.claims[0].obligations.push({ id: "C1.c", scope: "logic", depth: "generated", oracle: "specified", uses: "core/invariant-after-any-sequence" });
+  const root = tmp();
+  writeContract(root, signed(c));
+  cli(root, ["keep", "add", "--title", "back-to-back slots", "--target", "C1.a"]);
+  mkdirSync(join(root, "target", "surefire-reports"), { recursive: true });
+  put(root, "target/surefire-reports/TEST-booking.SlotsTest.xml", fixture("surefire-junit5.handwritten.xml"));
+  const rec = cli(root, ["record", "--format", "junit", "--file", join(root, "target", "surefire-reports"), "--seed", "20261207", "--tool", "maven-surefire"]);
+  assert.equal(rec.code, 0, rec.err);
+  assert.match(rec.out, /1 case\(s\) cite no obligation/);
+  const pit = cli(root, ["record", "--format", "mutation-pit", "--file", put(root, "mutations.xml", fixture("pit-mutations.handwritten.xml")), "--tool", "pitest"]);
+  assert.equal(pit.code, 0, pit.err);
+  assert.match(pit.out, /score 0\.40/);
+  const g = cli(root, ["gate", "--as-of", "2026-12-07", "--json"]);
+  assert.equal(g.code, 2);
+  const report = JSON.parse(g.out);
+  assert.ok(report.failures.some((/** @type {string} */ f) => f.startsWith("C1.c")));
+  assert.ok(report.failures.some((/** @type {string} */ f) => f.startsWith("K1")), "a disabled kept case is not kept");
+  assert.equal(report.calibration.mutation.totals.killed, 2);
+});
+
+test("X3, I1: empty, uncited and unknown-citation reports are refused, never recorded", () => {
+  const root = project();
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", put(root, "empty.xml", "<testsuite></testsuite>")]).code, 3);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", put(root, "html.xml", "<html>502 Bad Gateway</html>")]).code, 3);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", put(root, "uncited.xml", '<testsuite><testcase name="works" classname="t"/></testsuite>')]).code, 3);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", put(root, "unknown.xml", '<testsuite><testcase name="[C9.a] x" classname="t"/></testsuite>')]).code, 3);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", join(root, "missing.xml")]).code, 3);
+  mkdirSync(join(root, "emptydir"));
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", join(root, "emptydir")]).code, 3);
+  assert.equal(cli(root, ["record", "--format", "exit", "--target", "C9.a", "--exit-code", "0"]).code, 3);
+  assert.equal(existsSync(join(root, ".harness", "ledger.jsonl")), false, "nothing was written");
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2);
+});
+
+test("I2: editing a ledger line arrives at the gate as a refusal", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN.replace('name="test_C2_a__ends_before_start_is_refused"/>', 'name="test_C2_a__ends_before_start_is_refused"><failure message="boom"/></testcase>')), "--seed", "1"]);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2);
+  const file = join(root, ".harness", "ledger.jsonl");
+  const original = readFileSync(file, "utf8");
+  writeFileSync(file, original.replace('"verdict":"fail"', '"verdict":"pass"').replace('"fail":1', '"fail":0').replace('"pass":0', '"pass":1'));
+  assert.notEqual(readFileSync(file, "utf8"), original, "the tamper changed the file");
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 3, "an edited record no longer matches its hash");
+  writeFileSync(file, original.split("\n").filter(Boolean).slice(0, 2).join("\n") + "\n");
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2, "without a lock, a truncated tail is only missing evidence");
+});
+
+test("lock: rollback of the ledger or the kept cases is detected, and contract drift is reported", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  cli(root, ["keep", "add", "--title", "touching slots", "--target", "C1.a"]);
+  cli(root, ["record", "--format", "exit", "--target", "K1", "--exit-code", "0"]);
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"]).code, 0);
+  assert.equal(cli(root, ["lock", "--check", "--as-of", "2026-12-07"]).code, 0);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
+  const kept = join(root, ".harness", "kept.jsonl");
+  const saved = readFileSync(kept, "utf8");
+  writeFileSync(kept, "");
+  const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
+  assert.equal(g.code, 3, "deleting a kept case is a rollback, not a cleanup");
+  writeFileSync(kept, saved);
+  const ledger = join(root, ".harness", "ledger.jsonl");
+  writeFileSync(ledger, readFileSync(ledger, "utf8").split("\n").filter(Boolean).slice(0, 1).join("\n") + "\n");
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 3, "a truncated ledger no longer contains the anchored head");
+  const c = signed((() => { const b = baseContract(); b.claims[0].obligations[1].depth = "example"; return b; })());
+  writeContract(root, c);
+  const drift = cli(root, ["lock", "--check", "--as-of", "2026-12-07"]);
+  assert.notEqual(drift.code, 0);
+});
+
+test("run: executes a command, binds its exit code to an obligation, and treats a timeout as not passing", () => {
+  const root = project();
+  const ok = cli(root, ["run", "--target", "C1.a", "--", process.execPath, "-e", "console.log('1 passed')"]);
+  assert.equal(ok.code, 0, ok.err);
+  assert.match(ok.out, /C1\.a\s+PASS/);
+  assert.match(cli(root, ["run", "--target", "C2.a", "--", process.execPath, "-e", "process.exit(4)"]).out, /FAIL/);
+  assert.match(cli(root, ["run", "--target", "C2.a", "--expect", "5 passed", "--", process.execPath, "-e", "console.log('0 passed')"]).out, /FAIL/, "exit 0 with the wrong output is not a pass");
+  assert.match(cli(root, ["run", "--target", "C2.a", "--timeout-ms", "200", "--", process.execPath, "-e", "setTimeout(()=>{}, 5000)"]).out, /UNKNOWN/);
+  assert.match(cli(root, ["run", "--target", "C2.a", "--", "definitely-not-a-command-xyz"]).out, /ERROR/);
+  assert.equal(cli(root, ["run", "--target", "C9.a", "--", process.execPath, "-e", "0"]).code, 3);
+});
+
+test("proof: recorded with its scan; sorry in the source turns a passing checker into a failed obligation", () => {
+  const c = baseContract();
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "code", statement: "theorem no_overlap : P" } });
+  const root = tmp();
+  writeContract(root, signed(c));
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  const sorry = put(root, "Bad.lean", "theorem no_overlap : P := by\n  sorry\n");
+  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", sorry]).code, 0);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2);
+  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0"]).code, 3, "no source, no proof record");
+  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.a", "--engine", "lean4", "--exit-code", "0", "--proof-file", sorry]).code, 3, "not a proven obligation");
+});
+
+test("quarantine is refused without recorded disagreement, and accepted with it", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  const args = ["quarantine", "add", "--target", "C2.a", "--reason", "timing", "--owner", "ana", "--expires", "2026-12-31", "--as-of", "2026-12-07"];
+  const no = cli(root, args);
+  assert.equal(no.code, 3);
+  assert.match(no.err, /recorded fact/);
+  cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "1"]);
+  assert.equal(cli(root, args).code, 0);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
+  assert.equal(cli(root, ["gate", "--as-of", "2027-01-05"]).code, 2, "the quarantine expired");
+  assert.equal(cli(root, ["quarantine", "add", "--target", "C1.a", "--reason", "r", "--owner", "o", "--expires", "2020-01-01", "--as-of", "2026-12-07"]).code, 3);
+});
+
+test("fail-first: a new check that passes on the base revision is refused", () => {
+  const root = project();
+  const passing = put(root, "base-pass.xml", JUNIT_GREEN);
+  const r = cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", passing]);
+  assert.equal(r.code, 3);
+  assert.match(r.err, /does not test the change/);
+  const failing = put(root, "base-fail.xml", '<testsuite><testcase classname="t" name="[C1.a] x"><failure message="expected refusal"/></testcase></testsuite>');
+  assert.equal(cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", failing]).code, 0);
+  const crash = put(root, "base-crash.xml", '<testsuite><testcase classname="t" name="[C1.a] x"><error message="ImportError"/></testcase></testsuite>');
+  assert.equal(cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", crash]).code, 3, "a crash is not a failing assertion");
+});
+
+test("reuse loop: search, show, capture, then cite the captured item", () => {
+  const root = project();
+  const s = cli(root, ["reuse", "search", "overlap", "booking"]);
+  assert.equal(s.code, 0);
+  assert.match(s.out, /core\/no-double-allocation/);
+  assert.match(cli(root, ["reuse", "show", "core/symmetry"]).out, /Symmetry/);
+  assert.equal(cli(root, ["reuse", "show", "core/nope"]).code, 3);
+  const note = put(root, "lesson.md", "# Touching slots\nHalf-open intervals that touch do not overlap.\n");
+  const cap = cli(root, ["capture", "--kind", "lesson", "--id", "touching-slots", "--title", "Touching slots are not overlaps", "--summary", "Half-open intervals that touch do not overlap.", "--tags", "interval,booking", "--from", note, "--as-of", "2026-12-07"]);
+  assert.equal(cap.code, 0, cap.err);
+  assert.match(cli(root, ["reuse", "search", "touching"]).out, /local\/touching-slots/);
+  assert.equal(cli(root, ["capture", "--kind", "lesson", "--id", "touching-slots", "--title", "t", "--summary", "s", "--from", note]).code, 3, "never overwrites");
+  assert.equal(cli(root, ["pack", "list"]).code, 0);
+  assert.equal(cli(root, ["index"]).code, 0);
+  assert.match(readFileSync(join(root, ".harness", "INDEX.md"), "utf8"), /touching-slots/);
+});
+
+test("a contract citing a pack item that does not exist cannot commit", () => {
+  const c = baseContract();
+  c.claims[0].obligations[1].uses = "core/does-not-exist";
+  const root = tmp();
+  writeContract(root, signed(c));
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 3);
+});
+
+test("evidence is bound to the code: a commit after recording makes green evidence stale", () => {
+  const root = project();
+  const git = (/** @type {string[]} */ a) => execFileSync("git", a, { cwd: root, encoding: "utf8" });
+  git(["init", "-q", "-b", "main"]); git(["config", "user.email", "t@example.invalid"]); git(["config", "user.name", "t"]);
+  put(root, "app.py", "x = 1\n");
+  put(root, "r.xml", JUNIT_GREEN);
+  git(["add", "."]); git(["commit", "-q", "-m", "one"]);
+  cli(root, ["record", "--format", "junit", "--file", join(root, "r.xml"), "--seed", "1"]);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
+  put(root, "app.py", "x = 2\n");
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2, "an uncommitted edit changes the revision");
+  git(["commit", "-qam", "two"]);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2, "so does a commit");
+});
+
+test("config: an invalid config is refused rather than silently defaulted", () => {
+  const root = project();
+  writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", review: { tau: 7 } }));
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 3);
+  writeFileSync(join(root, ".harness", "config.json"), "{ not json");
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 3);
+});

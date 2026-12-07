@@ -1,0 +1,53 @@
+# Starting point for a repository that uses the test harness. Copy to .github/workflows/test-gate.yml and
+# delete the language you do not use. CI records from its own test run, then gates.
+name: test-gate
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  HARNESS: node .github/skills/test-harness/scripts/harness.mjs
+  SEED: "20261207"
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+
+      # --- Python ---
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements-dev.txt
+      - name: Run tests (failures are recorded, not hidden)
+        run: pytest --junitxml=reports/pytest.xml --hypothesis-seed=$SEED || true
+      - run: $HARNESS record --format junit --file reports/pytest.xml --seed $SEED --tool pytest --author ci
+
+      # --- Java ---
+      # - uses: actions/setup-java@v4
+      #   with: { distribution: temurin, java-version: 21 }
+      # - run: mvn -q test || true
+      # - run: $HARNESS record --format junit --file target/surefire-reports --seed $SEED --tool maven-surefire --author ci
+      # - run: mvn -q test-compile org.pitest:pitest-maven:mutationCoverage
+      # - run: $HARNESS record --format mutation-pit --file target/pit-reports/mutations.xml --tool pitest
+
+      - name: Contract or packs drifted since the lock?
+        run: $HARNESS lock --check
+      - name: Gate
+        run: $HARNESS gate
+      - name: Publish the gate report
+        if: always()
+        run: cat .harness/GATE.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: harness-gate
+          path: |
+            .harness/GATE.md
+            .harness/gate.json

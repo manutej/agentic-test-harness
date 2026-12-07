@@ -1,0 +1,274 @@
+// @ts-check
+// Global laws G1-G7 of the gate, and the fail-open traps: every way a gate can say "commit" without being entitled to.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { canon } from "../skills/test-harness/scripts/lib/canon.mjs";
+import { statementHash } from "../skills/test-harness/scripts/lib/contract.mjs";
+import { decide, hasFlakeEvidence } from "../skills/test-harness/scripts/lib/gate.mjs";
+import { REV, baseContract, chainOf, gateInput, greenLedger, result, rng, shuffled, signed, strict } from "./helpers.mjs";
+
+/** @param {import("../skills/test-harness/scripts/lib/gate.mjs").Report} r @param {string} id */
+const ob = (r, id) => r.obligations.find((o) => o.id === id);
+
+test("baseline: signed contract, passing evidence at this revision, open hole listed -> commit", () => {
+  const r = decide(gateInput());
+  assert.equal(r.decision, "commit");
+  assert.equal(r.exit, 0);
+  assert.equal(ob(r, "C1.h")?.status, "hole");
+  assert.ok(r.notes.some((n) => n.includes("C1.h")), "G6: the hole is named in the notes");
+  assert.ok(r.notes.some((n) => n.startsWith("UNCALIBRATED")), "G6: missing calibration is said out loud");
+});
+
+test("G1 determinism: same inputs, same report, byte for byte", () => {
+  assert.equal(canon(decide(gateInput())), canon(decide(gateInput())));
+});
+
+test("G2 veto dominance: one failing obligation rejects, whatever else is green", () => {
+  const r = decide(gateInput({ bodies: [result("C1.a"), result("C1.b", "pass", { seed: "1" }), result("C2.a", "fail")] }));
+  assert.equal(r.decision, "reject");
+  assert.equal(r.exit, 2);
+  assert.equal(ob(r, "C2.a")?.status, "fail");
+});
+
+test("G2: no amount of glowing review outvotes a failure", () => {
+  const bodies = [...greenLedger().slice(0, 2), result("C2.a", "fail"), ...["r1", "r2", "r3"].map((reviewer) => ({ kind: "review", rev: REV, lens: "claim-coverage", score: 1, confidence: 1, reviewer }))];
+  assert.equal(decide(gateInput({ bodies })).decision, "reject");
+});
+
+test("G3 evidence or hole: missing evidence fails", () => {
+  const r = decide(gateInput({ bodies: [result("C1.a"), result("C1.b", "pass", { seed: "1" })] }));
+  assert.equal(r.decision, "reject");
+  assert.match(ob(r, "C2.a")?.detail ?? "", /no evidence at this revision/);
+});
+
+test("G3: evidence from another revision does not count (stale green), and the report says where it was last seen", () => {
+  const bodies = greenLedger().map((b) => ({ ...b, rev: "b".repeat(40) }));
+  const r = decide(gateInput({ bodies }));
+  assert.equal(r.decision, "reject");
+  assert.equal(r.failures.length, 3);
+  assert.match(ob(r, "C1.a")?.detail ?? "", /last recorded at bbbbbbbbbbbb/);
+});
+
+test("G3: skipped, errored and timed-out results are not passes", () => {
+  for (const v of ["skipped", "error", "unknown"]) {
+    const r = decide(gateInput({ bodies: [result("C1.a", v), result("C1.b", "pass", { seed: "1" }), result("C2.a")] }));
+    assert.equal(r.decision, "reject", v);
+  }
+});
+
+test("G3: an expired hole fails closed", () => {
+  const r = decide(gateInput({ asOf: "2027-02-01" }));
+  assert.equal(r.decision, "reject");
+  assert.match(ob(r, "C1.h")?.detail ?? "", /expired/);
+});
+
+test("G3: a generated check without a seed is not replayable, so it fails", () => {
+  const r = decide(gateInput({ bodies: [result("C1.a"), result("C1.b"), result("C2.a")] }));
+  assert.equal(r.decision, "reject");
+  assert.match(ob(r, "C1.b")?.detail ?? "", /seed/);
+});
+
+test("G3: a result that both passed and failed at one revision is flaky, and flaky is a fail", () => {
+  const r = decide(gateInput({ bodies: [result("C1.a", "fail"), ...greenLedger()] }));
+  assert.equal(r.decision, "reject");
+  assert.match(ob(r, "C1.a")?.detail ?? "", /flaky/);
+});
+
+test("G3: retrying until green does not launder a failure", () => {
+  const r = decide(gateInput({ bodies: [result("C1.a", "fail"), result("C1.a", "fail"), ...greenLedger(), result("C1.a")] }));
+  assert.equal(ob(r, "C1.a")?.status, "fail");
+});
+
+test("G4 no self-approval: an unsigned contract is invalid", () => {
+  const r = decide(gateInput({ contract: baseContract() }));
+  assert.equal(r.decision, "invalid");
+  assert.equal(r.exit, 3);
+});
+
+test("G4: weakening the contract after signing is invalid (remove an obligation, lower a depth, extend a hole)", () => {
+  for (const edit of [
+    (/** @type {any} */ c) => { c.claims[1].obligations[0] = { id: "C2.a", scope: "logic", depth: "hole", reason: "later", owner: "agent", expires: "2030-01-01" }; },
+    (/** @type {any} */ c) => { c.claims[0].obligations[1].depth = "example"; },
+    (/** @type {any} */ c) => { c.claims[0].obligations[2].expires = "2030-01-01"; },
+    (/** @type {any} */ c) => { c.claims.pop(); },
+  ]) {
+    const c = signed(baseContract());
+    edit(c);
+    assert.equal(decide(gateInput({ contract: c })).decision, "invalid");
+  }
+});
+
+test("G4: moving a failing claim to candidate status to dodge the gate voids the signature", () => {
+  const c = signed(baseContract());
+  c.claims[1].status = "candidate";
+  const r = decide(gateInput({ contract: c, bodies: [result("C1.a"), result("C1.b", "pass", { seed: "1" })] }));
+  assert.equal(r.decision, "invalid");
+});
+
+test("G4: refusals found while loading (broken chain, rollback) make the decision invalid, and outrank failures", () => {
+  const r = decide(gateInput({ refusals: ["ledger: record 3 does not link to record 2"], bodies: [result("C1.a", "fail")] }));
+  assert.equal(r.decision, "invalid");
+  assert.ok(r.failures.length > 0, "failures are still listed");
+});
+
+test("G4: evidence for something that is not in the contract is refused", () => {
+  const r = decide(gateInput({ bodies: [...greenLedger(), result("C7.a")] }));
+  assert.equal(r.decision, "invalid");
+});
+
+test("G4: a reviewer who wrote the checks does not count as independent", () => {
+  const bodies = [result("C1.a", "pass", { author: "agent-7" }), result("C1.b", "pass", { seed: "1" }), result("C2.a"), { kind: "review", rev: REV, lens: "claim-coverage", score: 1, confidence: 1, reviewer: "agent-7" }];
+  const r = decide(gateInput({ bodies }));
+  assert.equal(r.decision, "reject");
+  assert.ok(r.failures.some((f) => f.includes("reviewed checks they wrote")));
+});
+
+test("G4, I4: 'uses' pointing at a pack item that is not installed is refused", () => {
+  assert.equal(decide(gateInput({ packItems: new Set() })).decision, "invalid");
+  assert.equal(decide(gateInput({ packItems: null })).decision, "commit", "no pack roots to check against");
+});
+
+test("G5 kept stays kept: a kept case with no passing result at this revision rejects", () => {
+  const keptBodies = [{ kind: "kept", key: "K1", title: "back-to-back slots", target: "C1.a", oracle: "specified" }];
+  assert.equal(decide(gateInput({ keptBodies })).decision, "reject");
+  assert.equal(decide(gateInput({ keptBodies, bodies: [...greenLedger(), result("K1", "skipped")] })).decision, "reject", "a disabled kept case is not kept");
+  const ok = decide(gateInput({ keptBodies, bodies: [...greenLedger(), result("K1")] }));
+  assert.equal(ok.decision, "commit");
+  assert.deepEqual(ok.kept.map((k) => [k.key, k.status]), [["K1", "pass"]]);
+});
+
+test("G5: a retired kept case stops being required but stays in the chain; a quarantined kept case fails", () => {
+  const keptBodies = [{ kind: "kept", key: "K1", title: "t" }, { kind: "retire", key: "K1", reason: "feature removed", by: "ana" }];
+  assert.equal(decide(gateInput({ keptBodies })).decision, "commit");
+  const flaky = [...greenLedger(), result("K1"), result("K1", "fail")];
+  const r = decide(gateInput({ keptBodies: [keptBodies[0]], bodies: flaky, quarantine: [{ target: "K1", reason: "r", owner: "o", expires: "2027-01-01" }] }));
+  assert.equal(r.decision, "reject");
+});
+
+test("G6 weaker is louder: quarantine needs recorded disagreement, shows as open, and fails after expiry", () => {
+  const q = [{ target: "C2.a", reason: "timing", owner: "ana", expires: "2026-12-31" }];
+  const none = decide(gateInput({ quarantine: q }));
+  assert.equal(none.decision, "reject", "quarantine without flake evidence is refused");
+  const bodies = [...greenLedger(), result("C2.a", "fail")];
+  assert.equal(hasFlakeEvidence(chainOf(bodies), "C2.a"), true);
+  const open = decide(gateInput({ quarantine: q, bodies }));
+  assert.equal(open.decision, "commit");
+  assert.equal(ob(open, "C2.a")?.status, "quarantined");
+  assert.ok(open.notes.some((n) => n.includes("C2.a")));
+  assert.equal(decide(gateInput({ quarantine: q, bodies, asOf: "2027-01-01" })).decision, "reject");
+});
+
+test("G6: a hard-stop obligation cannot be quarantined, and its failure halts", () => {
+  const c = baseContract();
+  c.claims[1].hard_stop = true;
+  const bodies = [...greenLedger(), result("C2.a", "fail")];
+  const halted = decide(gateInput({ contract: signed(c), bodies: [result("C1.a"), result("C1.b", "pass", { seed: "1" }), result("C2.a", "fail")] }));
+  assert.equal(halted.decision, "halt");
+  assert.equal(halted.exit, 5);
+  const q = decide(gateInput({ contract: signed(c), bodies, quarantine: [{ target: "C2.a", reason: "r", owner: "o", expires: "2027-01-01" }] }));
+  assert.equal(q.decision, "halt");
+});
+
+test("G7 order: shuffling the ledger records of different targets never changes the decision or the statuses", () => {
+  const base = [...greenLedger(), result("K1"), { kind: "review", rev: REV, lens: "claim-coverage", score: 0.9, confidence: 0.8, reviewer: "r1" }, { kind: "review", rev: REV, lens: "oracle-honesty", score: 0.7, confidence: 0.5, reviewer: "r2" }, { kind: "failfirst", rev: REV, target: "C1.a", base_rev: "x", verdict: "fail" }];
+  const keptBodies = [{ kind: "kept", key: "K1", title: "t" }];
+  const want = decide(gateInput({ bodies: base, keptBodies }));
+  const r = rng(20261207);
+  for (let i = 0; i < 200; i++) {
+    const got = decide(gateInput({ bodies: shuffled(base, r), keptBodies }));
+    assert.equal(got.decision, want.decision);
+    assert.equal(canon(got.obligations), canon(want.obligations));
+    assert.ok(Math.abs((got.soft.score ?? 0) - (want.soft.score ?? 0)) < 1e-12, "the review score is order independent");
+  }
+});
+
+test("G2 (generated): adding a failing result for any evidence obligation never yields commit (seed 7, 300 runs)", () => {
+  const r = rng(7);
+  const ids = ["C1.a", "C1.b", "C2.a"];
+  for (let i = 0; i < 300; i++) {
+    const victim = ids[Math.floor(r() * ids.length)];
+    const verdict = ["fail", "error", "unknown", "skipped"][Math.floor(r() * 4)];
+    const bodies = shuffled([...greenLedger(), result(victim, verdict, { seed: "9" })], r);
+    assert.notEqual(decide(gateInput({ bodies })).decision, "commit", `${victim} ${verdict}`);
+  }
+});
+
+test("policy: only a recorded passing judgement with a named judge passes", () => {
+  const c = baseContract();
+  c.claims[0].obligations[2] = { id: "C1.h", scope: "product", depth: "policy", judge: "release manager" };
+  const s = signed(c);
+  assert.equal(decide(gateInput({ contract: s })).decision, "reject");
+  assert.equal(decide(gateInput({ contract: s, bodies: [...greenLedger(), { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "" }] })).decision, "reject");
+  assert.equal(decide(gateInput({ contract: s, bodies: [...greenLedger(), { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "dana" }] })).decision, "commit");
+});
+
+/** @param {Record<string, unknown>} proof @param {any} [contractEdit] */
+function proven(proof, contractEdit) {
+  const c = baseContract();
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "code", statement: "theorem no_overlap : P" } });
+  if (contractEdit) contractEdit(c);
+  const rec = result("C1.p", "pass", { format: "proof", proof });
+  return decide(gateInput({ contract: signed(c), bodies: [...greenLedger(), rec] }));
+}
+const goodProof = { engine: "lean4", statement_sha256: statementHash("theorem no_overlap : P"), forbidden: [] };
+
+test("proof: accepted only when it is a proof record, of the contract's statement, by the named engine, with a clean scan", () => {
+  assert.equal(proven(goodProof).decision, "commit");
+  assert.equal(proven({ ...goodProof, statement_sha256: statementHash("theorem no_overlap : True") }).decision, "reject", "a weaker theorem");
+  assert.equal(proven({ ...goodProof, forbidden: ["sorry"] }).decision, "reject", "sorry is a hole");
+  assert.equal(proven({ ...goodProof, engine: "verus" }).decision, "reject", "another engine");
+  assert.equal(proven({ engine: "lean4", statement_sha256: goodProof.statement_sha256 }).decision, "reject", "never scanned");
+  const c = baseContract();
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "code", statement: "theorem no_overlap : P" } });
+  assert.equal(decide(gateInput({ contract: signed(c), bodies: [...greenLedger(), result("C1.p")] })).decision, "reject", "a passing test is not a proof");
+});
+
+test("proof: a proof about a model holds only while its bridge to real code passes", () => {
+  const model = (/** @type {any} */ c) => { c.claims[0].obligations[3].proof.subject = "model"; c.claims[0].obligations[3].proof.bridge = "C1.b"; };
+  assert.equal(proven(goodProof, model).decision, "commit");
+  const c = baseContract();
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "model", statement: "theorem no_overlap : P", bridge: "C1.b" } });
+  const r = decide(gateInput({ contract: signed(c), bodies: [result("C1.a"), result("C1.b", "fail", { seed: "1" }), result("C2.a"), result("C1.p", "pass", { format: "proof", proof: goodProof })] }));
+  assert.match(ob(r, "C1.p")?.detail ?? "", /bridge/);
+});
+
+test("strict profile: calibration, review and reuse become gates", () => {
+  const cfg = strict();
+  const bare = decide(gateInput({ config: cfg }));
+  assert.equal(bare.decision, "reject");
+  assert.ok(bare.failures.some((f) => f.includes("no mutation run")));
+  assert.ok(bare.failures.some((f) => f.includes("fail-first")));
+  assert.ok(bare.failures.some((f) => f.includes("reviewer")));
+  const full = [
+    ...greenLedger(),
+    ...["C1.a", "C1.b", "C2.a"].map((target) => ({ kind: "failfirst", rev: REV, target, base_rev: "base", verdict: "fail" })),
+    { kind: "mutation", rev: REV, totals: { killed: 8, survived: 1, timeout: 0, no_coverage: 1 }, kills_by_target: { "C1.a": 3, "C1.b": 3, "C2.a": 2 } },
+    { kind: "review", rev: REV, lens: "claim-coverage", score: 0.9, confidence: 0.9, reviewer: "reviewer-1" },
+  ];
+  assert.equal(decide(gateInput({ config: cfg, bodies: full })).decision, "commit");
+  const weak = full.map((b) => (b.kind === "mutation" ? { ...b, totals: { killed: 2, survived: 2, timeout: 3, no_coverage: 3 } } : b));
+  assert.equal(decide(gateInput({ config: cfg, bodies: weak })).decision, "reject", "timeouts and uncovered mutants count as not killed");
+  const lowReview = full.map((b) => (b.kind === "review" ? { ...b, score: 0.5 } : b));
+  assert.equal(decide(gateInput({ config: cfg, bodies: lowReview })).decision, "reject");
+  const noConfidence = full.map((b) => (b.kind === "review" ? { ...b, confidence: 0 } : b));
+  assert.equal(decide(gateInput({ config: cfg, bodies: noConfidence })).decision, "reject", "a review with no confidence is no evidence");
+});
+
+test("calibration: obligations no planted bug ever hit are named", () => {
+  const bodies = [...greenLedger(), { kind: "mutation", rev: REV, totals: { killed: 3, survived: 0, timeout: 0, no_coverage: 0 }, kills_by_target: { "C1.a": 3 } }];
+  const r = decide(gateInput({ bodies }));
+  assert.deepEqual(r.calibration.mutation?.unkilled_targets, ["C1.b", "C2.a"]);
+});
+
+test("reuse: undeclared work is a warning by default and a failure when required", () => {
+  const c = baseContract();
+  delete c.claims[1].obligations[0].novel;
+  const s = signed(c);
+  const warn = decide(gateInput({ contract: s }));
+  assert.equal(warn.decision, "commit");
+  assert.deepEqual(warn.reuse.undeclared, ["C2.a"]);
+  const cfg = strict();
+  cfg.calibration = { fail_first: "off", mutation: { required: false, min_score: 0 } };
+  cfg.review.required = false;
+  assert.equal(decide(gateInput({ contract: s, config: cfg })).decision, "reject");
+});

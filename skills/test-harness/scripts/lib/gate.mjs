@@ -1,0 +1,319 @@
+// @ts-check
+/**
+ * The gate. A pure function from recorded facts to a decision: it reads no files, runs nothing and calls no model.
+ *
+ * Global laws (each is a test in tests/gate.test.mjs):
+ *   G1 determinism      same inputs, same report, byte for byte
+ *   G2 veto dominance   one failed obligation means no commit, whatever else is green
+ *   G3 evidence or hole every active obligation is passed by evidence at THIS revision, or is a signed, unexpired hole
+ *   G4 no self-approval nothing an agent can write turns a refusal into a commit: unsigned, edited or rolled-back inputs are invalid
+ *   G5 kept stays kept  every kept case that was not retired passes at this revision
+ *   G6 weaker is louder holes, quarantines, missing calibration and unproven assumptions are always listed, never hidden
+ *   G7 order            the order of unrelated ledger records never changes the decision
+ */
+import { checkSignature, contractHash, needsEvidence, obligationsOf, statementHash } from "./contract.mjs";
+import { mutationScore } from "./ledger.mjs";
+import { DEPTHS, ENGINES, EXIT, SCOPES } from "./taxonomy.mjs";
+
+/** @typedef {import("./types.mjs").Contract} Contract */
+/** @typedef {import("./types.mjs").Config} Config */
+/** @typedef {import("./types.mjs").ObligationStatus} ObligationStatus */
+/** @typedef {import("./chain.mjs").ChainRecord} ChainRecord */
+/** @typedef {{ target: string, reason: string, owner: string, expires: string }} Quarantine */
+
+/**
+ * @typedef {Object} GateInput
+ * @property {Contract} contract            already validated
+ * @property {Config} config
+ * @property {ChainRecord[]} ledger          already chain-verified
+ * @property {ChainRecord[]} kept            already chain-verified
+ * @property {Quarantine[]} quarantine
+ * @property {string} rev
+ * @property {string} asOf                   YYYY-MM-DD; the only clock the gate knows
+ * @property {string[]} refusals             reasons the inputs cannot be trusted (found while loading)
+ * @property {Set<string> | null} packItems  "<pack>/<item>" for every installed item, or null when no pack is installed
+ */
+
+/**
+ * @typedef {Object} Report
+ * @property {"ath-gate/v1"} format
+ * @property {"commit" | "reject" | "invalid" | "halt"} decision
+ * @property {number} exit
+ * @property {string} rev
+ * @property {string} as_of
+ * @property {string} contract_sha256
+ * @property {string} signed_by
+ * @property {string[]} refusals
+ * @property {string[]} failures
+ * @property {ObligationStatus[]} obligations
+ * @property {Array<{ key: string, title: string, status: "pass" | "fail", detail: string }>} kept
+ * @property {{ mutation: null | { score: number, totals: Record<string, number>, survivors: number, unkilled_targets: string[] }, fail_first_missing: string[] }} calibration
+ * @property {{ reviews: number, reviewers: string[], score: number | null, tau: number, required: boolean }} soft
+ * @property {{ uses: number, novel: number, undeclared: string[] }} reuse
+ * @property {Record<string, Record<string, { pass: number, fail: number, hole: number }>>} grid
+ * @property {string[]} candidates
+ * @property {string[]} notes
+ */
+
+/**
+ * @param {ChainRecord[]} ledger
+ * @param {string} kind
+ * @param {string} rev
+ * @returns {ChainRecord[]}
+ */
+function at(ledger, kind, rev) {
+  return ledger.filter((r) => r.kind === kind && r.rev === rev);
+}
+
+/**
+ * True when the ledger shows this target both passing and not passing at one single revision.
+ * That is the only definition of "flaky" the gate accepts: recorded disagreement, not an opinion.
+ * @param {ChainRecord[]} ledger
+ * @param {string} target
+ * @returns {boolean}
+ */
+export function hasFlakeEvidence(ledger, target) {
+  /** @type {Map<string, Set<string>>} */
+  const byRev = new Map();
+  for (const r of ledger) {
+    if (r.kind !== "result" || r.target !== target || typeof r.rev !== "string") continue;
+    const s = byRev.get(r.rev) ?? new Set();
+    s.add(r.verdict === "pass" ? "pass" : "other");
+    byRev.set(r.rev, s);
+  }
+  return [...byRev.values()].some((s) => s.size === 2);
+}
+
+/**
+ * Judge the recorded results for one target at one revision.
+ * @param {ChainRecord[]} results every result record for the target at this revision, in ledger order
+ * @param {string} [elsewhere] the latest other revision that has a result for this target, if any
+ * @returns {{ ok: boolean, detail: string, last: ChainRecord | null }}
+ */
+function judgeResults(results, elsewhere = "") {
+  if (results.length === 0) return { ok: false, detail: elsewhere ? `no evidence at this revision (last recorded at ${elsewhere.slice(0, 12)}${elsewhere.includes("+dirty.") ? "+dirty" : ""}; the code or an untracked file changed since: rerun and record again)` : "no evidence at this revision", last: null };
+  const passes = results.filter((r) => r.verdict === "pass").length;
+  if (passes > 0 && passes < results.length) return { ok: false, detail: "disagrees with itself at this revision (flaky): fix it, or quarantine it with an owner and an expiry", last: results[results.length - 1] };
+  const last = results[results.length - 1];
+  if (last.verdict !== "pass") {
+    const c = /** @type {Record<string, number> | undefined} */ (last.counts);
+    const why = last.verdict === "skipped" ? "skipped is not a pass" : last.verdict === "unknown" ? "timed out or undecided: counted as a fail" : String(last.verdict);
+    return { ok: false, detail: c ? `${why} (${c.fail ?? 0} failed, ${c.error ?? 0} errored, ${c.skipped ?? 0} skipped of ${c.total ?? 0})` : why, last };
+  }
+  return { ok: true, detail: "pass", last };
+}
+
+/**
+ * @param {GateInput} input
+ * @returns {Report}
+ */
+export function decide(input) {
+  const { contract, config, ledger, kept, quarantine, rev, asOf } = input;
+  const refusals = [...input.refusals];
+  /** @type {string[]} */
+  const failures = [];
+  /** @type {string[]} */
+  const notes = ["This gate read recorded results. It ran no test and called no model."];
+
+  const sig = checkSignature(contract);
+  if (!sig.ok) refusals.push(sig.message);
+  if (rev === "unversioned") notes.push("HOLE: not a git repository, so evidence is not bound to a code revision.");
+  else if (rev.includes("+dirty.")) notes.push("The working tree has uncommitted changes; evidence is bound to this exact state.");
+
+  const obligations = obligationsOf(contract);
+  const results = at(ledger, "result", rev);
+  /** @type {Map<string, ChainRecord[]>} */
+  const byTarget = new Map();
+  for (const r of results) {
+    const t = String(r.target ?? "");
+    const list = byTarget.get(t) ?? [];
+    list.push(r);
+    byTarget.set(t, list);
+  }
+  /** the latest revision, other than this one, at which each target has a result: used only to explain stale evidence */
+  /** @type {Map<string, string>} */
+  const elsewhere = new Map();
+  for (const r of ledger) if (r.kind === "result" && r.rev !== rev && typeof r.rev === "string") elsewhere.set(String(r.target ?? ""), r.rev);
+  const known = new Set([...obligations.map((o) => o.id), ...kept.filter((k) => k.kind === "kept").map((k) => String(k.key))]);
+  for (const r of ledger) {
+    if ((r.kind === "result" || r.kind === "failfirst" || r.kind === "judgement") && r.rev === rev && !known.has(String(r.target ?? ""))) {
+      refusals.push(`the ledger holds evidence for "${String(r.target ?? "")}", which is not an obligation or a kept case in this contract`);
+    }
+  }
+
+  /** @type {Map<string, Quarantine>} */
+  const quarantined = new Map(quarantine.map((q) => [q.target, q]));
+  for (const q of quarantine) if (!known.has(q.target)) refusals.push(`quarantine names "${q.target}", which is not an obligation or a kept case`);
+
+  /** @type {Map<string, ObligationStatus>} */
+  const status = new Map();
+  /** @param {ObligationStatus} s */
+  const put = (s) => { status.set(s.id, s); };
+
+  for (const o of obligations) {
+    const base = { id: o.id, claim: o.claim, scope: o.scope, depth: o.depth };
+    if (o.depth === "hole") {
+      const expired = typeof o.expires === "string" && o.expires < asOf;
+      put({ ...base, status: expired ? "fail" : "hole", detail: expired ? `hole expired on ${o.expires} (owner: ${o.owner})` : `hole until ${o.expires} (owner: ${o.owner}): ${o.reason}` });
+      continue;
+    }
+    if (o.depth === "policy") {
+      const js = at(ledger, "judgement", rev).filter((r) => r.target === o.id);
+      const last = js[js.length - 1];
+      const ok = last !== undefined && last.verdict === "pass" && typeof last.by === "string" && last.by.trim() !== "";
+      put({ ...base, status: ok ? "pass" : "fail", detail: ok ? `judged by ${String(last.by)}` : `no passing judgement recorded at this revision (judge: ${o.judge})` });
+      continue;
+    }
+    const q = quarantined.get(o.id);
+    if (q) {
+      if (o.hard_stop) put({ ...base, status: "fail", detail: "a hard-stop obligation cannot be quarantined" });
+      else if (!hasFlakeEvidence(ledger, o.id)) put({ ...base, status: "fail", detail: "quarantined without evidence: the ledger never shows it both passing and failing at one revision" });
+      else if (q.expires < asOf) put({ ...base, status: "fail", detail: `quarantine expired on ${q.expires} (owner: ${q.owner})` });
+      else put({ ...base, status: "quarantined", detail: `quarantined until ${q.expires} (owner: ${q.owner}): ${q.reason}` });
+      continue;
+    }
+    const j = judgeResults(byTarget.get(o.id) ?? [], elsewhere.get(o.id));
+    if (!j.ok || !j.last) { put({ ...base, status: "fail", detail: j.detail }); continue; }
+    if (o.depth === "generated" && config.generated.require_seed && !(typeof j.last.seed === "string" && j.last.seed !== "")) {
+      put({ ...base, status: "fail", detail: "no seed recorded: a generated check must be replayable" });
+      continue;
+    }
+    if (o.depth === "proven") {
+      const p = /** @type {Record<string, unknown> | undefined} */ (j.last.proof);
+      const want = o.proof ? statementHash(o.proof.statement) : "";
+      const forbidden = p && Array.isArray(p.forbidden) ? p.forbidden : null;
+      if (j.last.format !== "proof" || !p) put({ ...base, status: "fail", detail: "a proven obligation needs a proof record, not a test result" });
+      else if (p.statement_sha256 !== want) put({ ...base, status: "fail", detail: "the proof is about a different statement than the one in the contract" });
+      else if (o.proof && p.engine !== o.proof.engine) put({ ...base, status: "fail", detail: `proved with ${String(p.engine)}, but the contract names ${o.proof.engine}` });
+      else if (forbidden === null) put({ ...base, status: "fail", detail: "the proof source was not scanned for unproven assumptions" });
+      else if (forbidden.length > 0) put({ ...base, status: "fail", detail: `the proof rests on ${forbidden.join(", ")}: that is a hole, not a proof` });
+      else put({ ...base, status: "pass", detail: `proven (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` });
+      continue;
+    }
+    put({ ...base, status: "pass", detail: "pass" });
+  }
+  // a proof about a model only counts while its bridge to real code holds
+  for (const o of obligations) {
+    if (o.depth !== "proven" || o.proof?.subject !== "model") continue;
+    const mine = status.get(o.id);
+    const bridge = status.get(o.proof.bridge ?? "");
+    if (mine && mine.status === "pass" && (!bridge || bridge.status !== "pass")) {
+      put({ ...mine, status: "fail", detail: `proven for the model, but its bridge to real code (${o.proof.bridge}) does not pass` });
+    }
+  }
+
+  const hardStop = new Set(obligations.filter((o) => o.hard_stop).map((o) => o.id));
+  let halt = false;
+  for (const s of status.values()) {
+    if (s.status !== "fail") continue;
+    failures.push(`${s.id}: ${s.detail}`);
+    if (hardStop.has(s.id)) halt = true;
+  }
+
+  // rail: kept cases
+  const retired = new Set(kept.filter((k) => k.kind === "retire").map((k) => String(k.key)));
+  /** @type {Report["kept"]} */
+  const keptOut = [];
+  for (const k of kept) {
+    if (k.kind !== "kept") continue;
+    const key = String(k.key);
+    if (retired.has(key)) continue;
+    const q = quarantined.get(key);
+    if (q && hasFlakeEvidence(ledger, key) && q.expires >= asOf) { keptOut.push({ key, title: String(k.title ?? ""), status: "fail", detail: `quarantined until ${q.expires}: a kept case that is not running is not kept` }); failures.push(`${key}: kept case is quarantined`); continue; }
+    const j = judgeResults(byTarget.get(key) ?? [], elsewhere.get(key));
+    keptOut.push({ key, title: String(k.title ?? ""), status: j.ok ? "pass" : "fail", detail: j.detail });
+    if (!j.ok) failures.push(`${key} (kept): ${j.detail}`);
+  }
+
+  // rail: calibration
+  const evidenceObs = obligations.filter((o) => needsEvidence(o.depth) && o.depth !== "proven" && o.scope !== "static");
+  const muts = at(ledger, "mutation", rev);
+  const mut = muts[muts.length - 1];
+  /** @type {Report["calibration"]["mutation"]} */
+  let mutation = null;
+  if (mut) {
+    const totals = /** @type {Record<string, number>} */ (mut.totals ?? {});
+    const kills = /** @type {Record<string, number>} */ (mut.kills_by_target ?? {});
+    const score = mutationScore(totals);
+    const unkilled = Object.keys(kills).length > 0 ? evidenceObs.filter((o) => o.oracle !== "recorded" && !(kills[o.id] > 0)).map((o) => o.id) : [];
+    mutation = { score, totals, survivors: (totals.survived ?? 0) + (totals.timeout ?? 0) + (totals.no_coverage ?? 0), unkilled_targets: unkilled };
+    if (config.calibration.mutation.required && score < config.calibration.mutation.min_score) failures.push(`calibration: mutation score ${score.toFixed(2)} is below ${config.calibration.mutation.min_score.toFixed(2)} (timeouts and uncovered mutants count as not killed)`);
+    if (unkilled.length) notes.push(`No planted bug was caught by a check citing: ${unkilled.join(", ")}.`);
+  } else if (config.calibration.mutation.required) failures.push("calibration: no mutation run recorded at this revision");
+  else notes.push("UNCALIBRATED: no mutation run at this revision. Green here does not show the suite can fail.");
+  const failFirstSeen = new Set(ledger.filter((r) => r.kind === "failfirst").map((r) => String(r.target)));
+  const failFirstMissing = evidenceObs.filter((o) => !failFirstSeen.has(o.id)).map((o) => o.id);
+  if (failFirstMissing.length && config.calibration.fail_first === "require") failures.push(`calibration: no fail-first record for ${failFirstMissing.join(", ")}`);
+  else if (failFirstMissing.length && config.calibration.fail_first === "warn") notes.push(`Never seen failing before the change: ${failFirstMissing.join(", ")}.`);
+
+  // soft lenses: independent review
+  const reviews = at(ledger, "review", rev);
+  const reviewers = [...new Set(reviews.map((r) => String(r.reviewer ?? "")).filter((x) => x !== ""))].sort();
+  const authors = new Set(results.map((r) => String(r.author ?? "")).filter((x) => x !== ""));
+  let num = 0;
+  let den = 0;
+  for (const r of reviews) {
+    const s = Number(r.score);
+    const c = Number(r.confidence);
+    const w = config.review.weights[String(r.lens ?? "")] ?? 1;
+    if (!Number.isFinite(s) || !Number.isFinite(c) || s < 0 || s > 1 || c < 0 || c > 1 || w < 0) { refusals.push(`review record ${r.id.slice(0, 12)} has a score, confidence or weight outside 0..1`); continue; }
+    num += w * c * s;
+    den += w * c;
+  }
+  const softScore = den > 0 ? num / den : null;
+  const selfReview = reviewers.filter((r) => authors.has(r));
+  if (selfReview.length) failures.push(`review: ${selfReview.join(", ")} reviewed checks they wrote`);
+  if (config.review.required) {
+    if (reviewers.length < config.review.min_reviewers) failures.push(`review: ${reviewers.length} reviewer(s) recorded, ${config.review.min_reviewers} required`);
+    if (softScore === null) failures.push("review: no review carries any confidence, so there is no evidence to weigh");
+    else if (softScore < config.review.tau) failures.push(`review: score ${softScore.toFixed(3)} is below tau ${config.review.tau}`);
+  } else if (reviews.length === 0) notes.push("No independent review recorded at this revision.");
+
+  // reuse: was existing work used, and is new work on its way to being shared?
+  const reuseObs = obligations.filter((o) => needsEvidence(o.depth));
+  const undeclared = reuseObs.filter((o) => o.uses === undefined && o.novel === undefined).map((o) => o.id);
+  for (const o of reuseObs) {
+    if (o.uses !== undefined && input.packItems !== null && !input.packItems.has(o.uses)) refusals.push(`${o.id} uses ${o.uses}, which is not in any installed pack`);
+  }
+  if (undeclared.length && config.reuse.require === "require") failures.push(`reuse: no "uses" or "novel" on ${undeclared.join(", ")}`);
+  else if (undeclared.length && config.reuse.require === "warn") notes.push(`Reuse not declared for ${undeclared.join(", ")}: search the packs before writing something new.`);
+
+  /** @type {Report["grid"]} */
+  const grid = {};
+  for (const sc of SCOPES) { grid[sc] = {}; for (const d of DEPTHS) grid[sc][d] = { pass: 0, fail: 0, hole: 0 }; }
+  for (const s of status.values()) {
+    const cell = grid[s.scope]?.[s.depth];
+    if (!cell) continue;
+    if (s.status === "pass") cell.pass++;
+    else if (s.status === "fail") cell.fail++;
+    else cell.hole++;
+  }
+  const holes = [...status.values()].filter((s) => s.status === "hole" || s.status === "quarantined");
+  if (holes.length) notes.push(`${holes.length} obligation(s) are open holes or quarantined: ${holes.map((h) => h.id).join(", ")}.`);
+  const engines = [...new Set(obligations.filter((o) => o.depth === "proven" && o.proof).map((o) => String(o.proof?.engine)))];
+  for (const e of engines) if (ENGINES[e]) notes.push(`Proof engine ${e}: ${ENGINES[e].note}`);
+  const candidates = contract.claims.filter((c) => c.status === "candidate").map((c) => c.id);
+  if (candidates.length) notes.push(`${candidates.length} candidate claim(s) are not gated and not signed: ${candidates.join(", ")}.`);
+
+  /** @type {Report["decision"]} */
+  const decision = refusals.length ? "invalid" : halt ? "halt" : failures.length ? "reject" : "commit";
+  return {
+    format: "ath-gate/v1",
+    decision,
+    exit: EXIT[decision],
+    rev,
+    as_of: asOf,
+    contract_sha256: contractHash(contract),
+    signed_by: sig.ok && contract.signature ? contract.signature.signed_by : "",
+    refusals: [...new Set(refusals)].sort(),
+    failures: [...new Set(failures)].sort(),
+    obligations: [...status.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    kept: keptOut.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)),
+    calibration: { mutation, fail_first_missing: failFirstMissing },
+    soft: { reviews: reviews.length, reviewers, score: softScore, tau: config.review.tau, required: config.review.required },
+    reuse: { uses: reuseObs.filter((o) => o.uses !== undefined).length, novel: reuseObs.filter((o) => o.novel !== undefined).length, undeclared },
+    grid,
+    candidates,
+    notes,
+  };
+}

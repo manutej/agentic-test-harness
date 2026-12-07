@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/manutej/agentic-test-harness/schemas/config.schema.json",
+  "title": "ath-config/v1",
+  "description": "How strict the gate is. off: say nothing. warn: list it under 'did not establish'. require: fail the gate.",
+  "type": "object",
+  "required": ["format"],
+  "properties": {
+    "format": { "const": "ath-config/v1" },
+    "reuse": { "type": "object", "properties": { "require": { "enum": ["off", "warn", "require"], "default": "warn" } } },
+    "calibration": {
+      "type": "object",
+      "properties": {
+        "fail_first": { "enum": ["off", "warn", "require"], "default": "warn" },
+        "mutation": {
+          "type": "object",
+          "properties": {
+            "required": { "type": "boolean", "default": false },
+            "min_score": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.6 }
+          }
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "properties": {
+        "required": { "type": "boolean", "default": false },
+        "min_reviewers": { "type": "integer", "minimum": 1, "default": 1 },
+        "tau": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "default": 0.75 },
+        "weights": { "type": "object", "additionalProperties": { "type": "number", "minimum": 0 } }
+      }
+    },
+    "generated": { "type": "object", "properties": { "require_seed": { "type": "boolean", "default": true } } },
+    "proof": {
+      "type": "object",
+      "properties": {
+        "forbid": { "type": "object", "description": "Extra source text to report as an unproven assumption, per engine. Adds to the built-in list; cannot remove from it.", "additionalProperties": { "type": "array", "items": { "type": "string", "minLength": 2 } } }
+      }
+    }
+  }
+}

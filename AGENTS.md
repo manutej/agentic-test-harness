@@ -1,0 +1,31 @@
+# AGENTS.md
+
+This repository ships one Agent Skill, `skills/test-harness/`, plus the packaging that lets GitHub Copilot, Claude
+and other agents use it. Read `skills/test-harness/SKILL.md` to use the skill; read this file to change it.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `skills/test-harness/SKILL.md` | The instructions an agent follows. |
+| `skills/test-harness/scripts/` | The CLI (`harness.mjs`) and its library. Zero dependencies, Node 18+. |
+| `skills/test-harness/references/` | One topic per file, loaded on demand. |
+| `skills/test-harness/schemas/` | JSON Schemas of the contract, config, pack, ledger record and gate report. |
+| `skills/test-harness/packs/core/` | The starter pack of reusable parts. |
+| `skills/test-harness/assets/` | Files to copy into a repository: AGENTS block, CI workflow, example contract. |
+| `agents/`, `.claude-plugin/` | Claude plugin: five role agents and the manifest. |
+| `.github/agents/`, `.github/prompts/` | GitHub Copilot custom agents and prompt files. |
+| `examples/` | The booking story in Python (run for real) and Java (not run here). |
+| `tests/` | `node:test` suites, one per element, titled by law id. |
+| `docs/ONTOLOGY.md` | The laws: global, then per element, each with its test and its tier. |
+
+## Working rules
+
+1. `npm run check` (types, tests, the worked example) must pass.
+2. Every behaviour is a law with an id. Add the id to the code comment, the test title and `docs/ONTOLOGY.md`.
+3. The gate fails closed. A change that can turn a reject into a commit needs a test showing it cannot do so
+   silently.
+4. No new runtime dependency. Development dependencies are TypeScript and Node types only.
+5. Write for a reader who is new to testing: plain words, numbered steps listed vertically, one idea per sentence.
+6. State what was not run. `references/10-limits.md` is part of the product.
+7. Code is reviewed by someone other than its author, human or agent.

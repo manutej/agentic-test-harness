@@ -1,0 +1,786 @@
+#!/usr/bin/env node
+// @ts-check
+/**
+ * harness — the deterministic half of the agentic test harness.
+ * Agents write claims, checks, proofs and mutants. This CLI records what the tools printed and decides.
+ * It calls no model, opens no network connection and runs nothing unless you use `run`.
+ * Zero dependencies, Node 18+. Exit codes: 0 commit/ok · 1 internal error · 2 reject · 3 invalid/refused · 5 halt.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { hashOf, sha256 } from "./lib/canon.mjs";
+import { appendChain, containsHead, headOf, readChain, verifyChain } from "./lib/chain.mjs";
+import { KEPT_KEY, checkSignature, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
+import { decide, hasFlakeEvidence } from "./lib/gate.mjs";
+import { countsOf, currentRev, groupJUnit, mutationScore, readMutationElements, readPitXml, scanProof, verdictOf } from "./lib/ledger.mjs";
+import { addPack, allItems, capture, loadPacks, search } from "./lib/packs.mjs";
+import { renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
+import { ENGINES, EXIT, ORACLES, PACK_KINDS, isOneOf } from "./lib/taxonomy.mjs";
+import { exportTnh } from "./lib/tnh.mjs";
+
+/** @typedef {import("./lib/types.mjs").Contract} Contract */
+/** @typedef {import("./lib/types.mjs").Config} Config */
+/** @typedef {import("./lib/chain.mjs").ChainRecord} ChainRecord */
+/** @typedef {Record<string, string | boolean | string[]>} Flags */
+
+const SKILL_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** A named refusal: the inputs are not acceptable. Exit 3. */
+class Refusal extends Error {
+  /** @param {string | string[]} lines */
+  constructor(lines) {
+    super(Array.isArray(lines) ? lines.join("\n") : lines);
+    this.lines = Array.isArray(lines) ? lines : [lines];
+  }
+}
+
+/**
+ * @param {string[]} argv
+ * @returns {{ pos: string[], flags: Flags, rest: string[] }}
+ */
+export function parseArgs(argv) {
+  /** @type {string[]} */
+  const pos = [];
+  /** @type {Flags} */
+  const flags = {};
+  const cut = argv.indexOf("--");
+  const head = cut === -1 ? argv : argv.slice(0, cut);
+  const rest = cut === -1 ? [] : argv.slice(cut + 1);
+  for (let i = 0; i < head.length; i++) {
+    const a = head[i];
+    if (!a.startsWith("--")) { pos.push(a); continue; }
+    const k = a.slice(2);
+    const next = head[i + 1];
+    /** @type {string | boolean} */
+    const v = next !== undefined && !next.startsWith("--") ? (i++, next) : true;
+    const prev = flags[k];
+    if (prev === undefined) flags[k] = v;
+    else if (typeof v === "string") flags[k] = Array.isArray(prev) ? [...prev, v] : typeof prev === "string" ? [prev, v] : v;
+  }
+  return { pos, flags, rest };
+}
+
+/** @param {Flags} f @param {string} k @returns {string | undefined} */
+const opt = (f, k) => { const v = f[k]; return typeof v === "string" ? v : Array.isArray(v) ? v[v.length - 1] : undefined; };
+/** @param {Flags} f @param {string} k @returns {string} */
+const req = (f, k) => { const v = opt(f, k); if (v === undefined || v.trim() === "") throw new Refusal(`--${k} is required`); return v; };
+/** @param {Flags} f @param {string} k @returns {string[]} */
+const many = (f, k) => { const v = f[k]; return Array.isArray(v) ? v : typeof v === "string" ? [v] : []; };
+/** @param {Flags} f @param {string} k @returns {number} */
+const num = (f, k) => { const n = Number(req(f, k)); if (!Number.isFinite(n)) throw new Refusal(`--${k} must be a number`); return n; };
+/** @param {...string} lines */
+const say = (...lines) => { for (const l of lines) process.stdout.write(l + "\n"); };
+
+/** @param {string} root */
+function paths(root) {
+  const dir = join(root, ".harness");
+  return {
+    dir, contract: join(dir, "contract.json"), config: join(dir, "config.json"), ledger: join(dir, "ledger.jsonl"), kept: join(dir, "kept.jsonl"),
+    quarantine: join(dir, "quarantine.json"), lock: join(dir, "lock.json"), gateMd: join(dir, "GATE.md"), gateJson: join(dir, "gate.json"),
+    mapMd: join(dir, "MAP.md"), indexMd: join(dir, "INDEX.md"), packs: join(dir, "packs"),
+  };
+}
+
+/** @param {string} file @returns {unknown} */
+function readJson(file) {
+  try { return JSON.parse(readFileSync(file, "utf8")); } catch { throw new Refusal(`${file} is missing or is not valid JSON`); }
+}
+
+/** @param {boolean} strict @returns {Config} */
+export function defaultConfig(strict) {
+  return {
+    format: "ath-config/v1",
+    reuse: { require: strict ? "require" : "warn" },
+    calibration: { fail_first: strict ? "require" : "warn", mutation: { required: strict, min_score: 0.6 } },
+    review: { required: strict, min_reviewers: 1, tau: 0.75, weights: {} },
+    generated: { require_seed: true },
+  };
+}
+
+/** @param {string} root @returns {Config} */
+function loadConfig(root) {
+  const p = paths(root);
+  const d = defaultConfig(false);
+  if (!existsSync(p.config)) return d;
+  const raw = /** @type {Record<string, any>} */ (readJson(p.config));
+  /** @type {Config} */
+  const c = {
+    format: "ath-config/v1",
+    reuse: { require: raw.reuse?.require ?? d.reuse.require },
+    calibration: { fail_first: raw.calibration?.fail_first ?? d.calibration.fail_first, mutation: { required: raw.calibration?.mutation?.required ?? d.calibration.mutation.required, min_score: raw.calibration?.mutation?.min_score ?? d.calibration.mutation.min_score } },
+    review: { required: raw.review?.required ?? d.review.required, min_reviewers: raw.review?.min_reviewers ?? d.review.min_reviewers, tau: raw.review?.tau ?? d.review.tau, weights: raw.review?.weights ?? {} },
+    generated: { require_seed: raw.generated?.require_seed ?? d.generated.require_seed },
+    proof: { forbid: raw.proof?.forbid ?? {} },
+  };
+  const three = ["off", "warn", "require"];
+  /** @type {string[]} */
+  const bad = [];
+  if (raw.format !== "ath-config/v1") bad.push('config.format must be "ath-config/v1"');
+  if (!three.includes(c.reuse.require)) bad.push("config.reuse.require must be off, warn or require");
+  if (!three.includes(c.calibration.fail_first)) bad.push("config.calibration.fail_first must be off, warn or require");
+  if (typeof c.calibration.mutation.required !== "boolean") bad.push("config.calibration.mutation.required must be true or false");
+  if (!(typeof c.calibration.mutation.min_score === "number" && c.calibration.mutation.min_score >= 0 && c.calibration.mutation.min_score <= 1)) bad.push("config.calibration.mutation.min_score must be between 0 and 1");
+  if (typeof c.review.required !== "boolean") bad.push("config.review.required must be true or false");
+  if (!(Number.isInteger(c.review.min_reviewers) && c.review.min_reviewers >= 1)) bad.push("config.review.min_reviewers must be a whole number, 1 or more");
+  if (!(typeof c.review.tau === "number" && c.review.tau > 0 && c.review.tau < 1)) bad.push("config.review.tau must be strictly between 0 and 1");
+  if (typeof c.generated.require_seed !== "boolean") bad.push("config.generated.require_seed must be true or false");
+  if (c.review.weights === null || typeof c.review.weights !== "object" || Object.values(c.review.weights).some((w) => typeof w !== "number" || w < 0)) bad.push("config.review.weights must map lens names to non-negative numbers");
+  const forbid = c.proof?.forbid;
+  if (forbid === null || typeof forbid !== "object" || Array.isArray(forbid) || Object.values(forbid).some((v) => !Array.isArray(v) || v.some((t) => typeof t !== "string" || t.length < 2))) bad.push("config.proof.forbid must map an engine name to a list of strings of 2 or more characters");
+  if (bad.length) throw new Refusal(bad);
+  return c;
+}
+
+/**
+ * @param {string} root
+ * @returns {Contract}
+ */
+function loadContract(root) {
+  const p = paths(root);
+  if (!existsSync(p.contract)) throw new Refusal(`no contract at ${relative(root, p.contract) || p.contract}: run \`harness init\` first`);
+  const doc = normaliseContract(readJson(p.contract));
+  const issues = validateContract(doc);
+  if (issues.length) throw new Refusal(["the contract is not valid:", ...issues.map((i) => `  ${i.law} ${i.where}: ${i.message}`)]);
+  return /** @type {Contract} */ (doc);
+}
+
+/**
+ * Library functions throw plain errors for bad input; at the command line those are refusals, not crashes.
+ * @template T
+ * @param {() => T} f
+ * @returns {T}
+ */
+function refusing(f) {
+  try { return f(); } catch (e) { throw new Refusal(e instanceof Error ? e.message : String(e)); }
+}
+
+/** @param {string} root */
+function packRoots(root) {
+  return [join(SKILL_DIR, "packs"), paths(root).packs];
+}
+
+/**
+ * @param {string} file
+ * @param {string} label
+ * @param {string[]} refusals
+ * @returns {ChainRecord[]}
+ */
+function loadChain(file, label, refusals) {
+  const { records, errors } = readChain(file);
+  refusals.push(...errors, ...verifyChain(records, label));
+  return records;
+}
+
+/** @param {Flags} flags @returns {string} */
+function asOfOf(flags) {
+  const v = opt(flags, "as-of") ?? new Date().toISOString().slice(0, 10);
+  if (!isDate(v)) throw new Refusal("--as-of must be a real date, YYYY-MM-DD");
+  return v;
+}
+
+/**
+ * Everything the gate needs, with every reason the inputs cannot be trusted.
+ * @param {string} root
+ * @param {Flags} flags
+ */
+function loadAll(root, flags) {
+  const p = paths(root);
+  const contract = loadContract(root);
+  const config = loadConfig(root);
+  /** @type {string[]} */
+  const refusals = [];
+  const ledger = loadChain(p.ledger, "ledger", refusals);
+  const kept = loadChain(p.kept, "kept", refusals);
+  /** @type {Array<{ target: string, reason: string, owner: string, expires: string }>} */
+  let quarantine = [];
+  if (existsSync(p.quarantine)) {
+    const q = readJson(p.quarantine);
+    if (!Array.isArray(q)) refusals.push("quarantine.json must be a list");
+    else {
+      q.forEach((e, i) => {
+        if (!e || typeof e.target !== "string" || typeof e.reason !== "string" || e.reason.trim() === "" || typeof e.owner !== "string" || e.owner.trim() === "" || !isDate(e.expires)) refusals.push(`quarantine.json[${i}] needs target, reason, owner and a real expires date`);
+        else quarantine.push({ target: e.target, reason: e.reason, owner: e.owner, expires: e.expires });
+      });
+    }
+  }
+  if (existsSync(p.lock)) {
+    const lock = /** @type {Record<string, unknown>} */ (readJson(p.lock));
+    if (!containsHead(ledger, String(lock.ledger_head ?? ""))) refusals.push("the ledger no longer contains the record the lock anchored: it was truncated or replaced");
+    if (!containsHead(kept, String(lock.kept_head ?? ""))) refusals.push("the kept cases no longer contain the record the lock anchored: a kept case was deleted");
+  }
+  const { packs, errors } = loadPacks(packRoots(root));
+  refusals.push(...errors);
+  const items = allItems(packs);
+  const rev = opt(flags, "rev") ?? currentRev(root);
+  return { p, contract, config, ledger, kept, quarantine, refusals, packs, items, packItems: new Set(items.map((i) => i.ref)), rev, asOf: asOfOf(flags) };
+}
+
+/** @param {string} root @param {Contract} contract @returns {Set<string>} */
+function knownTargets(root, contract) {
+  const kept = readChain(paths(root).kept).records;
+  const retired = new Set(kept.filter((k) => k.kind === "retire").map((k) => String(k.key)));
+  return new Set([...obligationsOf(contract).map((o) => o.id), ...kept.filter((k) => k.kind === "kept" && !retired.has(String(k.key))).map((k) => String(k.key))]);
+}
+
+/** @param {string} file @returns {{ path: string, sha256: string, text: string }} */
+function source(file) {
+  if (!existsSync(file)) throw new Refusal(`${file} does not exist`);
+  const text = readFileSync(file, "utf8");
+  return { path: file.replace(/\\/g, "/"), sha256: sha256(text), text };
+}
+
+/**
+ * Report files named on the command line; a directory means every .xml file directly inside it
+ * (Maven Surefire and Gradle write one report per test class).
+ * @param {string[]} given
+ * @returns {Array<{ path: string, sha256: string, text: string }>}
+ */
+function reportFiles(given) {
+  if (given.length === 0) throw new Refusal("--file is required (a report file, or a directory of .xml reports; repeat it for several)");
+  /** @type {string[]} */
+  const files = [];
+  for (const g of given) {
+    if (existsSync(g) && statSync(g).isDirectory()) {
+      const inside = readdirSync(g).filter((f) => f.toLowerCase().endsWith(".xml")).sort().map((f) => join(g, f));
+      if (inside.length === 0) throw new Refusal(`${g} contains no .xml reports`);
+      files.push(...inside);
+    } else files.push(g);
+  }
+  return files.map(source);
+}
+
+/** @param {string} iso @param {number} days @returns {string} */
+function addDays(iso, days) {
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+// ───────────────────────────────────────────────────────────────── commands
+
+/** @param {string} root @param {Flags} flags */
+function cmdInit(root, flags) {
+  const p = paths(root);
+  if (existsSync(p.contract)) throw new Refusal(".harness/contract.json already exists: init never overwrites a contract");
+  const asOf = asOfOf(flags);
+  mkdirSync(p.dir, { recursive: true });
+  const contract = {
+    format: "ath-contract/v1",
+    story: { id: "S-1", title: "Replace me: one user story", as: "a <role>", want: "<what they want to do>", so: "<why it matters>", acceptance: ["Given <context>, when <action>, then <outcome>."] },
+    claims: [{
+      id: "C1", statement: "Replace me: one sentence that could be shown false.", quality: "functional",
+      obligations: [
+        { id: "C1.a", scope: "logic", depth: "example", oracle: "specified", novel: "first claim in this repository" },
+        { id: "C1.b", scope: "product", depth: "hole", reason: "no check through the product yet", owner: "replace-me", expires: addDays(asOf, 30) },
+      ],
+    }],
+  };
+  writeFileSync(p.contract, JSON.stringify(contract, null, 2) + "\n");
+  writeFileSync(p.config, JSON.stringify(defaultConfig(flags.strict === true), null, 2) + "\n");
+  writeFileSync(p.quarantine, "[]\n");
+  const hints = [["package.json", "Node / TypeScript"], ["Cargo.toml", "Rust"], ["pom.xml", "JVM (Maven)"], ["build.gradle", "JVM (Gradle)"], ["build.gradle.kts", "JVM (Gradle)"], ["go.mod", "Go"], ["pyproject.toml", "Python"], ["playwright.config.ts", "Playwright"], ["playwright.config.js", "Playwright"], ["openapi.yaml", "OpenAPI"], ["openapi.json", "OpenAPI"]];
+  const found = hints.filter(([f]) => existsSync(join(root, f))).map(([, n]) => n);
+  say("Created .harness/ (contract.json, config.json, quarantine.json).", found.length ? `Detected: ${[...new Set(found)].join(", ")}.` : "No known project files detected; any runner that writes JUnit XML will work.", "", "Next:",
+    "  1. Rewrite .harness/contract.json: the story, then one claim per promise.",
+    "  2. harness check        validate it; every problem is named",
+    "  3. harness map          see where each claim sits on the solid",
+    "  4. Name tests after what they check, e.g. \"[C1.a] rejects an overlapping slot\".",
+    "  5. harness record --format junit --file <report.xml>",
+    "  6. A person signs: harness sign --by \"<name>\"",
+    "  7. harness gate");
+  return EXIT.commit;
+}
+
+/** @param {string} root */
+function cmdCheck(root) {
+  const contract = loadContract(root);
+  const obs = obligationsOf(contract);
+  const sig = checkSignature(contract);
+  const { errors } = loadPacks(packRoots(root));
+  if (errors.length) throw new Refusal(errors);
+  say(`Contract is valid: ${contract.claims.length} claim(s), ${obs.length} obligation(s), ${obs.filter((o) => needsEvidence(o.depth)).length} needing evidence.`, sig.ok ? `Signature: ${sig.message}.` : `Signature: ${sig.message}.`);
+  return EXIT.commit;
+}
+
+/** @param {string} root @param {Flags} flags */
+async function cmdSign(root, flags) {
+  const p = paths(root);
+  const contract = loadContract(root);
+  const by = req(flags, "by");
+  const on = asOfOf(flags);
+  if (!process.stdin.isTTY && process.env.HARNESS_SIGN_NONINTERACTIVE !== "1") {
+    throw new Refusal(["signing needs a person at a terminal.", "An agent must not sign a contract: the signature is the one thing in this harness that only a human gives."]);
+  }
+  const hash = contractHash(contract);
+  say(`You are signing "${contract.story.title}" (${hash.slice(0, 12)}):`);
+  for (const c of contract.claims.filter((x) => x.status !== "candidate")) say(`  ${c.id}  ${c.statement}`, ...c.obligations.map((o) => `        ${o.id}  ${o.scope}/${o.depth}${o.depth === "hole" ? `  HOLE until ${o.expires}: ${o.reason}` : ""}`));
+  if (process.stdin.isTTY) {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    const answer = await new Promise((res) => rl.question('Type "sign" to sign these claims as yours: ', res));
+    rl.close();
+    if (String(answer).trim() !== "sign") throw new Refusal("not signed");
+  }
+  const raw = /** @type {Record<string, unknown>} */ (readJson(p.contract));
+  raw.signature = { signed_by: by, sha256: hash, signed_on: on };
+  writeFileSync(p.contract, JSON.stringify(raw, null, 2) + "\n");
+  say(`Signed by ${by} on ${on}.`);
+  return EXIT.commit;
+}
+
+/** @param {string} root */
+function cmdMap(root) {
+  const p = paths(root);
+  const md = renderMap(loadContract(root));
+  writeFileSync(p.mapMd, md);
+  say(md, `Written to ${relative(root, p.mapMd)}.`);
+  return EXIT.commit;
+}
+
+/**
+ * @param {string} root
+ * @param {Record<string, unknown>} body
+ * @returns {ChainRecord}
+ */
+function put(root, body) {
+  return appendChain(paths(root).ledger, body);
+}
+
+/** @param {string} root @param {Flags} flags */
+function cmdRecord(root, flags) {
+  const contract = loadContract(root);
+  const format = req(flags, "format");
+  const rev = opt(flags, "rev") ?? currentRev(root);
+  const known = knownTargets(root, contract);
+  const obs = new Map(obligationsOf(contract).map((o) => [o.id, o]));
+  const tool = { name: opt(flags, "tool") ?? format, version: opt(flags, "tool-version") ?? "", command: opt(flags, "command") ?? "" };
+  const author = opt(flags, "author") ?? "";
+  const seed = opt(flags, "seed") ?? "";
+  /** @param {string} t */
+  const mustKnow = (t) => { if (!known.has(t)) throw new Refusal(`"${t}" is not an obligation or a kept case in the contract`); return t; };
+
+  if (format === "junit") {
+    const srcs = reportFiles(many(flags, "file"));
+    const forced = opt(flags, "target");
+    if (forced) mustKnow(forced);
+    /** @type {ReturnType<typeof groupJUnit>} */
+    const g = { byTarget: new Map(), total: 0, uncited: [], unknown: [], duration_ms: 0 };
+    for (const one of srcs) {
+      const part = groupJUnit(one.text, { known, forcedTarget: forced });
+      g.total += part.total; g.duration_ms += part.duration_ms; g.uncited.push(...part.uncited);
+      g.unknown = [...new Set([...g.unknown, ...part.unknown])].sort();
+      for (const [t, cases] of part.byTarget) g.byTarget.set(t, [...(g.byTarget.get(t) ?? []), ...cases]);
+    }
+    const src = srcs.length === 1 ? { path: srcs[0].path, sha256: srcs[0].sha256 } : { path: `${srcs.length} report files`, sha256: sha256(srcs.map((x) => x.sha256).join("\n")) };
+    if (g.total === 0) throw new Refusal(`${src.path} contains no test cases: refusing to record success for a run that tested nothing`);
+    if (g.unknown.length) throw new Refusal([`${src.path} cites ids that are not in the contract: ${g.unknown.join(", ")}`, "Fix the test names or add the obligations; evidence for an unknown claim is never recorded."]);
+    if (g.byTarget.size === 0) throw new Refusal([`none of the ${g.total} case(s) in ${src.path} cites an obligation.`, 'Name tests after what they check, e.g. "[C1.a] rejects an overlapping slot", or pass --target.']);
+    for (const [target, cases] of [...g.byTarget.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      const r = put(root, { kind: "result", rev, target, verdict: verdictOf(cases), counts: countsOf(cases), cases, format, tool, source: { path: src.path, sha256: src.sha256 }, seed, author });
+      say(`${target}  ${String(r.verdict).toUpperCase()}  (${cases.length} case(s))  ${r.id.slice(0, 12)}`);
+    }
+    if (g.uncited.length) say(`${g.uncited.length} case(s) cite no obligation and were not recorded as evidence.`);
+    return EXIT.commit;
+  }
+  if (format === "exit" || format === "proof") {
+    const target = mustKnow(req(flags, "target"));
+    const code = num(flags, "exit-code");
+    const outFile = opt(flags, "output-file");
+    const out = outFile ? source(outFile) : null;
+    const expect = opt(flags, "expect");
+    /** @type {string} */
+    let verdict = flags["timed-out"] === true ? "unknown" : code === 0 ? "pass" : "fail";
+    if (verdict === "pass" && expect !== undefined && !(out && out.text.includes(expect))) verdict = "fail";
+    /** @type {Record<string, unknown>} */
+    const body = { kind: "result", rev, target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: 0, skipped: 0 }, format, tool, seed, author, exit_code: code };
+    if (out) body.source = { path: out.path, sha256: out.sha256 };
+    if (format === "proof") {
+      const o = obs.get(target);
+      if (!o || o.depth !== "proven" || !o.proof) throw new Refusal(`${target} is not a proven obligation`);
+      const engine = req(flags, "engine");
+      if (!(engine in ENGINES)) throw new Refusal(`--engine must be one of ${Object.keys(ENGINES).join(", ")}`);
+      const files = many(flags, "proof-file").map(source);
+      if (files.length === 0) throw new Refusal("--proof-file is required at least once: the source is scanned for sorry, admit, assume and the like");
+      const statementFile = opt(flags, "statement-file");
+      const claimed = statementFile ? statementHash(source(statementFile).text) : statementHash(o.proof.statement);
+      const extra = loadConfig(root).proof?.forbid[engine] ?? [];
+      const forbidden = [...new Set(files.flatMap((f) => scanProof(engine, f.text, extra)))].sort();
+      body.proof = { engine, statement_sha256: claimed, forbidden, files: files.map((f) => ({ path: f.path, sha256: f.sha256 })) };
+      if (forbidden.length) say(`Note: the proof source contains ${forbidden.join(", ")}; the gate will report this obligation as a hole, not a proof.`);
+    }
+    const r = put(root, body);
+    say(`${target}  ${verdict.toUpperCase()}  ${r.id.slice(0, 12)}`);
+    return EXIT.commit;
+  }
+  if (format === "mutation-elements" || format === "mutation-pit" || format === "mutation-summary") {
+    /** @type {Record<string, number>} */
+    let totals;
+    /** @type {Array<Record<string, unknown>>} */
+    let survivors = [];
+    /** @type {Record<string, number>} */
+    let kills = {};
+    /** @type {{ path: string, sha256: string } | undefined} */
+    let src;
+    if (format === "mutation-elements") {
+      const s = source(req(flags, "file"));
+      /** @type {unknown} */
+      let doc;
+      try { doc = JSON.parse(s.text); } catch { throw new Refusal(`${s.path} is not valid JSON`); }
+      const m = readMutationElements(doc);
+      if (!m.ok) throw new Refusal(m.message);
+      totals = m.totals; survivors = m.survivors; kills = m.kills_by_target; src = { path: s.path, sha256: s.sha256 };
+    } else if (format === "mutation-pit") {
+      const s = source(req(flags, "file"));
+      const m = readPitXml(s.text);
+      if (!m.ok) throw new Refusal(m.message);
+      totals = m.totals; survivors = m.survivors; kills = m.kills_by_target; src = { path: s.path, sha256: s.sha256 };
+    } else {
+      totals = { killed: num(flags, "killed"), survived: num(flags, "survived"), timeout: Number(opt(flags, "timeout") ?? 0), no_coverage: Number(opt(flags, "no-coverage") ?? 0), invalid: 0, ignored: 0, pending: 0 };
+      if (Object.values(totals).some((n) => !Number.isInteger(n) || n < 0)) throw new Refusal("mutation counts must be whole numbers, 0 or more");
+      if (totals.killed + totals.survived + totals.timeout + totals.no_coverage === 0) throw new Refusal("no mutants were measured: refusing to record a score");
+    }
+    const r = put(root, { kind: "mutation", rev, tool, totals, survivors: survivors.slice(0, 200), kills_by_target: kills, mutation_scope: opt(flags, "scope") ?? "unspecified", source: src });
+    say(`mutation  score ${mutationScore(totals).toFixed(2)}  (${totals.killed} killed, ${totals.survived} survived, ${totals.timeout} timed out, ${totals.no_coverage} uncovered)  ${r.id.slice(0, 12)}`);
+    return EXIT.commit;
+  }
+  if (format === "review") {
+    const score = num(flags, "score");
+    const confidence = num(flags, "confidence");
+    if (score < 0 || score > 1 || confidence < 0 || confidence > 1) throw new Refusal("--score and --confidence must be between 0 and 1");
+    const r = put(root, { kind: "review", rev, lens: req(flags, "lens"), score, confidence, reviewer: req(flags, "reviewer"), note: opt(flags, "note") ?? "" });
+    say(`review  ${String(r.lens)}  ${score} @ ${confidence}  by ${String(r.reviewer)}  ${r.id.slice(0, 12)}`);
+    return EXIT.commit;
+  }
+  if (format === "failfirst") {
+    const target = mustKnow(req(flags, "target"));
+    const srcs = reportFiles(many(flags, "file"));
+    const src = srcs.length === 1 ? srcs[0] : { path: `${srcs.length} report files`, sha256: sha256(srcs.map((x) => x.sha256).join("\n")) };
+    const cases = srcs.flatMap((one) => groupJUnit(one.text, { known }).byTarget.get(target) ?? []);
+    if (cases.length === 0) throw new Refusal(`${src.path} has no case citing ${target}`);
+    const v = verdictOf(cases);
+    if (v === "pass") throw new Refusal(`${target} passed on the base revision: it does not test the change (a new check must fail first)`);
+    if (v !== "fail") throw new Refusal(`${target} was ${v} on the base revision, not a failing assertion: fail-first needs a real failure, not a crash or a skip`);
+    const r = put(root, { kind: "failfirst", rev, target, base_rev: req(flags, "base-rev"), verdict: v, source: { path: src.path, sha256: src.sha256 } });
+    say(`${target}  failed first on ${String(r.base_rev).slice(0, 12)}  ${r.id.slice(0, 12)}`);
+    return EXIT.commit;
+  }
+  if (format === "judgement") {
+    const target = mustKnow(req(flags, "target"));
+    const o = obs.get(target);
+    if (!o || o.depth !== "policy") throw new Refusal(`${target} is not a policy obligation`);
+    const verdict = req(flags, "verdict");
+    if (verdict !== "pass" && verdict !== "fail") throw new Refusal("--verdict must be pass or fail");
+    const r = put(root, { kind: "judgement", rev, target, verdict, by: req(flags, "by"), note: opt(flags, "note") ?? "" });
+    say(`${target}  judged ${verdict} by ${String(r.by)}  ${r.id.slice(0, 12)}`);
+    return EXIT.commit;
+  }
+  throw new Refusal("--format must be one of junit, exit, proof, mutation-pit, mutation-elements, mutation-summary, review, failfirst, judgement");
+}
+
+/** @param {string} root @param {Flags} flags @param {string[]} rest */
+function cmdRun(root, flags, rest) {
+  const contract = loadContract(root);
+  const target = req(flags, "target");
+  if (!knownTargets(root, contract).has(target)) throw new Refusal(`"${target}" is not an obligation or a kept case in the contract`);
+  if (rest.length === 0) throw new Refusal("give the command after --, e.g. harness run --target C2.a -- npm test");
+  const timeout = opt(flags, "timeout-ms") ? num(flags, "timeout-ms") : 600000;
+  const started = Date.now();
+  const r = spawnSync(rest[0], rest.slice(1), { cwd: root, encoding: "utf8", timeout, maxBuffer: 64 * 1024 * 1024 });
+  const out = (r.stdout ?? "") + (r.stderr ?? "");
+  const timedOut = r.error !== undefined && /** @type {NodeJS.ErrnoException} */ (r.error).code === "ETIMEDOUT";
+  const expect = opt(flags, "expect");
+  /** @type {string} */
+  let verdict = timedOut ? "unknown" : r.error ? "error" : r.status === 0 ? "pass" : "fail";
+  if (verdict === "pass" && expect !== undefined && !out.includes(expect)) verdict = "fail";
+  const rec = put(root, { kind: "result", rev: opt(flags, "rev") ?? currentRev(root), target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: verdict === "error" ? 1 : 0, skipped: 0 }, format: "exit", tool: { name: rest[0], version: "", command: rest.join(" ") }, exit_code: r.status ?? -1, output_sha256: sha256(out), duration_ms: Date.now() - started, seed: opt(flags, "seed") ?? "", author: opt(flags, "author") ?? "" });
+  say(`${target}  ${verdict.toUpperCase()}  exit ${r.status ?? "none"}  ${rec.id.slice(0, 12)}`);
+  return EXIT.commit;
+}
+
+/** @param {string} root @param {string[]} pos @param {Flags} flags */
+function cmdKeep(root, pos, flags) {
+  const p = paths(root);
+  const contract = loadContract(root);
+  const sub = pos[0] ?? "list";
+  const { records, errors } = readChain(p.kept);
+  const bad = [...errors, ...verifyChain(records, "kept")];
+  if (bad.length) throw new Refusal(bad);
+  const retired = new Set(records.filter((k) => k.kind === "retire").map((k) => String(k.key)));
+  if (sub === "list") {
+    const live = records.filter((k) => k.kind === "kept");
+    if (live.length === 0) say("No kept cases yet. Keep one when a failure is confirmed: harness keep add --title \"...\" --target <obligation>");
+    for (const k of live) say(`${String(k.key)}${retired.has(String(k.key)) ? " (retired)" : ""}  ${String(k.title)}  [${String(k.bin ?? "")}]  from ${String(k.target ?? "-")}`);
+    return EXIT.commit;
+  }
+  if (sub === "add") {
+    const title = req(flags, "title");
+    const target = opt(flags, "target") ?? "";
+    if (target && !obligationsOf(contract).some((o) => o.id === target)) throw new Refusal(`"${target}" is not an obligation in the contract`);
+    const oracle = opt(flags, "oracle") ?? "specified";
+    if (!isOneOf(ORACLES, oracle)) throw new Refusal(`--oracle must be one of ${ORACLES.join(", ")}`);
+    const approved = opt(flags, "approved-by") ?? "";
+    if (oracle === "recorded" && approved === "") throw new Refusal("a kept case whose expected output is a recording needs --approved-by: an observed output is not automatically a correct one");
+    let origin = opt(flags, "origin") ?? "";
+    if (origin) {
+      const hits = readChain(p.ledger).records.filter((r) => r.id.startsWith(origin));
+      if (hits.length !== 1) throw new Refusal(`--origin ${origin} matches ${hits.length} ledger records; give the id of the failing record`);
+      origin = hits[0].id;
+    }
+    const key = `K${records.filter((k) => k.kind === "kept").length + 1}`;
+    if (!KEPT_KEY.test(key)) throw new Refusal("internal: bad kept key");
+    appendChain(p.kept, { kind: "kept", key, title, target, oracle, approved_by: approved, origin, bin: opt(flags, "bin") ?? "product-bug", rev: opt(flags, "rev") ?? currentRev(root) });
+    say(`${key}  kept. Name its check "[${key}] ${title}" so every later run proves it still holds.`);
+    return EXIT.commit;
+  }
+  if (sub === "retire") {
+    const key = req(flags, "key");
+    if (!records.some((k) => k.kind === "kept" && k.key === key)) throw new Refusal(`${key} is not a kept case`);
+    if (retired.has(key)) throw new Refusal(`${key} is already retired`);
+    appendChain(p.kept, { kind: "retire", key, reason: req(flags, "reason"), by: req(flags, "by") });
+    say(`${key} retired. The record stays in the chain; only its obligation to pass ends.`);
+    return EXIT.commit;
+  }
+  throw new Refusal("keep: use list, add or retire");
+}
+
+/** @param {string} root @param {string[]} pos @param {Flags} flags */
+function cmdQuarantine(root, pos, flags) {
+  const p = paths(root);
+  const contract = loadContract(root);
+  /** @type {Array<Record<string, string>>} */
+  const list = existsSync(p.quarantine) ? /** @type {any} */ (readJson(p.quarantine)) : [];
+  if ((pos[0] ?? "list") === "list") {
+    if (list.length === 0) say("Nothing is quarantined.");
+    for (const q of list) say(`${q.target}  until ${q.expires}  owner ${q.owner}  ${q.reason}`);
+    return EXIT.commit;
+  }
+  if (pos[0] !== "add") throw new Refusal("quarantine: use list or add");
+  const target = req(flags, "target");
+  if (!knownTargets(root, contract).has(target)) throw new Refusal(`"${target}" is not an obligation or a kept case`);
+  const expires = req(flags, "expires");
+  if (!isDate(expires) || expires < asOfOf(flags)) throw new Refusal("--expires must be a real date, today or later");
+  if (!hasFlakeEvidence(readChain(p.ledger).records, target)) throw new Refusal([`the ledger never shows ${target} both passing and failing at one revision.`, "Flaky is a recorded fact, not an opinion: rerun it at the same revision and record both results first."]);
+  if (list.some((q) => q.target === target)) throw new Refusal(`${target} is already quarantined`);
+  list.push({ target, reason: req(flags, "reason"), owner: req(flags, "owner"), expires });
+  list.sort((a, b) => (a.target < b.target ? -1 : 1));
+  writeFileSync(p.quarantine, JSON.stringify(list, null, 2) + "\n");
+  say(`${target} quarantined until ${expires}. It shows as an open hole in every gate report until then, and fails the gate after.`);
+  return EXIT.commit;
+}
+
+/** @param {string} root @param {Flags} flags */
+function cmdGate(root, flags) {
+  const a = loadAll(root, flags);
+  const report = decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems });
+  mkdirSync(a.p.dir, { recursive: true });
+  writeFileSync(a.p.gateMd, renderGate(report));
+  writeFileSync(a.p.gateJson, JSON.stringify(report, null, 2) + "\n");
+  if (flags.json === true) say(JSON.stringify(report, null, 2));
+  else {
+    say(`GATE: ${report.decision.toUpperCase()} (exit ${report.exit}) at ${report.rev.slice(0, 12)}${report.rev.includes("+dirty.") ? " + uncommitted changes" : ""}`);
+    report.refusals.forEach((x) => say(`  refused: ${x}`));
+    report.failures.forEach((x) => say(`  failed:  ${x}`));
+    const ok = report.obligations.filter((o) => o.status === "pass").length;
+    say(`  ${ok} of ${report.obligations.length} obligation(s) pass; ${report.obligations.filter((o) => o.status === "hole" || o.status === "quarantined").length} open; kept ${report.kept.filter((k) => k.status === "pass").length}/${report.kept.length}.`, `  Report: ${relative(root, a.p.gateMd)}`);
+  }
+  return report.exit;
+}
+
+/** @param {string} root @param {Flags} flags */
+function cmdLock(root, flags) {
+  const a = loadAll(root, flags);
+  if (a.refusals.length) throw new Refusal(a.refusals);
+  const now = {
+    format: "ath-lock/v1",
+    contract_sha256: contractHash(a.contract),
+    obligations: obligationsOf(a.contract).map((o) => ({ id: o.id, scope: o.scope, depth: o.depth, ...(o.proof ? { statement_sha256: statementHash(o.proof.statement) } : {}) })).sort((x, y) => (x.id < y.id ? -1 : 1)),
+    ledger_head: headOf(a.ledger), ledger_len: a.ledger.length, kept_head: headOf(a.kept), kept_len: a.kept.length,
+    packs: Object.fromEntries(a.packs.map((p) => [p.name, `${p.version}:${hashOf(p.items).slice(0, 16)}`])),
+  };
+  if (flags.check !== true) {
+    writeFileSync(a.p.lock, JSON.stringify(now, null, 2) + "\n");
+    say(`LOCK: written (${now.obligations.length} obligation(s), ledger ${now.ledger_len}, kept ${now.kept_len}). Commit .harness/lock.json.`);
+    return EXIT.commit;
+  }
+  if (!existsSync(a.p.lock)) throw new Refusal("no lock to check: run `harness lock` and commit it");
+  const old = /** @type {Record<string, any>} */ (readJson(a.p.lock));
+  /** @type {string[]} */
+  const drift = [];
+  if (old.contract_sha256 !== now.contract_sha256) drift.push("the contract changed since the lock");
+  const oldObs = new Map((Array.isArray(old.obligations) ? old.obligations : []).map((/** @type {any} */ o) => [o.id, o]));
+  for (const o of now.obligations) {
+    const was = oldObs.get(o.id);
+    if (!was) drift.push(`${o.id} is new`);
+    else {
+      if (was.scope !== o.scope || was.depth !== o.depth) drift.push(`${o.id} moved from ${was.scope}/${was.depth} to ${o.scope}/${o.depth}`);
+      if ((was.statement_sha256 ?? "") !== (("statement_sha256" in o ? o.statement_sha256 : "") ?? "")) drift.push(`${o.id}: the statement being proven changed`);
+    }
+    oldObs.delete(o.id);
+  }
+  for (const id of oldObs.keys()) drift.push(`${id} was removed`);
+  for (const [name, v] of Object.entries(now.packs)) if ((old.packs ?? {})[name] !== v) drift.push(`pack ${name} changed`);
+  if (drift.length === 0) { say("LOCK: unchanged"); return EXIT.commit; }
+  say("LOCK: DRIFT", ...drift.map((d) => `  ${d}`));
+  return EXIT.reject;
+}
+
+/** @param {string} root @param {string[]} pos */
+function cmdPack(root, pos) {
+  const p = paths(root);
+  if (pos[0] === "add") {
+    if (!pos[1]) throw new Refusal("pack add <directory>");
+    const pack = refusing(() => addPack(pos[1], p.packs));
+    say(`Added ${pack.name}@${pack.version} (${pack.items.length} item(s)) to .harness/packs/. Cite items as "uses": "${pack.name}/<item>".`);
+    return EXIT.commit;
+  }
+  const { packs, errors } = loadPacks(packRoots(root));
+  if (errors.length) throw new Refusal(errors);
+  for (const pk of packs) {
+    say(`${pk.name}@${pk.version}  ${pk.items.length} item(s)  ${pk.description}`);
+    const kinds = PACK_KINDS.map((k) => [k, pk.items.filter((i) => i.kind === k).length]).filter(([, n]) => Number(n) > 0).map(([k, n]) => `${n} ${k}${Number(n) === 1 ? "" : "s"}`);
+    say(`    ${kinds.join(", ")}`);
+  }
+  return EXIT.commit;
+}
+
+/** @param {string} root @param {string[]} pos @param {Flags} flags */
+function cmdReuse(root, pos, flags) {
+  const { packs, errors } = loadPacks(packRoots(root));
+  if (errors.length) throw new Refusal(errors);
+  const items = allItems(packs);
+  if (pos[0] === "show") {
+    const it = items.find((i) => i.ref === pos[1]);
+    if (!it) throw new Refusal(`no item ${pos[1] ?? ""}: try \`harness reuse search <words>\``);
+    say(`# ${it.ref}@${it.version} — ${it.title} (${it.kind})`, "", readFileSync(it.path, "utf8"));
+    return EXIT.commit;
+  }
+  if (pos[0] !== "search" || pos.length < 2) throw new Refusal("reuse search <words> [--kind pattern|relation|generator|operator|rubric|adapter|lesson]  ·  reuse show <pack>/<item>");
+  const hits = search(items, pos.slice(1).join(" "), opt(flags, "kind"));
+  if (hits.length === 0) { say("Nothing matches. If you write something new, say why in \"novel\" and capture it afterwards: harness capture ..."); return EXIT.commit; }
+  for (const h of hits.slice(0, 12)) say(`${h.ref}  (${h.kind})  ${h.title}`, `    ${h.summary}`);
+  return EXIT.commit;
+}
+
+/** @param {string} root @param {Flags} flags */
+function cmdCapture(root, flags) {
+  const kind = req(flags, "kind");
+  const out = refusing(() => capture({
+    destRoot: paths(root).packs, pack: opt(flags, "pack") ?? "local", kind, id: req(flags, "id"), title: req(flags, "title"), summary: req(flags, "summary"),
+    tags: (opt(flags, "tags") ?? "").split(",").map((t) => t.trim()).filter(Boolean), fromFile: req(flags, "from"), origin: opt(flags, "origin"), by: opt(flags, "by"), reviewed: asOfOf(flags),
+  }));
+  say(`Captured ${out.ref} (pack version ${out.version}). The next story can cite it with "uses": "${out.ref}".`, "To share it beyond this repository, copy the pack folder to your team's packs repository or open a pull request.");
+  return EXIT.commit;
+}
+
+/** @param {string} root */
+function cmdIndex(root) {
+  const p = paths(root);
+  /** @type {Contract | null} */
+  let contract = null;
+  try { contract = loadContract(root); } catch { contract = null; }
+  const { packs } = loadPacks(packRoots(root));
+  const md = renderIndex({ contract, items: allItems(packs), keptCount: readChain(p.kept).records.length, ledgerCount: readChain(p.ledger).records.length, hasGate: existsSync(p.gateMd), cli: "harness" });
+  mkdirSync(p.dir, { recursive: true });
+  writeFileSync(p.indexMd, md);
+  say(`Written ${relative(root, p.indexMd)}.`);
+  return EXIT.commit;
+}
+
+/** @param {string} root @param {Flags} flags */
+function cmdExportTnh(root, flags) {
+  const a = loadAll(root, flags);
+  const report = decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems });
+  const hardStop = new Set(obligationsOf(a.contract).filter((o) => o.hard_stop).map((o) => o.id));
+  const x = exportTnh({ contract: a.contract, report, ledger: a.ledger, hardStop, before: num(flags, "before"), tau: a.config.review.tau });
+  if (!x.ok) throw new Refusal(x.message);
+  const out = resolve(root, opt(flags, "out") ?? join(".harness", "tnh"));
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, "lens.yaml"), x.lensYaml);
+  writeFileSync(join(out, "bundle.json"), JSON.stringify(x.bundle, null, 2) + "\n");
+  say(`Wrote ${relative(root, join(out, "lens.yaml"))} and bundle.json.`, "Run: tnh validate lens.yaml && tnh cycle --lens lens.yaml --bundle bundle.json --out out/ --state state/ --anchor ../anchor.log");
+  x.unmapped.forEach((u) => say(`  not mapped: ${u}`));
+  return EXIT.commit;
+}
+
+const HELP = `harness — record what the tools printed, then decide.
+
+First run
+  init [--strict]             create .harness/ with a starter contract
+  check                       validate the contract; every problem is named
+  map                         lay the claims on the solid (scope x depth)
+  guide [term]                plain-language definitions: generated, service, kept ...
+  help                        this text
+
+Evidence (nothing is run unless you use \`run\`)
+  record --format junit --file <xml or directory of xml> [--seed S] [--author A]
+  record --format exit --target <id> --exit-code N [--output-file F] [--expect TEXT] [--timed-out]
+  record --format proof --target <id> --engine <lean4|verus|bend|dafny|kani|tla|other> --exit-code N --proof-file F
+  record --format mutation-pit --file mutations.xml          (Java: PIT)
+  record --format mutation-elements --file <json>            (Stryker family)
+  record --format mutation-summary --killed N --survived N   (any other tool, e.g. mutmut)
+  record --format review --lens L --score 0..1 --confidence 0..1 --reviewer WHO
+  record --format failfirst --target <id> --base-rev REV --file <xml>
+  record --format judgement --target <id> --verdict pass|fail --by WHO
+  run --target <id> [--expect TEXT] [--timeout-ms N] -- <command ...>
+
+Rails
+  keep add --title T [--target <id>] [--origin <ledger id>]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO
+  quarantine add --target <id> --reason R --owner O --expires YYYY-MM-DD   ·   quarantine list
+
+Decide
+  sign --by "<person>"        a person signs the contract (refused without a terminal)
+  gate [--as-of YYYY-MM-DD]   writes .harness/GATE.md; exit 0 commit, 2 reject, 3 invalid, 5 halt
+  lock [--check]              anchor the contract and both chains against drift and rollback
+  export-tnh --before N [--out DIR]   lens.yaml + bundle.json for tnh (default: .harness/tnh)
+
+Reuse (search before you write; capture after you learn)
+  reuse search <words> [--kind K]   ·   reuse show <pack>/<item>
+  pack list   ·   pack add <dir>
+  capture --kind K --id ID --title T --summary S --from FILE [--pack NAME] [--tags a,b]
+  index                       write .harness/INDEX.md, the file an agent reads first
+
+Every command accepts --root <dir> (default: current directory).`;
+
+/**
+ * @param {string[]} argv
+ * @returns {Promise<number>}
+ */
+export async function main(argv) {
+  const { pos, flags, rest } = parseArgs(argv);
+  const cmd = pos[0];
+  const root = resolve(opt(flags, "root") ?? ".");
+  try {
+    switch (cmd) {
+      case "init": return cmdInit(root, flags);
+      case "check": return cmdCheck(root);
+      case "sign": return await cmdSign(root, flags);
+      case "map": return cmdMap(root);
+      case "guide": say(renderGuide(pos[1])); return EXIT.commit;
+      case "rev": say(currentRev(root)); return EXIT.commit;
+      case "record": return cmdRecord(root, flags);
+      case "run": return cmdRun(root, flags, rest);
+      case "keep": return cmdKeep(root, pos.slice(1), flags);
+      case "quarantine": return cmdQuarantine(root, pos.slice(1), flags);
+      case "gate": return cmdGate(root, flags);
+      case "lock": return cmdLock(root, flags);
+      case "pack": return cmdPack(root, pos.slice(1));
+      case "reuse": return cmdReuse(root, pos.slice(1), flags);
+      case "capture": return cmdCapture(root, flags);
+      case "index": return cmdIndex(root);
+      case "export-tnh": return cmdExportTnh(root, flags);
+      case undefined: case "help": say(HELP); return EXIT.commit;
+      default: throw new Refusal(`unknown command "${cmd}". Run \`harness help\`.`);
+    }
+  } catch (e) {
+    if (e instanceof Refusal) { for (const l of e.lines) process.stderr.write(`refused: ${l}\n`); return EXIT.invalid; }
+    process.stderr.write(`error: ${e instanceof Error ? e.message : String(e)}\n`);
+    return EXIT.error;
+  }
+}
+
+const isMain = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+// X1: a closed pipe (`harness gate | head`) must not turn into a stack trace or change the exit code
+if (isMain) for (const s of [process.stdout, process.stderr]) s.on("error", (e) => { if (/** @type {NodeJS.ErrnoException} */ (e).code !== "EPIPE") throw e; });
+if (isMain) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });

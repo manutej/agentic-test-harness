@@ -1,0 +1,158 @@
+# Ontology: the laws, as a tree
+
+The specification of this harness is not a flat list of requirements. It is a small tree: one whole, six elements,
+and the parts of each element. Laws live at three places only.
+
+1. **Global laws** hold for the whole and must survive composition of the elements.
+2. **Interface laws** hold on an edge between two elements.
+3. **Local laws** hold inside one element or one of its parts.
+
+A law is listed once, at the lowest place where it can be stated. Every law has an id, a tier, and the test that
+holds it. `tests/docs.test.mjs` fails if a law listed here is not named in the test file given for it.
+
+**Tiers** use the harness's own depth vocabulary, applied to itself:
+
+| Tier | Meaning here |
+|---|---|
+| `proven` | Machine-checked proof. **No law is at this tier yet.** |
+| `generated` | A seeded generated test (the seed is in the test). |
+| `example` | Hand-written cases. |
+| `hole` | Not held by any test. Listed at the end. |
+
+```
+Harness                                   global laws G1-G7
+├── Contract                              what must be true, and who agreed
+│   ├── validation                        V0-V14
+│   ├── signature                         SG1-SG3
+│   └── citation                          CT1-CT3
+├── Evidence                              what the tools printed
+│   ├── canonical form                    CAN1-CAN4
+│   ├── chain                             CH1-CH6
+│   ├── report readers                    JU1-JU6, EV3-EV5, EV7
+│   ├── verdict                           EV1-EV2
+│   ├── proof scan                        EV6
+│   └── revision                          EV8
+├── Gate                                  the pure decision (holds G1-G7)
+├── Rails                                 kept · calibration · quarantine (decided inside the gate: G5, G6)
+├── Reuse                                 PK1-PK5
+├── Export (to tnh)                       TN1-TN3
+└── Command line                          X1-X4, and the interface laws I1-I5
+```
+
+## Global laws
+
+| Id | Law | Tier | Test |
+|---|---|---|---|
+| G1 | Determinism: the same inputs give the same report, byte for byte. | example | `tests/gate.test.mjs` |
+| G2 | Veto dominance: one failed obligation means no commit, whatever else is green. | generated | `tests/gate.test.mjs` |
+| G3 | Evidence or hole: every active obligation is passed by evidence at this revision, or is a signed, unexpired hole. | example | `tests/gate.test.mjs` |
+| G4 | No self-approval: unsigned, edited, rolled-back or unknown inputs are invalid; an author's review does not count. | example | `tests/gate.test.mjs` |
+| G5 | Kept stays kept: every kept case that was not retired passes at this revision. | example | `tests/gate.test.mjs` |
+| G6 | Weaker is louder: holes, quarantines, missing calibration and assumptions are always listed. | example | `tests/gate.test.mjs` |
+| G7 | Order: the order of unrelated ledger records never changes the decision. | generated | `tests/gate.test.mjs` |
+
+## Interface laws
+
+| Id | Edge | Law | Tier | Test |
+|---|---|---|---|---|
+| I1 | Contract → Evidence | Evidence is recorded only for an obligation or kept case that exists. | example | `tests/cli.test.mjs` |
+| I2 | Evidence → Gate | The gate is given only chain-verified records; a broken chain arrives as a refusal. | example | `tests/cli.test.mjs` |
+| I3 | Contract → Gate | The signature covers everything the gate enforces: story, active claims, obligations, hole dates, proof statements. | example | `tests/contract.test.mjs` |
+| I4 | Reuse → Gate | A `uses` reference must resolve to an installed pack item. | example | `tests/gate.test.mjs` |
+| I5 | Gate → Command line | The process exit code is the decision: 0 commit, 2 reject, 3 invalid, 5 halt. | example | `tests/cli.test.mjs` |
+
+## Contract
+
+| Id | Law | Tier | Test |
+|---|---|---|---|
+| V0 | An unknown or misspelt field is refused, not ignored. | example | `tests/contract.test.mjs` |
+| V1 | `format` is `ath-contract/v1`. | example | `tests/contract.test.mjs` |
+| V2 | A story has an id and a title. | example | `tests/contract.test.mjs` |
+| V3 | Claim ids are capital letters then digits, unique, and never `K<n>`. | example | `tests/contract.test.mjs` |
+| V4 | A claim has a statement. | example | `tests/contract.test.mjs` |
+| V5 | `quality` is from the closed list. | example | `tests/contract.test.mjs` |
+| V6 | `status` is `active` or `candidate`; `hard_stop` is a boolean. | example | `tests/contract.test.mjs` |
+| V7 | An active claim has at least one obligation; obligation ids belong to their claim and are unique. | example | `tests/contract.test.mjs` |
+| V8 | `scope`, `depth` and `oracle` are closed vocabularies. | example | `tests/contract.test.mjs` |
+| V9 | A hole has a reason, an owner and a real expiry date; a policy names its judge. | example | `tests/contract.test.mjs` |
+| V10 | A recorded oracle has a person's approval. | example | `tests/contract.test.mjs` |
+| V11 | `uses` and `novel` are exclusive; `uses` is `<pack>/<item>`. | example | `tests/contract.test.mjs` |
+| V12 | A proven obligation names engine, subject and statement; a model checker proves a model. | example | `tests/contract.test.mjs` |
+| V13 | A proof about a model has a bridge that runs real code. | example | `tests/contract.test.mjs` |
+| V14 | A signature block has a signer and a 64-character hash. | example | `tests/contract.test.mjs` |
+| SG1 | An unsigned contract is not accepted. | example | `tests/contract.test.mjs` |
+| SG2 | Any change to the story or an active claim voids the signature. | example | `tests/contract.test.mjs` |
+| SG3 | A candidate claim is outside the signature; promoting it voids the signature. | example | `tests/contract.test.mjs` |
+| CT1 | Bracket (`[C1.a]`) and identifier (`C1_a__`) citations are both read. | example | `tests/contract.test.mjs` |
+| CT2 | Ordinary names cite nothing. | example | `tests/contract.test.mjs` |
+| CT3 | The two citation forms are told apart. | example | `tests/contract.test.mjs` |
+
+## Evidence
+
+| Id | Law | Tier | Test |
+|---|---|---|---|
+| CAN1 | Canonical JSON does not depend on key order. | generated | `tests/primitives.test.mjs` |
+| CAN2 | Canonical JSON round-trips through `JSON.parse`. | generated | `tests/primitives.test.mjs` |
+| CAN3 | A non-finite number is refused, never recorded as null. | example | `tests/primitives.test.mjs` |
+| CAN4 | Undefined members are dropped and do not change the hash. | example | `tests/primitives.test.mjs` |
+| CH1 | An appended chain verifies. | example | `tests/primitives.test.mjs` |
+| CH2 | Editing a record is detected. | example | `tests/primitives.test.mjs` |
+| CH3 | Reordering or dropping a middle record is detected. | example | `tests/primitives.test.mjs` |
+| CH4 | Appending to a chain that does not verify is refused. | example | `tests/primitives.test.mjs` |
+| CH5 | Truncation is detected against an anchored head. | example | `tests/primitives.test.mjs` |
+| CH6 | A caller cannot supply its own id or link. | example | `tests/primitives.test.mjs` |
+| JU1 | A test case with no verdict child is a pass. | example | `tests/primitives.test.mjs` |
+| JU2 | Failure, error and skipped are not passes. | example | `tests/primitives.test.mjs` |
+| JU3 | Entities in names are decoded. | example | `tests/primitives.test.mjs` |
+| JU4 | Text that is not a JUnit report yields zero cases. | example | `tests/primitives.test.mjs` |
+| JU5 | Text inside CDATA or comments is never read as a test case or a verdict. | example | `tests/primitives.test.mjs` |
+| JU6 | A `claim` property inside a test case is a citation; a suite-level one is not. | example | `tests/ledger.test.mjs` |
+| EV1 | Zero cases is an error, never a pass. | example | `tests/ledger.test.mjs` |
+| EV2 | The worst case decides: error over fail over skipped over pass. | example | `tests/ledger.test.mjs` |
+| EV3 | A report is grouped by the obligations its test names cite (real pytest output; hand-written Surefire and Gradle layouts). | example | `tests/ledger.test.mjs` |
+| EV4 | A forced target takes every case in the report. | example | `tests/ledger.test.mjs` |
+| EV5 | Only a killed mutant is a kill; timeouts and uncovered mutants count against the score. | example | `tests/ledger.test.mjs` |
+| EV6 | A proof source that skips the work is caught, per engine. | example | `tests/ledger.test.mjs` |
+| EV7 | An identifier-style name counts as a citation only when its claim exists; a bracket citation is never ignored. | example | `tests/ledger.test.mjs` |
+| EV8 | The revision changes when tracked or untracked content outside `.harness/` changes, and not when `.harness/` does. | example | `tests/ledger.test.mjs` |
+
+## Reuse
+
+| Id | Law | Tier | Test |
+|---|---|---|---|
+| PK1 | A pack is valid only if every item has a known kind, a unique id and an existing file. The shipped pack is valid. | example | `tests/packs.test.mjs` |
+| PK2 | Search is deterministic and ranks title and tags over summary. | example | `tests/packs.test.mjs` |
+| PK3 | A repository pack is found next to the shipped one and overrides it by name. | example | `tests/packs.test.mjs` |
+| PK4 | Capture never overwrites an item. | example | `tests/packs.test.mjs` |
+| PK5 | Capture updates the index and the version in the same step. | example | `tests/packs.test.mjs` |
+
+## Export
+
+| Id | Law | Tier | Test |
+|---|---|---|---|
+| TN1 | Every gated obligation and kept case becomes one critical lens; every review lens becomes one soft lens. | example | `tests/tnh.test.mjs` |
+| TN2 | An invalid gate, or a gate with no review, is not exported. | example | `tests/tnh.test.mjs` |
+| TN3 | Holes and quarantines are listed as not mapped, never exported as passing. | example | `tests/tnh.test.mjs` |
+
+## Command line
+
+| Id | Law | Tier | Test |
+|---|---|---|---|
+| X1 | Bad input is a named refusal with exit 3, never a stack trace and never exit 0. | example | `tests/cli.test.mjs` |
+| X2 | `sign` refuses when there is no terminal. | example | `tests/cli.test.mjs` |
+| X3 | A report with no cases, no citations or an unknown deliberate citation writes nothing to the ledger. | example | `tests/cli.test.mjs` |
+| X4 | The documentation, the schemas and the vocabulary in code do not drift apart. | example | `tests/docs.test.mjs` |
+
+## Holes
+
+Stated the way the harness asks its users to state them.
+
+| Hole | Reason | Owner | Revisit |
+|---|---|---|---|
+| HOLE-PROOF | No global law is machine-proven. `decide` is small and pure, so G1, G2 and G7 are natural first theorems for a Lean or Bend model, with a generated bridge against the JavaScript. | maintainers | 2027-03-31 |
+| HOLE-XCHECK | No second implementation cross-checks the gate (for example a Haskell `decide` run against the same ledgers). | maintainers | 2027-03-31 |
+| HOLE-JAVA | Java report readers are tested on hand-written fixtures, not real Surefire, Gradle or PIT output. The CI job `java-example` is the first real run. | maintainers | first CI run |
+| HOLE-TNH | The tnh export was checked by hand against the tnh binary (commit f569e41: `validate` accepts it; `cycle` agrees on one committing and one rejecting example). It is not checked in CI, because tnh is a private repository. | maintainers | when tnh is public |
+| HOLE-SIGN | The CLI cannot prove a person signed. Mitigation is review of `contract.json` (CODEOWNERS). | by design | — |
+| HOLE-RECORD | A report is recorded as given; the CLI cannot know it came from a real run. Mitigation is recording in CI. | by design | — |
+| HOLE-LIVE | The Copilot and Claude packaging was not exercised in a live agent session. | maintainers | first team use |

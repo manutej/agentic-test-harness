@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="booking.SlotsTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-07T21:30:00" hostname="ci" time="0.21">
+  <properties/>
+  <testcase name="C1_a__anOverlappingSlotIsRejected()" classname="booking.SlotsTest" time="0.02"/>
+  <testcase name="C1_b__overlapIsSymmetric(Slot, Slot)" classname="booking.SlotsTest" time="0.18"/>
+  <testcase name="SHA256_hash__matchesTheReferenceVector()" classname="booking.DigestTest" time="0.01"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

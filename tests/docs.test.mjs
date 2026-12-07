@@ -1,0 +1,169 @@
+// @ts-check
+// X4: the documentation, the schemas, the packaging and the vocabulary in code do not drift apart.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { normaliseContract, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
+import { allItems, loadPacks } from "../skills/test-harness/scripts/lib/packs.mjs";
+import { DEPTHS, ENGINES, ORACLES, PACK_KINDS, QUALITIES, SCOPES, VERDICTS } from "../skills/test-harness/scripts/lib/taxonomy.mjs";
+import { install } from "../tools/install.mjs";
+import { REPO, cli, tmp } from "./helpers.mjs";
+
+const SKILL = join(REPO, "skills", "test-harness");
+/** @param {...string} p */
+const read = (...p) => readFileSync(join(REPO, ...p), "utf8");
+/** @param {...string} p @returns {any} */
+const json = (...p) => JSON.parse(read(...p));
+/** @param {string} text @returns {Record<string, string>} */
+function frontmatter(text) {
+  const m = /^---\n([\s\S]*?)\n---\n/.exec(text);
+  assert.ok(m, "has YAML frontmatter");
+  /** @type {Record<string, string>} */
+  const out = {};
+  let key = "";
+  for (const line of (m ? m[1] : "").split("\n")) {
+    const kv = /^([A-Za-z_-]+):\s*(.*)$/.exec(line);
+    if (kv) { key = kv[1]; out[key] = kv[2] === ">-" || kv[2] === "|" ? "" : kv[2]; }
+    else if (key) out[key] += (out[key] ? " " : "") + line.trim();
+  }
+  return out;
+}
+
+test("X4: schema enumerations equal the vocabulary in code", () => {
+  const c = json("skills", "test-harness", "schemas", "contract.schema.json");
+  const ob = c.$defs.obligation.properties;
+  assert.deepEqual(ob.scope.enum, [...SCOPES]);
+  assert.deepEqual(ob.depth.enum, [...DEPTHS]);
+  assert.deepEqual(ob.oracle.enum, [...ORACLES]);
+  assert.deepEqual(ob.proof.properties.engine.enum, Object.keys(ENGINES));
+  assert.deepEqual(c.$defs.claim.properties.quality.enum, [...QUALITIES]);
+  assert.deepEqual(json("skills", "test-harness", "schemas", "pack.schema.json").properties.items.items.properties.kind.enum, [...PACK_KINDS]);
+  assert.deepEqual(json("skills", "test-harness", "schemas", "ledger-record.schema.json").properties.verdict.enum, [...VERDICTS]);
+  const g = json("skills", "test-harness", "schemas", "gate.schema.json");
+  assert.deepEqual(g.properties.obligations.items.properties.depth.enum, [...DEPTHS]);
+  assert.deepEqual(g.properties.obligations.items.properties.scope.enum, [...SCOPES]);
+});
+
+test("X4: every schema field name the validator accepts is in the schema, and the reverse", () => {
+  const c = json("skills", "test-harness", "schemas", "contract.schema.json");
+  const src = read("skills", "test-harness", "scripts", "lib", "contract.mjs");
+  /** @param {string} name @returns {string[]} */
+  const keys = (name) => JSON.parse((new RegExp(`const ${name} = (\\[[^\\]]*\\]);`).exec(src) ?? ["", "[]"])[1]);
+  assert.deepEqual(Object.keys(c.properties).sort(), keys("CONTRACT_KEYS").sort());
+  assert.deepEqual(Object.keys(c.properties.story.properties).sort(), keys("STORY_KEYS").sort());
+  assert.deepEqual(Object.keys(c.$defs.claim.properties).sort(), keys("CLAIM_KEYS").sort());
+  assert.deepEqual(Object.keys(c.$defs.obligation.properties).sort(), keys("OBLIGATION_KEYS").sort());
+  assert.deepEqual(Object.keys(c.$defs.obligation.properties.proof.properties).sort(), keys("PROOF_KEYS").sort());
+});
+
+test("X4: every law in docs/ONTOLOGY.md is named in the test file given for it", () => {
+  const rows = [...read("docs", "ONTOLOGY.md").matchAll(/^\| ([A-Z]+\d+) \|.*\| `(tests\/[a-z.]+)` \|$/gm)];
+  assert.ok(rows.length >= 60, `found ${rows.length} law rows`);
+  /** @type {string[]} */
+  const missing = [];
+  for (const [, id, file] of rows) {
+    const text = read(file);
+    const titles = [...text.matchAll(/^test\("([^"]*)"/gm)].map((m) => m[1]).join("\n") + "\n" + text.split("\n").slice(0, 3).join("\n");
+    if (!new RegExp(`(^|[^A-Z0-9])${id}([^0-9]|$)`, "m").test(titles) && !rangeCovers(titles, id)) missing.push(`${id} in ${file}`);
+  }
+  assert.deepEqual(missing, []);
+});
+/** "V1-V4" in a title covers V2 and V3. @param {string} titles @param {string} id */
+function rangeCovers(titles, id) {
+  const m = /^([A-Z]+)(\d+)$/.exec(id);
+  if (!m) return false;
+  for (const r of titles.matchAll(new RegExp(`${m[1]}(\\d+)-${m[1]}(\\d+)`, "g"))) if (Number(r[1]) <= Number(m[2]) && Number(m[2]) <= Number(r[2])) return true;
+  return false;
+}
+
+test("X4: SKILL.md names only reference files that exist, and its frontmatter fits the Agent Skills format", () => {
+  const skill = read("skills", "test-harness", "SKILL.md");
+  const fm = frontmatter(skill);
+  assert.equal(fm.name, "test-harness", "the skill name equals its folder name");
+  assert.ok(fm.description.length > 80 && fm.description.length <= 1024, `description length ${fm.description.length}`);
+  const refs = [...skill.matchAll(/`(references\/[a-z0-9-]+\.md)`/g)].map((m) => m[1]);
+  assert.ok(refs.length >= 10);
+  for (const r of refs) assert.ok(existsSync(join(SKILL, r)), r);
+  for (const f of readdirSync(join(SKILL, "references"))) assert.ok(skill.includes(`references/${f}`), `${f} is reachable from SKILL.md`);
+  assert.ok(skill.split("\n").length < 200, "SKILL.md stays lean");
+});
+
+test("X4: every pack item and CLI command named in the documentation exists", () => {
+  const refs = new Set(allItems(loadPacks([join(SKILL, "packs")]).packs).map((i) => i.ref));
+  const help = cli(tmp(), ["help"]).out;
+  const docs = [
+    ...readdirSync(join(SKILL, "references")).map((f) => join("skills", "test-harness", "references", f)),
+    join("skills", "test-harness", "SKILL.md"), "README.md", "AGENTS.md",
+    ...readdirSync(join(REPO, "agents")).map((f) => join("agents", f)),
+    ...readdirSync(join(REPO, ".github", "agents")).map((f) => join(".github", "agents", f)),
+    ...readdirSync(join(REPO, ".github", "prompts")).map((f) => join(".github", "prompts", f)),
+    ...readdirSync(join(SKILL, "packs", "core")).filter((d) => !d.includes(".")).flatMap((d) => readdirSync(join(SKILL, "packs", "core", d)).map((f) => join("skills", "test-harness", "packs", "core", d, f))),
+  ];
+  /** @type {string[]} */
+  const bad = [];
+  for (const d of docs) {
+    const text = read(d);
+    for (const m of text.matchAll(/\bcore\/([a-z0-9-]+)\b/g)) if (!refs.has(`core/${m[1]}`) && m[1] !== "pack" && !text.includes(`packs/core/${m[1]}`)) bad.push(`${d}: core/${m[1]}`);
+    for (const m of text.matchAll(/`harness ([a-z-]+)/g)) if (!new RegExp(`^\\s+${m[1]}\\b|\\b${m[1]} (add|list|search|show|retire)`, "m").test(help)) bad.push(`${d}: harness ${m[1]}`);
+    for (const m of text.matchAll(/--format ([a-z-]+)/g)) if (!help.includes(`--format ${m[1]}`)) bad.push(`${d}: --format ${m[1]}`);
+  }
+  assert.deepEqual([...new Set(bad)], []);
+});
+
+test("X4: the example contracts and the asset contract are valid", () => {
+  for (const p of [["examples", "booking-python", ".harness", "contract.json"], ["examples", "booking-java", ".harness", "contract.json"], ["skills", "test-harness", "assets", "contract.example.json"]]) {
+    assert.deepEqual(validateContract(normaliseContract(json(...p))), [], p.join("/"));
+  }
+  assert.equal(read("examples", "booking-python", ".harness", "contract.json"), read("examples", "booking-java", ".harness", "contract.json"), "both languages hold the same contract");
+});
+
+test("X4: plugin manifests agree with package.json; agents and Copilot files carry the frontmatter their hosts read", () => {
+  const pkg = json("package.json");
+  const plugin = json(".claude-plugin", "plugin.json");
+  const market = json(".claude-plugin", "marketplace.json");
+  assert.equal(plugin.version, pkg.version);
+  assert.equal(market.plugins[0].version, pkg.version);
+  assert.equal(market.plugins[0].name, plugin.name);
+  assert.match(plugin.name, /^[a-z0-9-]+$/);
+  for (const f of readdirSync(join(REPO, "agents"))) {
+    const fm = frontmatter(read("agents", f));
+    assert.equal(fm.name, f.replace(/\.md$/, ""));
+    assert.ok(fm.description.includes("<example>"), `${f} shows when to use it`);
+  }
+  for (const f of readdirSync(join(REPO, ".github", "agents"))) {
+    assert.ok(f.endsWith(".agent.md"));
+    const fm = frontmatter(read(".github", "agents", f));
+    assert.equal(fm.name, f.replace(/\.agent\.md$/, ""));
+    assert.ok(fm.description.length > 20);
+  }
+  for (const f of readdirSync(join(REPO, ".github", "prompts"))) {
+    assert.ok(f.endsWith(".prompt.md"));
+    assert.ok(frontmatter(read(".github", "prompts", f)).description.length > 20);
+  }
+});
+
+test("X4: the installer puts the skill where each agent looks, and adds the Copilot agents and prompts", () => {
+  const dest = tmp();
+  const copilot = install(["--target", "copilot", "--dest", dest]);
+  assert.ok(existsSync(join(dest, ".github", "skills", "test-harness", "SKILL.md")));
+  assert.ok(existsSync(join(dest, ".github", "skills", "test-harness", "scripts", "harness.mjs")));
+  assert.ok(existsSync(join(dest, ".github", "skills", "test-harness", "packs", "core", "pack.json")));
+  assert.ok(existsSync(join(dest, ".github", "agents", "test-harness.agent.md")));
+  assert.ok(existsSync(join(dest, ".github", "prompts", "harness-start.prompt.md")));
+  assert.ok(copilot.length >= 6);
+  const all = install(["--target", "all", "--dest", dest, "--dry-run"]);
+  for (const d of [".github/skills", ".claude/skills", ".agents/skills"]) assert.ok(all.some((p) => p.replace(/\\/g, "/").includes(`${d}/test-harness`)), d);
+  assert.throws(() => install(["--target", "nope", "--dest", dest]), /unknown target/);
+  const installed = cli(dest, ["help"]);
+  assert.equal(installed.code, 0);
+});
+
+test("X4: the installed copy is self-contained: it runs with no node_modules and finds its own pack", () => {
+  const dest = tmp();
+  install(["--target", "copilot", "--dest", dest]);
+  const r = spawnSync(process.execPath, [join(dest, ".github", "skills", "test-harness", "scripts", "harness.mjs"), "reuse", "search", "symmetry", "--root", dest], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /core\/symmetry/);
+});

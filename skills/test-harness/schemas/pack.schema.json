@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/manutej/agentic-test-harness/schemas/pack.schema.json",
+  "title": "ath-pack/v1",
+  "description": "The index of a pack: a folder of reusable testing parts.",
+  "type": "object",
+  "required": ["format", "name", "version", "description", "items"],
+  "properties": {
+    "format": { "const": "ath-pack/v1" },
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "description": { "type": "string" },
+    "license": { "type": "string" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "title", "summary", "tags", "file"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+          "kind": { "enum": ["pattern", "relation", "generator", "operator", "rubric", "adapter", "lesson"] },
+          "title": { "type": "string", "minLength": 1 },
+          "summary": { "type": "string", "minLength": 1 },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "file": { "type": "string", "description": "Path inside the pack folder." },
+          "status": { "enum": ["active", "deprecated"] },
+          "reviewed": { "type": "string", "format": "date" },
+          "origin": { "type": "string" },
+          "by": { "type": "string" }
+        }
+      }
+    }
+  }
+}
