@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * Builds the illustrated guide and its drawings from the repository itself.
+ * Builds the showcase, the illustrated guide and their drawings from the repository itself.
  *
- *   node tools/build-docs.mjs            write docs/index.html and docs/assets/
+ *   node tools/build-docs.mjs            write docs/index.html (showcase), docs/guide.html and docs/assets/
  *   node tools/build-docs.mjs --check    exit 1 and name every file that is stale
  *
  * No dependencies and no clock: the same repository gives the same bytes. The nine step names come from
@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { DEPTHS, SCOPES } from "../skills/test-harness/scripts/lib/taxonomy.mjs";
 import { ICONS, bannerSvg, flowSvg, gridSvg, iconFile, iconsSvg, loopSvg, markSvg, socialSvg, stampsSvg, standalone, zeroSvg } from "./docs/draw.mjs";
 import { LOOP, page } from "./docs/page.mjs";
+import { showcase } from "./docs/showcase.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SKILL = join(REPO, "skills", "test-harness");
@@ -51,7 +52,15 @@ export function build() {
   const stations = stepTitles.map((title, i) => ({ title, who: /** @type {"agent" | "other" | "cli"} */ (LOOP[i].who), icon: STATIONS[i][0], says: STATIONS[i][1] }));
   /** @type {Record<string, string>} */
   const out = {};
-  out["docs/index.html"] = page({
+  /** @type {{ scenarios: import("./docs/showcase.mjs").Case[] }} */
+  const demo = JSON.parse(read(REPO, "tools", "docs", "scenarios.json"));
+  out["docs/index.html"] = showcase({
+    version, cases: demo.scenarios, items: pack.items.length,
+    data: JSON.stringify(demo.scenarios).replace(/</g, "\\u003c"),
+    css: read(REPO, "tools", "docs", "page.css") + "\n" + read(REPO, "tools", "docs", "showcase.css"),
+    js: read(REPO, "tools", "docs", "page.js") + "\n" + read(REPO, "tools", "docs", "showcase.js"),
+  });
+  out["docs/guide.html"] = page({
     version, stepTitles, help: help.stdout.replace(/\r\n/g, "\n"), kinds, items: pack.items.length,
     references: readdirSync(join(SKILL, "references")).length,
     css: read(REPO, "tools", "docs", "page.css"), js: read(REPO, "tools", "docs", "page.js"),

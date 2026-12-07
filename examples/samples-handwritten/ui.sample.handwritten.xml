@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by hand in pytest's JUnit layout. No browser was driven to produce this file. -->
+<testsuites><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="1" time="3.412">
+<testcase classname="tests.ui.test_booking_ui" name="test_C1_e__second_member_sees_a_clear_refusal[chromium]" time="3.401"/>
+</testsuite></testsuites>

@@ -18,7 +18,7 @@ and other agents use it. Read `skills/test-harness/SKILL.md` to use the skill; r
 | `examples/` | The booking story in Python (run for real) and Java (not run here). |
 | `tests/` | `node:test` suites, one per element, titled by law id. |
 | `docs/ONTOLOGY.md` | The laws: global, then per element, each with its test and its tier. |
-| `docs/index.html`, `docs/assets/` | The illustrated guide and its drawings. Generated: edit `tools/docs/`, then `npm run docs`. |
+| `docs/index.html`, `docs/guide.html`, `docs/assets/` | The showcase, the guide and their drawings. Generated: edit `tools/docs/`, then `npm run docs`. The showcase's cases are recorded from the real CLI by `npm run demo`. |
 
 ## Working rules
 
@@ -32,3 +32,5 @@ and other agents use it. Read `skills/test-harness/SKILL.md` to use the skill; r
 7. Code is reviewed by someone other than its author, human or agent.
 8. The guide is built from the repository. After changing the loop in `SKILL.md`, the CLI help, the scopes and
    depths, or the core pack, run `npm run docs`. A test fails while `docs/` is stale.
+9. The showcase shows only what the CLI really prints. After a change that alters a verdict or a message, run
+   `npm run demo`. A test re-runs every recorded case and compares exit codes, verdicts and the grid.

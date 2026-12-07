@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by hand in pytest's JUnit layout. No API was called to produce this file. -->
+<testsuites><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="3" time="0.790">
+<testcase classname="tests.service.test_booking_form" name="test_C3_a__the_form_lists_start_end_and_purpose_with_their_types" time="0.198"><failure message="AssertionError: field 'purpose' is missing from GET /rooms/7/booking-form">assert 'purpose' in fields</failure></testcase>
+<testcase classname="tests.service.test_booking_form" name="test_C3_b__the_form_schema_equals_the_approved_schema" time="0.090"><failure message="AssertionError: the schema differs from the one Ana Souza approved: 'purpose' was removed">assert schema == approved</failure></testcase>
+<testcase classname="tests.service.test_booking_form" name="test_C3_c__any_schema_valid_request_is_not_a_server_error" time="0.502"/>
+</testsuite></testsuites>

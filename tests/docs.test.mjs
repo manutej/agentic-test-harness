@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { normaliseContract, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
 import { allItems, loadPacks } from "../skills/test-harness/scripts/lib/packs.mjs";
 import { DEPTHS, ENGINES, ORACLES, PACK_KINDS, QUALITIES, SCOPES, VERDICTS } from "../skills/test-harness/scripts/lib/taxonomy.mjs";
+import { record } from "../tools/build-demo.mjs";
 import { build } from "../tools/build-docs.mjs";
 import { install } from "../tools/install.mjs";
 import { REPO, cli, tmp } from "./helpers.mjs";
@@ -243,14 +244,34 @@ test("X4: the guide and its drawings are built from the repository, are not stal
     assert.ok(existsSync(join(REPO, rel)), `${rel} is missing: run npm run docs`);
     assert.equal(read(rel).replace(/\r\n/g, "\n"), text, `${rel} is stale: run npm run docs`);
   }
-  const html = files["docs/index.html"];
+  for (const pageName of ["docs/index.html", "docs/guide.html"]) {
+  const html = files[pageName];
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(new Set(ids).size, ids.length, "every id in the guide is unique");
   for (const m of html.matchAll(/(?:href="#|aria-controls="|url\(#)([^")]+)/g)) assert.ok(ids.includes(m[1]), `#${m[1]} has no target`);
-  assert.ok(!/https?:\/\/[^"' )]+\.(js|css)\b/.test(html.replace(/https:\/\/fonts\.googleapis\.com[^"]*/g, "")), "the guide loads no script or stylesheet from outside, fonts apart");
+  assert.ok(!/<script[^>]+src=|<link[^>]+rel="stylesheet"[^>]+href="(?!https:\/\/fonts\.googleapis\.com)/.test(html), `${pageName} loads no script or stylesheet from outside, fonts apart`);
+  }
+  const html = files["docs/guide.html"];
   // the nine steps and the two axes are the skill's own words
   for (const t of [...read("skills", "test-harness", "SKILL.md").matchAll(/^\d+\. \*\*(.+?)\.\*\*/gm)].map((m) => m[1]).slice(0, 9)) assert.ok(html.includes(t.replace(/&/g, "&amp;")), t);
   for (const w of [...SCOPES, ...DEPTHS]) assert.ok(html.includes(`<code>${w}</code>`), w);
   // every drawing the README shows exists
   for (const m of read("README.md").matchAll(/(?:src|\]\()="?(docs\/assets\/[a-z-]+\.svg)/g)) assert.ok(existsSync(join(REPO, m[1])), m[1]);
+});
+
+test("X4: the showcase replays only what the CLI really does: every recorded case, re-run now, ends each step with the same exit code and verdict", () => {
+  const saved = json("tools", "docs", "scenarios.json").scenarios;
+  const now = record();
+  assert.deepEqual(now.map((c) => c.id), saved.map((/** @type {any} */ c) => c.id));
+  for (const [i, c] of now.entries()) {
+    assert.equal(c.steps.length, saved[i].steps.length, c.id);
+    for (const [j, s] of c.steps.entries()) {
+      const was = saved[i].steps[j];
+      assert.deepEqual([s.cmd, s.code, s.verdict], [was.cmd, was.code, was.verdict], `${c.id}, step ${j + 1}: run npm run demo`);
+      assert.deepEqual(s.cells.map((x) => `${x.id}:${x.status}`), was.cells.map((/** @type {any} */ x) => `${x.id}:${x.status}`), `${c.id}, step ${j + 1}: the grid`);
+    }
+  }
+  const verdicts = new Set(now.flatMap((c) => c.steps.map((s) => s.verdict)).filter(Boolean));
+  for (const v of ["COMMIT", "REJECT", "INVALID"]) assert.ok(verdicts.has(v), `the cases show a ${v}`);
+  assert.ok(now.some((c) => c.steps.some((s) => s.report === "sample")) && now.some((c) => c.steps.some((s) => s.report === "real")), "real and hand-written reports are told apart");
 });

@@ -1,0 +1,26 @@
+{
+  "format": "ath-contract/v1",
+  "story": {
+    "id": "S-1",
+    "title": "Total an invoice",
+    "as": "a bookkeeper",
+    "want": "the invoice total to be the net amount plus tax, in whole cents",
+    "so": "the customer is charged what the invoice says",
+    "acceptance": [
+      "Given two items at 10.00 and one at 5.00, when tax is 19 percent, then the total is 29.75."
+    ]
+  },
+  "claims": [
+    {
+      "id": "C1",
+      "statement": "The invoice total is the net amount plus tax rounded half up once, and adding a line never lowers it.",
+      "obligations": [
+        { "id": "C1.a", "scope": "logic", "depth": "example", "oracle": "specified", "uses": "core/story-happy-path" },
+        { "id": "C1.b", "scope": "logic", "depth": "generated", "oracle": "relational", "uses": "core/monotonicity" },
+        { "id": "C1.c", "scope": "static", "depth": "hole", "reason": "No type check or lint runs on this module yet.", "owner": "billing-team", "expires": "2027-02-28" },
+        { "id": "C1.d", "scope": "service", "depth": "hole", "reason": "No check that the invoice API returns this total.", "owner": "billing-team", "expires": "2027-03-31" },
+        { "id": "C1.e", "scope": "product", "depth": "hole", "reason": "No browser check that the invoice page shows this total.", "owner": "billing-team", "expires": "2027-03-31" }
+      ]
+    }
+  ]
+}

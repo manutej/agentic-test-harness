@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agentic Test Harness Field Guide</title>
+<meta name="claude:search" content="A field guide to the Agentic Test Harness, an open-source skill and command-line gate that lets AI agents write tests without deciding that they passed. It explains the idea, how to install it for GitHub Copilot or Claude, the nine-step loop, how to start in a codebase with no tests, Python and Java commands, and how to read the verdict. Drawn as blueprint plates with numbered steps that light up the matching part of each diagram.">
+<meta name="description" content="How to use the Agentic Test Harness: install it for GitHub Copilot or Claude, run the nine-step loop, start from zero tests, and read the verdict.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20x%3D%222%22%20y%3D%222%22%20width%3D%2260%22%20height%3D%2260%22%20rx%3D%2211%22%20fill%3D%22%23EEF2F8%22%20stroke%3D%22%231B2E72%22%20stroke-width%3D%222%22%2F%3E%3Crect%20x%3D%2226.5%22%20y%3D%2217%22%20width%3D%2211%22%20height%3D%2215%22%20fill%3D%22%238F5508%22%2F%3E%3Cpath%20d%3D%22M13%208v48M51%208v48%22%20stroke%3D%22%231B2E72%22%20stroke-width%3D%224%22%20fill%3D%22none%22%2F%3E%3Cpath%20d%3D%22M13%2017h38M13%2032h38M13%2047h38M26.5%2017v30M37.5%2017v30%22%20stroke%3D%22%231B2E72%22%20stroke-width%3D%222.5%22%20fill%3D%22none%22%2F%3E%3C%2Fsvg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700&family=Kalam:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{/* plan: a field guide drawn as a draftsman's sheet. Whiteprint by day, cyanotype by night. Brass marks what a person does and what compounds; green and red are verdicts only. Numbered steps run down the page beside the drawing they light. */
+--paper:#EEF2F8;--panel:#DFE7F3;--ink:#1B2E72;--ink2:#5368A2;--rule:#B4C2DF;--brass:#8F5508;--red:#BE381E;--ok:#1E6B4C;
+--display:"Instrument Serif","Iowan Old Style",Georgia,serif;--body:"IBM Plex Sans","Helvetica Neue",Arial,sans-serif;--mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;--hand:"Kalam","Bradley Hand","Segoe Print",cursive}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#0A2152;--panel:#112E6B;--ink:#E7EFFF;--ink2:#A4B9E8;--rule:#31508F;--brass:#F3BD58;--red:#FF977C;--ok:#86DDB0;color-scheme:dark}}
+:root[data-theme="dark"]{--paper:#0A2152;--panel:#112E6B;--ink:#E7EFFF;--ink2:#A4B9E8;--rule:#31508F;--brass:#F3BD58;--red:#FF977C;--ok:#86DDB0;color-scheme:dark}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:64px}
+body{margin:0;background-color:var(--paper);background-image:linear-gradient(color-mix(in srgb,var(--ink) 6%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--ink) 6%,transparent) 1px,transparent 1px);background-size:24px 24px;color:var(--ink);font:400 16px/1.55 var(--body)}
+h1,h2,h3,p,ol,ul,dl,dd,figure,pre{margin:0}ol,ul{padding:0;list-style:none}
+h1,h2{font-family:var(--display);font-weight:400;text-wrap:balance;letter-spacing:-.01em}
+h3{font:600 16px/1.3 var(--body)}
+code{font:500 .88em var(--mono);font-variant-ligatures:none}
+a{color:inherit;text-decoration-color:var(--brass);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--brass);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* navigation */
+.nav{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1.5px solid var(--ink)}
+.nav-in{max-width:1260px;margin:0 auto;padding:0 clamp(16px,3vw,40px);display:flex;align-items:center;gap:18px;min-height:52px}
+.brand{display:flex;align-items:center;gap:10px;font:400 21px/1 var(--display);text-decoration:none;white-space:nowrap}
+.nav ul{display:flex;gap:2px;overflow-x:auto;min-width:0;scrollbar-width:none}
+.nav ul a{display:block;padding:8px 10px;font:500 11.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;text-decoration:none;color:var(--ink2);white-space:nowrap;border-bottom:2px solid transparent}
+.nav ul a:hover{color:var(--ink)}
+.nav ul a[aria-current]{color:var(--ink);border-bottom-color:var(--brass)}
+
+/* the sheet */
+.page{max-width:1260px;margin:0 auto;padding:clamp(16px,3vw,40px);display:flex;flex-direction:column;gap:clamp(48px,6vw,84px)}
+.eyebrow{font:500 11.5px/1.5 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink2)}
+.top{display:grid;gap:28px;align-items:end;border:1.5px solid var(--ink);outline:1px solid var(--ink);outline-offset:4px;padding:clamp(18px,3vw,36px);background:var(--paper)}
+@media(min-width:980px){.top{grid-template-columns:minmax(0,1fr) 400px}}
+h1{font-size:clamp(44px,7.4vw,96px);line-height:.94;margin-top:10px}
+.sub{font:italic 400 clamp(21px,2.6vw,30px)/1.2 var(--display);color:var(--brass);margin-top:12px}
+.lead{max-width:62ch;margin-top:18px;font-size:16.5px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px}
+.chip{font:500 11.5px/1 var(--mono);padding:6px 8px;border:1px solid var(--rule);background:var(--panel);text-decoration:none;white-space:nowrap}
+.chip:hover{border-color:var(--brass)}
+.tb{display:grid;grid-template-columns:1fr 1fr;border:1.5px solid var(--ink)}
+.tb div{padding:9px 11px;border:.5px solid var(--ink);min-width:0}
+.tb dt{font:500 10px/1.3 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink2)}
+.tb dd{font-size:14px;line-height:1.35;margin-top:3px}
+.tb b{font:400 26px/1 var(--display);color:var(--brass);margin-right:4px}
+
+/* plates */
+.plate{display:flex;flex-direction:column;gap:22px}
+.ph{display:flex;flex-direction:column;gap:8px;max-width:76ch}
+.ph h2{font-size:clamp(32px,4.4vw,52px);line-height:1}
+.src{display:inline-flex;flex-wrap:wrap;gap:6px;margin-left:8px;vertical-align:middle}
+.src code{font-size:10.5px;letter-spacing:0;text-transform:none;padding:2px 6px;border:1px solid var(--rule);color:var(--ink2)}
+.fig{border:1.5px solid var(--ink);background:var(--paper);padding:14px}
+.fig .scroll{overflow-x:auto}
+.fig svg{display:block;width:100%;height:auto}
+.fig.wide svg{min-width:900px}
+.fig.mid svg{min-width:620px}
+figcaption{font-size:13.5px;color:var(--ink2);margin-top:10px;max-width:86ch}
+.dw.ico{vertical-align:-4px;margin-right:6px;flex:none}
+
+/* numbered steps: always down the page */
+.steps{display:flex;flex-direction:column;gap:2px;counter-reset:s}
+.steps>li{counter-increment:s;display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;padding:10px 10px 10px 8px;border-left:3px solid transparent;break-inside:avoid}
+.steps>li::before{content:counter(s);width:26px;height:26px;border:1.5px solid var(--ink);border-radius:50%;display:grid;place-items:center;font:600 12px/1 var(--mono);background:var(--paper)}
+.steps>li[data-n]::before{content:attr(data-n)}
+.steps>li[tabindex]{cursor:default}
+.steps>li.on{background:var(--panel);border-left-color:var(--brass)}
+.steps>li.on::before{background:var(--brass);border-color:var(--brass);color:var(--paper)}
+.steps p{font-size:14.5px;margin-top:3px;max-width:68ch}
+.steps pre{margin-top:8px}
+.who{font:500 10px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;padding:3px 6px;border:1px solid var(--rule);color:var(--ink2);margin-left:8px;white-space:nowrap;vertical-align:2px}
+.who.other{border-color:var(--brass);color:var(--brass)}
+.who.cli{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.group{font:500 11.5px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink2);padding:6px 0 8px 8px}
+.three{display:grid;gap:14px 28px}
+@media(min-width:900px){.three{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:900px){.steps.cols{display:block;columns:2;column-gap:36px}}
+.beside{display:grid;gap:22px;align-items:start}
+@media(min-width:1040px){.beside{grid-template-columns:minmax(0,470px) minmax(0,1fr)}.beside>.fig{position:sticky;top:72px}}
+
+/* drawings light up with their numbers */
+.dw [data-k].on :is(.pa,.pn,.sta){stroke:var(--brass);stroke-width:2.75}
+.dw [data-k].on .stc{stroke:var(--brass)}
+.dw [data-k].on .hv{stroke:var(--brass)}
+.dw [data-k].on .bal circle{fill:var(--brass);stroke:var(--brass)}
+.dw [data-k].on .bal text{fill:var(--paper)}
+.dw [data-k]{transition:opacity .15s}
+
+/* code */
+pre{position:relative;background:var(--panel);border:1px solid var(--rule);padding:12px 14px;overflow-x:auto;font:400 13px/1.6 var(--mono);tab-size:2}
+pre code{font:inherit}
+pre.has-copy{padding-top:34px}
+pre.out{background:transparent;border-style:dashed}
+pre .c{color:var(--ink2)}
+.copy{position:absolute;top:5px;right:5px;font:500 10.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:5px 7px;background:var(--paper);color:var(--ink);border:1px solid var(--ink);cursor:pointer}
+.copy:hover{background:var(--ink);color:var(--paper)}
+
+/* tabs */
+[role=tablist]{display:flex;flex-wrap:wrap;gap:0;border-bottom:1.5px solid var(--ink)}
+[data-tabs]:not(.ready) [role=tablist]{display:none}
+[data-tabs].ready .ptitle{display:none}
+[role=tab]{font:500 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:10px 14px;background:transparent;color:var(--ink2);border:1.5px solid transparent;border-bottom:0;margin-bottom:-1.5px;cursor:pointer}
+[role=tab][aria-selected=true]{color:var(--ink);background:var(--paper);border-color:var(--ink)}
+.panel{padding-top:16px;display:flex;flex-direction:column;gap:14px}
+.panel[hidden]{display:none}
+.ptitle{font:400 26px/1.1 var(--display)}
+
+/* cards, tables, notes */
+.cards{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.card{border:1.5px solid var(--ink);background:var(--paper);padding:14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card p{font-size:14.5px}
+.card.verdict{align-items:flex-start}
+.note{border-left:3px solid var(--brass);padding:10px 14px;background:var(--panel);font-size:14.5px;max-width:86ch}
+.do,.dont{border:1px solid var(--rule);border-left:3px solid var(--ok);padding:12px 14px;background:var(--paper);min-width:0}
+.dont{border-left-color:var(--red)}
+.do h3,.dont h3{font:500 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;margin-bottom:8px}
+.do h3{color:var(--ok)}.dont h3{color:var(--red)}
+.do li,.dont li{font-size:14.5px;padding:3px 0 3px 18px;position:relative}
+.do li::before,.dont li::before{position:absolute;left:0;font:600 13px/1.6 var(--mono)}
+.do li::before{content:"✓";color:var(--ok)}.dont li::before{content:"×";color:var(--red)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border:1px solid var(--rule)}
+th{font:500 10.5px/1.3 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--ink2);background:var(--panel)}
+td.v{font:600 12px/1.5 var(--mono);white-space:nowrap}
+td.v.no{color:var(--red)}td.v.in{color:var(--brass)}
+.kinds{display:flex;flex-wrap:wrap;gap:8px}
+.kinds li{border:1px solid var(--rule);background:var(--panel);padding:6px 10px;font-size:14px}
+.kinds b{font:400 22px/1 var(--display);color:var(--brass);margin-right:6px}
+.two{display:grid;gap:14px}
+@media(min-width:860px){.two{grid-template-columns:1fr 1fr}}
+
+/* imprint */
+.imprint{border:1.5px solid var(--ink);outline:1px solid var(--ink);outline-offset:4px;padding:clamp(16px,2.4vw,28px);display:grid;gap:20px;background:var(--paper);font-size:14px}
+@media(min-width:900px){.imprint{grid-template-columns:auto minmax(0,1fr) minmax(0,1fr)}}
+.imprint h3{font:500 10.5px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink2);margin-bottom:8px}
+.imprint li{padding:2px 0}
+.dw{font-family:var(--body)}
+.dw .sheet{fill:var(--paper);stroke:var(--ink);stroke-width:1.5}
+.dw .sheet2{fill:none;stroke:var(--ink);stroke-width:.75}
+.dw .ln{fill:none;stroke:var(--ink);stroke-width:1.5}
+.dw .hv{fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:square}
+.dw .th{fill:none;stroke:var(--rule);stroke-width:1}
+.dw .da{fill:none;stroke:var(--ink2);stroke-width:1;stroke-dasharray:4 4}
+.dw .pa{fill:var(--paper);stroke:var(--ink);stroke-width:1.5}
+.dw .pn{fill:var(--panel);stroke:var(--ink);stroke-width:1.5}
+.dw .sl{fill:var(--panel);stroke:var(--rule);stroke-width:1}
+.dw .br{fill:none;stroke:var(--brass);stroke-width:1.75}
+.dw .bp{fill:var(--paper);stroke:var(--brass);stroke-width:1.75}
+.dw .bd{fill:none;stroke:var(--brass);stroke-width:1.5;stroke-dasharray:6 5}
+.dw .brf{fill:var(--brass);stroke:none}
+.dw .inkf{fill:var(--ink);stroke:none}
+.dw .hl{stroke:var(--ink2);stroke-width:1}
+.dw .ah{fill:var(--ink);stroke:none}
+.dw .ahb{fill:var(--brass);stroke:none}
+.dw text{stroke:none}
+.dw .t{font:400 13px var(--body);fill:var(--ink)}
+.dw .ts{font:400 11.5px var(--body);fill:var(--ink2)}
+.dw .tb{font:600 13.5px var(--body);fill:var(--ink)}
+.dw .m{font:500 10.5px var(--mono);letter-spacing:.12em;fill:var(--ink2)}
+.dw .mk{font:600 12.5px var(--mono);fill:var(--ink)}
+.dw .lt{font:600 16px var(--body);fill:var(--ink)}
+.dw .ls{font:400 13px var(--body);fill:var(--ink2)}
+.dw .d{font:400 28px var(--display);fill:var(--ink)}
+.dw .di{font:italic 400 30px var(--display);fill:var(--brass)}
+.dw .lead{font:400 15.5px var(--body);fill:var(--ink)}
+.dw .hd{font:normal 400 15px var(--hand);fill:var(--brass)}
+.dw .bal circle{fill:var(--paper);stroke:var(--ink);stroke-width:1.5}
+.dw .bal text{font:600 11px var(--mono);fill:var(--ink);text-anchor:middle}
+.dw .ic{fill:none;stroke:var(--ink);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.dw .ic .f{fill:var(--ink);stroke:none}
+.dw .sta{fill:var(--paper);stroke:var(--ink);stroke-width:1.5}
+.dw .stc{fill:var(--panel);stroke:var(--ink);stroke-width:3}
+.dw .stamp rect{fill:none;stroke:currentColor}
+.dw .stamp .so{stroke-width:3}
+.dw .stamp .si{stroke-width:1}
+.dw .stamp text{fill:currentColor;text-anchor:middle;font-family:var(--mono)}
+.dw .stamp .sw{font-weight:700;font-size:25px;letter-spacing:.14em}
+.dw .stamp .ss{font-weight:600;font-size:9.5px;letter-spacing:.2em}
+.dw .s-ok{color:var(--ok)}
+.dw .s-no{color:var(--red)}
+.dw .s-in{color:var(--brass)}
+.dw .s-ha{color:var(--ink)}
+.dw .wm{fill:var(--ink);stroke:none}
+</style>
+</head>
+<body>
+<nav class="nav" aria-label="Sections"><div class="nav-in">
+  <a class="brand" href="#top"><svg class="dw" width="26" height="26" id="mark-nav" viewBox="0 0 64 64" role="img" aria-labelledby="mark-nav-t mark-nav-d"><title id="mark-nav-t">Agentic Test Harness mark</title><desc id="mark-nav-d">A gate drawn as a grid between two rails, with one cell filled.</desc><defs><marker id="mark-nav-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="ah" d="M0 1.2L10 5L0 8.8z"/></marker><marker id="mark-nav-ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ahb" d="M0 1.2L10 5L0 8.8z"/></marker><pattern id="mark-nav-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hl" x1="0" y1="0" x2="0" y2="7"/></pattern></defs><rect class="brf" x="26.5" y="17" width="11" height="15"/><path class="hv" d="M13 8v48M51 8v48"/><path class="ln" style="stroke-width:2.5" d="M13 17h38M13 32h38M13 47h38M26.5 17v30M37.5 17v30"/></svg>Test Harness</a>
+  <ul><li><a href="index.html">← See it work</a></li><li><a href="#idea">Idea</a></li><li><a href="#install">Install</a></li><li><a href="#loop">The loop</a></li><li><a href="#from-zero">From zero</a></li><li><a href="#languages">Python · Java</a></li><li><a href="#verdict">Verdict</a></li><li><a href="#reuse">Reuse</a></li><li><a href="#copilot">Copilot</a></li><li><a href="#ci">CI</a></li><li><a href="#limits">Limits</a></li><li><a href="#commands">Commands</a></li></ul>
+</div></nav>
+
+<main class="page" id="top">
+
+<header class="top">
+  <div>
+    <p class="eyebrow">Field guide · v0.1.0 · MIT licence</p>
+    <h1>Agentic Test Harness</h1>
+    <p class="sub">Agents write the tests. The gate decides.</p>
+    <p class="lead">A skill and a small command-line gate for teams whose code is written with AI agents. Agents write claims, checks, proofs and planted bugs. Your own test tools run them. One CLI with no dependencies records what the tools printed and decides. It calls no model and opens no network connection.</p>
+    <p class="chips" aria-label="Where each part of this guide comes from">
+      <a class="chip" href="#loop">SKILL.md</a><a class="chip" href="#grid">01-layers.md</a><a class="chip" href="#from-zero">11-starting-from-zero.md</a><a class="chip" href="#languages">04-python.md · 05-java.md</a><a class="chip" href="#reuse">08-reuse-and-packs.md</a><a class="chip" href="#copilot">09-ci-and-agents.md</a><a class="chip" href="#limits">10-limits.md</a>
+    </p>
+  </div>
+  <dl class="tb" aria-label="Title block">
+    <div><dt>Runs on</dt><dd>Node 18 or later, nothing to install</dd></div>
+    <div><dt>Built for</dt><dd>Java and Python; any runner that writes JUnit XML</dd></div>
+    <div><dt>The loop</dt><dd><b>9</b>steps, one signature</dd></div>
+    <div><dt>The grid</dt><dd><b>4 × 5</b>scopes by depths, two rails</dd></div>
+    <div><dt>Reuse</dt><dd><b>36</b>pack items to cite before you write</dd></div>
+    <div><dt>Held by</dt><dd>a test for every law, strict types</dd></div>
+  </dl>
+</header>
+
+<section class="plate linked" id="idea" aria-labelledby="idea-h">
+  <div class="ph"><p class="eyebrow">Plate I <span class="src"><code>SKILL.md</code><code>references/00-why.md</code></span></p><h2 id="idea-h">Who decides</h2><p>Writing code is cheap now. Verifying it is the work. An agent that writes a test and then reports that it passed has marked its own homework. The harness separates the two jobs with one wall.</p></div>
+  <figure class="fig wide"><div class="scroll"><svg class="dw" id="fig-flow" viewBox="0 0 1160 424" role="img" aria-labelledby="fig-flow-t fig-flow-d"><title id="fig-flow-t">Who does what</title><desc id="fig-flow-d">Agents write claims, checks, proofs and planted bugs. A person signs the contract. Your test tools run. Only their reports pass the wall to the CLI, which records them in a ledger and decides: commit, reject, invalid or halt. CI repeats the run on a clean checkout.</desc><defs><marker id="fig-flow-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="ah" d="M0 1.2L10 5L0 8.8z"/></marker><marker id="fig-flow-ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ahb" d="M0 1.2L10 5L0 8.8z"/></marker><pattern id="fig-flow-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hl" x1="0" y1="0" x2="0" y2="7"/></pattern></defs><g data-k="f1"><text class="m" x="52" y="30">WORKSHOP · AGENTS WRITE</text><rect class="pa" x="36" y="48" width="196" height="84"/><g class="ic" transform="translate(50 62) scale(1.1)"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h6M9 16h4"/></g><text class="tb" x="86" y="81">Claims</text><text class="ts" x="50" y="113">.harness/contract.json</text><rect class="pa" x="242" y="48" width="196" height="84"/><g class="ic" transform="translate(256 62) scale(1.1)"><path d="M8 4H5v16h3M16 4h3v16h-3M8.5 12.5l2.5 2.5 4.5-5.5"/></g><text class="tb" x="292" y="81">Checks</text><text class="ts" x="256" y="113">named for the obligation</text><rect class="pa" x="36" y="142" width="196" height="84"/><g class="ic" transform="translate(50 156) scale(1.1)"><path d="M6.5 5l5.5 14 5.5-14M8.7 10.5h6.6"/></g><text class="tb" x="86" y="175">Proofs</text><text class="ts" x="50" y="207">Lean 4 · Verus · Bend</text><rect class="pa" x="242" y="142" width="196" height="84"/><g class="ic" transform="translate(256 156) scale(1.1)"><ellipse cx="12" cy="13.5" rx="4.5" ry="5.5"/><path d="M12 8V5.5M10 6L8.5 4M14 6l1.5-2M7.5 11.5H4M7.6 15.5H4.5M16.5 11.5H20M16.4 15.5h3.1M12 10v9"/></g><text class="tb" x="292" y="175">Planted bugs</text><text class="ts" x="256" y="207">the checks must catch them</text><g class="bal"><circle cx="36" cy="26" r="11"/><text x="36" y="26" dy="0.36em">1</text></g></g><g data-k="f2"><rect class="bp" x="36" y="252" width="402" height="70"/><g class="ic" transform="translate(50 274) scale(1.1)"><path d="M12 2.5l4.5 8.5L12 19l-4.5-8z"/><path d="M12 11.5V19M5 22h14"/><circle cx="12" cy="9.8" r="1.2"/></g><text class="tb" x="88" y="282">A person reads the contract and signs it</text><text class="ts" x="88" y="302">The CLI refuses a signature without a terminal.</text><path class="br" d="M36 287H18V90H34" marker-end="url(#fig-flow-ahb)"/><g class="bal"><circle cx="438" cy="252" r="11"/><text x="438" y="252" dy="0.36em">2</text></g></g><text class="hd" x="36" y="362">agents write; they do not sign and they do not decide</text><g data-k="f3"><text class="m" x="494" y="30">YOUR TEST TOOLS · RUN</text><rect class="pn" x="478" y="48" width="230" height="178"/><g class="ic" transform="translate(490 60) scale(1.1)"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M7 10l3 2.5L7 15M12.5 15H17"/></g><text class="tb" x="526" y="79">Your own commands</text><text class="t" x="492" y="112">pytest · Hypothesis · mutmut</text><text class="t" x="492" y="134">JUnit 5 · jqwik · PIT</text><text class="t" x="492" y="156">Selenium · Playwright</text><text class="t" x="492" y="178">REST Assured · requests</text><text class="t" x="492" y="200">lean · verus · bend</text><g class="bal"><circle cx="478" cy="26" r="11"/><text x="478" y="26" dy="0.36em">3</text></g><path class="ln" d="M438 137L476 137" marker-end="url(#fig-flow-ah)"/></g><text class="hd" x="478" y="250">only what the tools printed</text><text class="hd" x="478" y="269">passes the wall:</text><text class="mk" x="478" y="292">JUnit XML · mutation report</text><text class="mk" x="478" y="310">proof checker exit code</text><rect class="pa" x="742" y="26" width="22" height="91"/><rect x="742" y="26" width="22" height="91" fill="url(#fig-flow-hatch)"/><rect class="pa" x="742" y="157" width="22" height="179"/><rect x="742" y="157" width="22" height="179" fill="url(#fig-flow-hatch)"/><text class="hd" x="753" y="17" text-anchor="middle">the wall</text><path class="ln" d="M708 137L798 137" marker-end="url(#fig-flow-ah)"/><g data-k="f4"><text class="m" x="816" y="30">THE CLI · NO MODEL · NO NETWORK</text><rect class="pa" x="800" y="48" width="150" height="178"/><g class="ic" transform="translate(812 60) scale(1.1)"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 3v18M12 8h4M12 12h4M12 16h4"/></g><text class="tb" x="848" y="79">Ledger</text><text class="ts" x="814" y="108">one record per run,</text><text class="ts" x="814" y="124">bound to the code,</text><text class="ts" x="814" y="140">hash-chained</text><rect class="sl" x="814" y="158" width="122" height="9"/><rect class="sl" x="814" y="173" width="122" height="9"/><rect class="sl" x="814" y="188" width="122" height="9"/><rect class="sl" x="814" y="203" width="122" height="9"/><g class="bal"><circle cx="800" cy="26" r="11"/><text x="800" y="26" dy="0.36em">4</text></g></g><g data-k="f5"><rect class="pn" x="986" y="48" width="154" height="178"/><g transform="translate(1017 62) scale(1.4)"><rect class="brf" x="26.5" y="17" width="11" height="15"/><path class="hv" d="M13 8v48M51 8v48"/><path class="ln" style="stroke-width:2.5" d="M13 17h38M13 32h38M13 47h38M26.5 17v30M37.5 17v30"/></g><text class="tb" x="1063" y="208" text-anchor="middle">The gate decides</text><g class="bal"><circle cx="986" cy="48" r="11"/><text x="986" y="48" dy="0.36em">5</text></g><g class="stamp s-ok" transform="translate(846 286) rotate(-4) scale(0.4)"><rect class="so" x="-92" y="-34" width="184" height="68" rx="6"/><rect class="si" x="-85" y="-27" width="170" height="54" rx="3"/><text class="ss" y="-13">HARNESS GATE</text><text class="sw" y="9">COMMIT</text><text class="ss" y="23">EXIT 0</text></g><g class="stamp s-no" transform="translate(934 286) rotate(3) scale(0.4)"><rect class="so" x="-92" y="-34" width="184" height="68" rx="6"/><rect class="si" x="-85" y="-27" width="170" height="54" rx="3"/><text class="ss" y="-13">HARNESS GATE</text><text class="sw" y="9">REJECT</text><text class="ss" y="23">EXIT 2</text></g><g class="stamp s-in" transform="translate(1022 286) rotate(-2) scale(0.4)"><rect class="so" x="-92" y="-34" width="184" height="68" rx="6"/><rect class="si" x="-85" y="-27" width="170" height="54" rx="3"/><text class="ss" y="-13">HARNESS GATE</text><text class="sw" y="9">INVALID</text><text class="ss" y="23">EXIT 3</text></g><g class="stamp s-ha" transform="translate(1110 286) rotate(4) scale(0.4)"><rect class="so" x="-92" y="-34" width="184" height="68" rx="6"/><rect class="si" x="-85" y="-27" width="170" height="54" rx="3"/><text class="ss" y="-13">HARNESS GATE</text><text class="sw" y="9">HALT</text><text class="ss" y="23">EXIT 5</text></g></g><path class="ln" d="M950 137L984 137" marker-end="url(#fig-flow-ah)"/><g data-k="f6"><rect class="da" x="478" y="348" width="662" height="58"/><g class="ic" transform="translate(492 365) scale(1)"><path d="M4 12a8 8 0 0113.7-5.7L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 01-13.7 5.7L4 15.5M4 20v-4.5h4.5"/></g><text class="tb" x="528" y="372">CI repeats 3 to 5 on a clean checkout</text><text class="ts" x="528" y="392">That run is the gate to trust. An agent's or a laptop's run says where you stand.</text><g class="bal"><circle cx="478" cy="348" r="11"/><text x="478" y="348" dy="0.36em">6</text></g></g></svg></div>
+  <figcaption>Hover or tab through the numbers below to light each part. Only files the test tools wrote cross the wall; nothing an agent says about them does.</figcaption></figure>
+  <ol class="steps cols">
+    <li data-k="f1" tabindex="0"><div><h3>Agents write</h3><p>Claims, the checks that hold them, proofs, and planted bugs. They write files. They decide nothing.</p></div></li>
+    <li data-k="f2" tabindex="0"><div><h3>A person signs</h3><p>One person reads the contract and signs it at a terminal. Any later edit to a claim, an obligation or a hole date voids the signature.</p></div></li>
+    <li data-k="f3" tabindex="0"><div><h3>Your tools run</h3><p>pytest, Maven, PIT, a proof checker: the team's own commands, unchanged.</p></div></li>
+    <li data-k="f4" tabindex="0"><div><h3>The CLI records</h3><p>It stores what each report says, tied to the exact content of the code, in a hash-chained ledger.</p></div></li>
+    <li data-k="f5" tabindex="0"><div><h3>The gate decides</h3><p>A pure function of the contract, the ledger and the settings. Four verdicts, four exit codes.</p></div></li>
+    <li data-k="f6" tabindex="0"><div><h3>CI repeats it</h3><p>On a clean checkout, from its own test run. That is the gate to trust.</p></div></li>
+  </ol>
+</section>
+
+<section class="plate linked" id="grid" aria-labelledby="grid-h">
+  <div class="ph"><p class="eyebrow">Plate II <span class="src"><code>references/01-layers.md</code></span></p><h2 id="grid-h">One grid, two rails</h2><p>Every test answers two questions: where is the claim checked, and how strong is the evidence? Most confusion about the testing pyramid comes from mixing them. A claim gets obligations, and each obligation is one cell.</p></div>
+  <figure class="fig wide"><div class="scroll"><svg class="dw" id="fig-grid" viewBox="0 0 1160 588" role="img" aria-labelledby="fig-grid-t fig-grid-d"><title id="fig-grid-t">One grid, two rails</title><desc id="fig-grid-d">Four scopes (static, logic, service, product) by five depths (hole, policy, example, generated, proven). The testing pyramid is the front view of this grid. Two rails run under every cell: kept cases, which are regression tests, and calibration, which shows the checks can fail.</desc><defs><marker id="fig-grid-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="ah" d="M0 1.2L10 5L0 8.8z"/></marker><marker id="fig-grid-ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ahb" d="M0 1.2L10 5L0 8.8z"/></marker><pattern id="fig-grid-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hl" x1="0" y1="0" x2="0" y2="7"/></pattern></defs><text class="m" x="20" y="24">FRONT · WHERE IT IS CHECKED</text><text class="m" x="340" y="24">SIDE · HOW STRONG THE EVIDENCE</text><path class="da" d="M208 84H340"/><path class="da" d="M240 174H340"/><path class="da" d="M272 264H340"/><path class="da" d="M304 354H340"/><path class="da" d="M304 444H340"/><g data-k="d-hole"><rect class="pa" x="340" y="84" width="160" height="360"/><rect x="340" y="84" width="160" height="360" fill="url(#fig-grid-hatch)"/><rect class="pa" x="352" y="224" width="136" height="80"/><text class="tb" x="420" y="252" text-anchor="middle">not tested yet</text><text class="ts" x="420" y="272" text-anchor="middle">reason · owner · expiry,</text><text class="ts" x="420" y="288" text-anchor="middle">signed by a person</text></g><g data-k="d-policy"><rect class="pa" x="500" y="84" width="160" height="360"/><g class="ic" transform="translate(567 208) scale(1.1)"><circle cx="12" cy="8" r="3.5"/><path d="M5 21c0-4 3-6.5 7-6.5s7 2.5 7 6.5"/></g><text class="tb" x="580" y="260" text-anchor="middle">a person's verdict</text><text class="ts" x="580" y="280" text-anchor="middle">exploratory testing,</text><text class="ts" x="580" y="296" text-anchor="middle">review, sign-off</text></g><g data-k="sc-product d-example"><rect class="pa" x="660" y="84" width="160" height="90"/><text class="tb" x="672" y="116">user-story test</text><text class="ts" x="672" y="136">in a real browser</text><text class="ts" x="672" y="152">Selenium · Playwright</text></g><g data-k="sc-product d-generated"><rect class="pa" x="820" y="84" width="160" height="90"/><text class="tb" x="832" y="116">crawl</text><text class="ts" x="832" y="136">every reachable page</text></g><g data-k="sc-product d-proven"><rect class="da" x="985" y="89" width="150" height="80"/><text class="ts" x="1060" y="133" text-anchor="middle">rare</text></g><g data-k="sc-service d-example"><rect class="pa" x="660" y="174" width="160" height="90"/><text class="tb" x="672" y="206">API test</text><text class="ts" x="672" y="226">integration, contract</text><text class="ts" x="672" y="242">REST Assured · requests</text></g><g data-k="sc-service d-generated"><rect class="pa" x="820" y="174" width="160" height="90"/><text class="tb" x="832" y="206">stateful test</text><text class="ts" x="832" y="226">schema-driven inputs</text></g><g data-k="sc-service d-proven"><rect class="pa" x="980" y="174" width="160" height="90"/><text class="tb" x="992" y="206">model check</text><text class="ts" x="992" y="226">of the protocol</text></g><g data-k="sc-logic d-example"><rect class="pa" x="660" y="264" width="160" height="90"/><text class="tb" x="672" y="296">unit test</text><text class="ts" x="672" y="316">pytest · JUnit 5</text></g><g data-k="sc-logic d-generated"><rect class="pa" x="820" y="264" width="160" height="90"/><text class="tb" x="832" y="296">property test</text><text class="ts" x="832" y="316">metamorphic, fuzz</text><text class="ts" x="832" y="332">Hypothesis · jqwik</text></g><g data-k="sc-logic d-proven"><rect class="pa" x="980" y="264" width="160" height="90"/><text class="tb" x="992" y="296">proof</text><text class="ts" x="992" y="316">Lean 4 · Verus · Bend</text></g><g data-k="sc-static d-example"><rect class="pa" x="660" y="354" width="160" height="90"/><text class="tb" x="672" y="386">analysis</text><text class="ts" x="672" y="406">types · lint · scan</text><text class="ts" x="672" y="422">mypy · ruff · SpotBugs</text></g><g data-k="sc-static d-generated"><rect class="da" x="825" y="359" width="150" height="80"/><text class="ts" x="900" y="403" text-anchor="middle">rare</text></g><g data-k="sc-static d-proven"><rect class="da" x="985" y="359" width="150" height="80"/><text class="ts" x="1060" y="403" text-anchor="middle">rare</text></g><g data-k="d-hole"><rect class="pn" x="340" y="36" width="160" height="48"/><text class="mk" x="376" y="58">hole</text><text class="ts" x="376" y="74">a signed gap</text><g class="bal"><circle cx="358" cy="60" r="11"/><text x="358" y="60" dy="0.36em">5</text></g></g><g data-k="d-policy"><rect class="pn" x="500" y="36" width="160" height="48"/><text class="mk" x="536" y="58">policy</text><text class="ts" x="536" y="74">a person judged it</text><g class="bal"><circle cx="518" cy="60" r="11"/><text x="518" y="60" dy="0.36em">6</text></g></g><g data-k="d-example"><rect class="pn" x="660" y="36" width="160" height="48"/><text class="mk" x="696" y="58">example</text><text class="ts" x="696" y="74">one case, one result</text><g class="bal"><circle cx="678" cy="60" r="11"/><text x="678" y="60" dy="0.36em">7</text></g></g><g data-k="d-generated"><rect class="pn" x="820" y="36" width="160" height="48"/><text class="mk" x="856" y="58">generated</text><text class="ts" x="856" y="74">many inputs, seeded</text><g class="bal"><circle cx="838" cy="60" r="11"/><text x="838" y="60" dy="0.36em">8</text></g></g><g data-k="d-proven"><rect class="pn" x="980" y="36" width="160" height="48"/><text class="mk" x="1016" y="58">proven</text><text class="ts" x="1016" y="74">all inputs</text><g class="bal"><circle cx="998" cy="60" r="11"/><text x="998" y="60" dy="0.36em">9</text></g></g><g data-k="sc-product"><rect class="pn" x="112" y="84" width="96" height="90"/><text class="mk" x="160" y="126" text-anchor="middle">product</text><text class="ts" x="160" y="144" text-anchor="middle">through the UI</text><g class="bal"><circle cx="112" cy="84" r="11"/><text x="112" y="84" dy="0.36em">4</text></g></g><g data-k="sc-service"><rect class="pn" x="80" y="174" width="160" height="90"/><text class="mk" x="160" y="216" text-anchor="middle">service</text><text class="ts" x="160" y="234" text-anchor="middle">one deployable + real DB</text><g class="bal"><circle cx="80" cy="174" r="11"/><text x="80" y="174" dy="0.36em">3</text></g></g><g data-k="sc-logic"><rect class="pn" x="48" y="264" width="224" height="90"/><text class="mk" x="160" y="306" text-anchor="middle">logic</text><text class="ts" x="160" y="324" text-anchor="middle">one function or module</text><g class="bal"><circle cx="48" cy="264" r="11"/><text x="48" y="264" dy="0.36em">2</text></g></g><g data-k="sc-static"><rect class="pa" x="16" y="354" width="288" height="90"/><rect x="16" y="354" width="288" height="90" fill="url(#fig-grid-hatch)" opacity=".45"/><rect class="pa" x="84" y="374" width="152" height="52" style="stroke-width:0"/><text class="mk" x="160" y="396" text-anchor="middle">static</text><text class="ts" x="160" y="414" text-anchor="middle">nothing runs</text><g class="bal"><circle cx="16" cy="354" r="11"/><text x="16" y="354" dy="0.36em">1</text></g></g><rect class="sl" x="356" y="474" width="8" height="64"/><rect class="sl" x="396" y="474" width="8" height="64"/><rect class="sl" x="436" y="474" width="8" height="64"/><rect class="sl" x="476" y="474" width="8" height="64"/><rect class="sl" x="516" y="474" width="8" height="64"/><rect class="sl" x="556" y="474" width="8" height="64"/><rect class="sl" x="596" y="474" width="8" height="64"/><rect class="sl" x="636" y="474" width="8" height="64"/><rect class="sl" x="676" y="474" width="8" height="64"/><rect class="sl" x="716" y="474" width="8" height="64"/><rect class="sl" x="756" y="474" width="8" height="64"/><rect class="sl" x="796" y="474" width="8" height="64"/><rect class="sl" x="836" y="474" width="8" height="64"/><rect class="sl" x="876" y="474" width="8" height="64"/><rect class="sl" x="916" y="474" width="8" height="64"/><rect class="sl" x="956" y="474" width="8" height="64"/><rect class="sl" x="996" y="474" width="8" height="64"/><rect class="sl" x="1036" y="474" width="8" height="64"/><rect class="sl" x="1076" y="474" width="8" height="64"/><rect class="sl" x="1116" y="474" width="8" height="64"/><path class="da" d="M420 444V474"/><path class="da" d="M580 444V474"/><path class="da" d="M740 444V474"/><path class="da" d="M900 444V474"/><path class="da" d="M1060 444V474"/><g data-k="r-kept"><path class="hv" d="M340 484H1140"/><text class="tb" x="312" y="481" text-anchor="end">kept (regression)</text><text class="ts" x="312" y="497" text-anchor="end">every confirmed failure, rerun for ever</text><g class="bal"><circle cx="340" cy="484" r="11"/><text x="340" y="484" dy="0.36em">10</text></g></g><g data-k="r-calibration"><path class="hv" d="M340 528H1140"/><text class="tb" x="312" y="525" text-anchor="end">calibration</text><text class="ts" x="312" y="541" text-anchor="end">every check must be able to fail</text><g class="bal"><circle cx="340" cy="528" r="11"/><text x="340" y="528" dy="0.36em">11</text></g></g><text class="hd" x="340" y="570">The pyramid is this grid seen from the front. Depth is the axis it leaves out.</text></svg></div>
+  <figcaption>Regression is not a layer. It is the first rail, and it runs under every cell. So does calibration.</figcaption></figure>
+  <div class="three">
+    <div><p class="group">Where: scope</p><ol class="steps">
+      <li data-k="sc-static" tabindex="0"><div><h3><code>static</code></h3><p>Nothing runs: types, lints, scans.</p></div></li>
+      <li data-k="sc-logic" tabindex="0"><div><h3><code>logic</code></h3><p>One function or module, in-process. You may know it as a unit test.</p></div></li>
+      <li data-k="sc-service" tabindex="0"><div><h3><code>service</code></h3><p>One deployable with its real database, queue and API: backend, API, integration and contract tests.</p></div></li>
+      <li data-k="sc-product" tabindex="0"><div><h3><code>product</code></h3><p>The whole system through its user interface: UI and end-to-end tests written from user stories.</p></div></li>
+    </ol></div>
+    <div><p class="group">How strongly: depth</p><ol class="steps" start="5" style="counter-reset:s 4">
+      <li data-k="d-hole" tabindex="0"><div><h3><code>hole</code></h3><p>No evidence. A signed gap with a reason, an owner and an expiry date. When the date passes, it fails the gate.</p></div></li>
+      <li data-k="d-policy" tabindex="0"><div><h3><code>policy</code></h3><p>A named person judged it: exploratory testing, review.</p></div></li>
+      <li data-k="d-example" tabindex="0"><div><h3><code>example</code></h3><p>One input, one expected result.</p></div></li>
+      <li data-k="d-generated" tabindex="0"><div><h3><code>generated</code></h3><p>A rule checked on many generated inputs, with the seed recorded: property-based, metamorphic, fuzz.</p></div></li>
+      <li data-k="d-proven" tabindex="0"><div><h3><code>proven</code></h3><p>A checker verified the rule for all inputs of a named subject: Lean 4, Verus, Bend.</p></div></li>
+    </ol></div>
+    <div><p class="group">Beside every cell: rails</p><ol class="steps" start="10" style="counter-reset:s 9">
+      <li data-k="r-kept" tabindex="0"><div><h3>Kept</h3><p>Every confirmed failure becomes a kept case <code>K1</code>, <code>K2</code> … and must pass on every later change. This is regression testing.</p></div></li>
+      <li data-k="r-calibration" tabindex="0"><div><h3>Calibration</h3><p>A new check fails before the change (fail-first), or kills a planted bug (mutation). A test that cannot fail is not a test.</p></div></li>
+    </ol></div>
+  </div>
+</section>
+
+<section class="plate" id="install" aria-labelledby="install-h">
+  <div class="ph"><p class="eyebrow">Plate III <span class="src"><code>tools/install.mjs</code><code>references/09-ci-and-agents.md</code></span></p><h2 id="install-h">Put it where your agent looks</h2><p>The skill is one folder. It follows the open Agent Skills format, so the same folder works for every agent that reads skills.</p></div>
+  <div data-tabs="install">
+    <div role="tablist" aria-label="Agent">
+      <button role="tab" id="t-copilot" aria-controls="p-copilot" type="button">GitHub Copilot</button>
+      <button role="tab" id="t-claude" aria-controls="p-claude" type="button">Claude</button>
+      <button role="tab" id="t-other" aria-controls="p-other" type="button">Other agents</button>
+    </div>
+    <div class="panel" id="p-copilot" role="tabpanel" aria-labelledby="t-copilot">
+      <h3 class="ptitle">GitHub Copilot</h3>
+      <ol class="steps">
+        <li><div><h3>Clone this repository beside yours</h3><pre class="cmd"><code>git clone https://github.com/manutej/agentic-test-harness</code></pre></div></li>
+        <li><div><h3>Install into your repository</h3><pre class="cmd"><code>node agentic-test-harness/tools/install.mjs --target copilot --dest /path/to/your/repo</code></pre><p>It writes <code>.github/skills/test-harness/</code> (the skill), <code>.github/agents/</code> (two custom agents) and <code>.github/prompts/</code> (three prompt files).</p></div></li>
+        <li><div><h3>Commit those folders</h3><p>Teammates and the Copilot cloud agent get the skill from the repository.</p></div></li>
+        <li><div><h3>Ask</h3><p>“Start the test harness for this story: …” In VS Code, Visual Studio or a JetBrains IDE, <code>/harness-start</code> does the same.</p></div></li>
+      </ol>
+      <p class="note">With GitHub CLI 2.90 or later (<code>gh skill</code> is in preview) you can install the skill folder alone, without the custom agents and prompt files: <code>gh skill install manutej/agentic-test-harness test-harness</code></p>
+    </div>
+    <div class="panel" id="p-claude" role="tabpanel" aria-labelledby="t-claude">
+      <h3 class="ptitle">Claude</h3>
+      <ol class="steps">
+        <li><div><h3>Add the marketplace</h3><pre class="cmd"><code>/plugin marketplace add manutej/agentic-test-harness</code></pre></div></li>
+        <li><div><h3>Install the plugin</h3><pre class="cmd"><code>/plugin install agentic-test-harness@agentic-test-harness</code></pre><p>The plugin carries the same skill and five role agents: planner, author, prover, breaker and reviewer.</p></div></li>
+      </ol>
+      <p class="note">Without the plugin: <code>node tools/install.mjs --target claude --dest /path/to/your/repo</code> writes <code>.claude/skills/test-harness/</code> and the role agents to <code>.claude/agents/</code>.</p>
+    </div>
+    <div class="panel" id="p-other" role="tabpanel" aria-labelledby="t-other">
+      <h3 class="ptitle">Other agents</h3>
+      <div class="scroll"><table>
+        <thead><tr><th><code>--target</code></th><th>In a repository</th><th>With <code>--scope user</code></th></tr></thead>
+        <tbody>
+          <tr><td><code>copilot</code></td><td><code>.github/skills/test-harness/</code></td><td><code>~/.copilot/skills/test-harness/</code></td></tr>
+          <tr><td><code>claude</code></td><td><code>.claude/skills/test-harness/</code></td><td><code>~/.claude/skills/test-harness/</code></td></tr>
+          <tr><td><code>agents</code>, <code>codex</code></td><td><code>.agents/skills/test-harness/</code></td><td><code>~/.agents/skills/test-harness/</code></td></tr>
+          <tr><td><code>cursor</code></td><td><code>.cursor/skills/test-harness/</code></td><td><code>~/.cursor/skills/test-harness/</code></td></tr>
+          <tr><td><code>gemini</code></td><td><code>.gemini/skills/test-harness/</code></td><td><code>~/.gemini/skills/test-harness/</code></td></tr>
+          <tr><td><code>all</code></td><td colspan="2">every folder above</td></tr>
+        </tbody>
+      </table></div>
+      <p class="note"><code>--link</code> links the folder instead of copying it. <code>--dry-run</code> prints what would be written.</p>
+    </div>
+  </div>
+  <div class="ph"><h3>Then, by hand or by agent</h3></div>
+  <pre class="cmd"><code><span class="c"># one alias, from anywhere inside your repository</span>
+alias harness='node &quot;$(git rev-parse --show-toplevel)/.github/skills/test-harness/scripts/harness.mjs&quot;'
+
+harness help
+harness init      # creates .harness/ at the top of the repository and says whether it found any tests</code></pre>
+</section>
+
+<section class="plate linked" id="loop" aria-labelledby="loop-h">
+  <div class="ph"><p class="eyebrow">Plate IV <span class="src"><code>SKILL.md</code></span></p><h2 id="loop-h">The loop</h2><p>Nine steps for one story. Two of them belong to someone other than the agent that writes the checks, and two belong to the CLI.</p></div>
+  <div class="beside">
+    <ol class="steps">
+      <li data-k="s1" tabindex="0"><div><h3>Frame<span class="who agent">the agent</span></h3><p>Write the story and its claims in <code>.harness/contract.json</code>: one claim per promise, each with obligations. Validate, then read the map.</p><pre class="cmd"><code>harness init
+harness check
+harness map</code></pre></div></li>
+      <li data-k="s2" tabindex="0"><div><h3>Search before you write<span class="who agent">the agent</span></h3><p>Look for a pattern, relation or generator that already exists. Cite it as <code>"uses"</code>, or say <code>"novel"</code> and why nothing fit.</p><pre class="cmd"><code>harness reuse search booking overlap</code></pre></div></li>
+      <li data-k="s3" tabindex="0"><div><h3>Stop for a person<span class="who other">a person</span></h3><p>A person reads the contract and signs. An agent does not sign and does not look for a way around it.</p><pre class="cmd"><code>harness sign --by &quot;Your Name&quot;</code></pre></div></li>
+      <li data-k="s4" tabindex="0"><div><h3>Write the checks<span class="who agent">the agent</span></h3><p>Name each test for the obligation it holds. Expected values come from the contract, never from output just observed.</p><pre class="cmd"><code>test_C1_b__overlap_is_symmetric      # Python
+C1_b__overlapIsSymmetric             # Java</code></pre></div></li>
+      <li data-k="s5" tabindex="0"><div><h3>Run and record<span class="who cli">your tools, then the CLI</span></h3><p>Run the team's own test command into an empty report folder, then record the report. Record failures too.</p><pre class="cmd"><code>harness record --format junit --file reports/pytest.xml \
+  --seed 20261207 --author &quot;who wrote the checks&quot;</code></pre></div></li>
+      <li data-k="s6" tabindex="0"><div><h3>Calibrate<span class="who agent">the agent and your tools</span></h3><p>Show the checks can fail: a fail-first run for new checks, or a mutation report.</p><pre class="cmd"><code>harness record --format mutation-pit --file target/pit-reports/mutations.xml</code></pre></div></li>
+      <li data-k="s7" tabindex="0"><div><h3>Review, by someone else<span class="who other">someone else</span></h3><p>A different agent or person, started fresh, scores the work. A reviewer who wrote the checks does not count.</p><pre class="cmd"><code>harness record --format review --lens claim-coverage \
+  --score 0.85 --confidence 0.8 --reviewer &quot;reviewer-agent&quot;</code></pre></div></li>
+      <li data-k="s8" tabindex="0"><div><h3>Gate<span class="who cli">the CLI</span></h3><p>Read <code>.harness/GATE.md</code> and report its decision, its failures and its “did not establish” list, in that order.</p><pre class="cmd"><code>harness gate</code></pre></div></li>
+      <li data-k="s9" tabindex="0"><div><h3>Capture<span class="who agent">the agent</span></h3><p>A confirmed failure becomes a kept case. A lesson becomes a pack item the next story finds at step 2.</p><pre class="cmd"><code>harness keep add --title &quot;back-to-back slots are not a double booking&quot;
+harness capture --kind lesson ...
+harness index</code></pre></div></li>
+    </ol>
+    <figure class="fig mid"><div class="scroll"><svg class="dw" id="fig-loop" viewBox="0 0 960 624" role="img" aria-labelledby="fig-loop-t fig-loop-d"><title id="fig-loop-t">The loop: nine steps for one story</title><desc id="fig-loop-d">1. Frame: agent writes the contract. 2. Search before you write: agent reuses the pack. 3. Stop for a person: a person, at a terminal. 4. Write the checks: agent, named for obligations. 5. Run and record: your tools, then the CLI. 6. Calibrate: fail-first or mutation. 7. Review, by someone else: someone who did not write it. 8. Gate: the CLI decides. 9. Capture: agent keeps what was learned. What step 9 captures is found by the next story at step 2.</desc><defs><marker id="fig-loop-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="ah" d="M0 1.2L10 5L0 8.8z"/></marker><marker id="fig-loop-ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ahb" d="M0 1.2L10 5L0 8.8z"/></marker><pattern id="fig-loop-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hl" x1="0" y1="0" x2="0" y2="7"/></pattern></defs><ellipse class="ln" cx="480" cy="326" rx="250" ry="212"/><path class="ln" transform="translate(565.5 126.8) rotate(17.2)" d="M-5 -5L4 0L-5 5"/><path class="ln" transform="translate(696.5 220) rotate(55.8)" d="M-5 -5L4 0L-5 5"/><path class="ln" transform="translate(726.2 362.8) rotate(101.7)" d="M-5 -5L4 0L-5 5"/><path class="ln" transform="translate(640.7 488.4) rotate(144.6)" d="M-5 -5L4 0L-5 5"/><path class="ln" transform="translate(480 538) rotate(180)" d="M-5 -5L4 0L-5 5"/><path class="ln" transform="translate(319.3 488.4) rotate(-144.6)" d="M-5 -5L4 0L-5 5"/><path class="ln" transform="translate(233.8 362.8) rotate(-101.7)" d="M-5 -5L4 0L-5 5"/><path class="ln" transform="translate(263.5 220) rotate(-55.8)" d="M-5 -5L4 0L-5 5"/><path class="ln" transform="translate(394.5 126.8) rotate(-17.2)" d="M-5 -5L4 0L-5 5"/><path class="bd" d="M349.3 171.6Q480 267.6 606.7 173.6" marker-end="url(#fig-loop-ahb)"/><text class="hd" x="480" y="247.6" text-anchor="middle">the next story finds it at step 2</text><g data-k="s1"><circle class="sta" cx="480" cy="114" r="30"/><g class="ic" transform="translate(465 99) scale(1.3)"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h6M9 16h4"/></g><g class="bal"><circle cx="455" cy="89" r="11"/><text x="455" y="89" dy="0.36em">1</text></g><text class="lt" x="480" y="50" text-anchor="middle">Frame</text><text class="ls" x="480" y="68" text-anchor="middle">agent writes the contract</text></g><g data-k="s2"><circle class="sta" cx="640.7" cy="163.6" r="30"/><g class="ic" transform="translate(625.7 148.6) scale(1.3)"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></g><g class="bal"><circle cx="615.7" cy="138.6" r="11"/><text x="615.7" y="138.6" dy="0.36em">2</text></g><text class="lt" x="684.7" y="161.6">Search before you write</text><text class="ls" x="684.7" y="179.6">agent reuses the pack</text></g><g data-k="s3"><circle class="br" style="stroke-width:1" cx="726.2" cy="289.2" r="35"/><circle class="bp" cx="726.2" cy="289.2" r="30"/><g class="ic" transform="translate(711.2 274.2) scale(1.3)"><path d="M12 2.5l4.5 8.5L12 19l-4.5-8z"/><path d="M12 11.5V19M5 22h14"/><circle cx="12" cy="9.8" r="1.2"/></g><g class="bal"><circle cx="701.2" cy="264.2" r="11"/><text x="701.2" y="264.2" dy="0.36em">3</text></g><text class="lt" x="770.2" y="287.2">Stop for a person</text><text class="ls" x="770.2" y="305.2">a person, at a terminal</text></g><g data-k="s4"><circle class="sta" cx="696.5" cy="432" r="30"/><g class="ic" transform="translate(681.5 417) scale(1.3)"><path d="M8 4H5v16h3M16 4h3v16h-3M8.5 12.5l2.5 2.5 4.5-5.5"/></g><g class="bal"><circle cx="671.5" cy="407" r="11"/><text x="671.5" y="407" dy="0.36em">4</text></g><text class="lt" x="740.5" y="430">Write the checks</text><text class="ls" x="740.5" y="448">agent, named for obligations</text></g><g data-k="s5"><circle class="stc" cx="565.5" cy="525.2" r="30"/><g class="ic" transform="translate(550.5 510.2) scale(1.3)"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 3v18M12 8h4M12 12h4M12 16h4"/></g><g class="bal"><circle cx="540.5" cy="500.2" r="11"/><text x="540.5" y="500.2" dy="0.36em">5</text></g><text class="lt" x="609.5" y="547.6">Run and record</text><text class="ls" x="609.5" y="565.6">your tools, then the CLI</text></g><g data-k="s6"><circle class="sta" cx="394.5" cy="525.2" r="30"/><g class="ic" transform="translate(379.5 510.2) scale(1.3)"><ellipse cx="12" cy="13.5" rx="4.5" ry="5.5"/><path d="M12 8V5.5M10 6L8.5 4M14 6l1.5-2M7.5 11.5H4M7.6 15.5H4.5M16.5 11.5H20M16.4 15.5h3.1M12 10v9"/></g><g class="bal"><circle cx="369.5" cy="500.2" r="11"/><text x="369.5" y="500.2" dy="0.36em">6</text></g><text class="lt" x="350.5" y="547.6" text-anchor="end">Calibrate</text><text class="ls" x="350.5" y="565.6" text-anchor="end">fail-first or mutation</text></g><g data-k="s7"><circle class="br" style="stroke-width:1" cx="263.5" cy="432" r="35"/><circle class="bp" cx="263.5" cy="432" r="30"/><g class="ic" transform="translate(248.5 417) scale(1.3)"><path d="M2.5 12s3.5-5.5 9.5-5.5 9.5 5.5 9.5 5.5-3.5 5.5-9.5 5.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/></g><g class="bal"><circle cx="238.5" cy="407" r="11"/><text x="238.5" y="407" dy="0.36em">7</text></g><text class="lt" x="219.5" y="430" text-anchor="end">Review, by someone else</text><text class="ls" x="219.5" y="448" text-anchor="end">someone who did not write it</text></g><g data-k="s8"><circle class="stc" cx="233.8" cy="289.2" r="30"/><g class="ic" transform="translate(218.8 274.2) scale(1.3)"><path d="M5 3v18M19 3v18M5 7h14M5 12h14M5 17h14M9.7 7v10M14.3 7v10"/></g><g class="bal"><circle cx="208.8" cy="264.2" r="11"/><text x="208.8" y="264.2" dy="0.36em">8</text></g><text class="lt" x="189.8" y="287.2" text-anchor="end">Gate</text><text class="ls" x="189.8" y="305.2" text-anchor="end">the CLI decides</text></g><g data-k="s9"><circle class="sta" cx="319.3" cy="163.6" r="30"/><g class="ic" transform="translate(304.3 148.6) scale(1.3)"><path d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v9"/></g><g class="bal"><circle cx="294.3" cy="138.6" r="11"/><text x="294.3" y="138.6" dy="0.36em">9</text></g><text class="lt" x="275.3" y="161.6" text-anchor="end">Capture</text><text class="ls" x="275.3" y="179.6" text-anchor="end">agent keeps what was learned</text></g><text class="d" x="480" y="348" text-anchor="middle">one story</text><text class="ls" x="480" y="372" text-anchor="middle">from the first claim to the kept lesson</text><circle class="sta" cx="320" cy="404" r="7" /><text class="ls" x="336" y="408.5">the agent</text><circle class="br" style="stroke-width:1" cx="428" cy="404" r="10"/><circle class="bp" cx="428" cy="404" r="7" /><text class="ls" x="444" y="408.5">someone else</text><circle class="stc" cx="564" cy="404" r="7" style="stroke-width:2.5"/><text class="ls" x="580" y="408.5">the CLI</text></svg></div>
+    <figcaption>The dashed line is what makes the work compound: what one story captures, the next story finds before it writes anything.</figcaption></figure>
+  </div>
+</section>
+
+<section class="plate linked" id="from-zero" aria-labelledby="from-zero-h">
+  <div class="ph"><p class="eyebrow">Plate V <span class="src"><code>references/11-starting-from-zero.md</code></span></p><h2 id="from-zero-h">No tests yet? Start here</h2><p>The harness does not need a test suite. It needs one claim. A repository with no tests is where it helps most, because the first thing it produces is an honest map of what is not checked. Do not try to cover everything: coverage written in a hurry looks like safety and holds nothing.</p></div>
+  <div class="beside">
+    <ol class="steps">
+      <li><div><h3>Pick one thing that must not break</h3><p>One user story, one calculation, one endpoint. If you cannot choose, pick what broke last.</p></div></li>
+      <li><div><h3>Give the code a test runner</h3><pre class="cmd"><code>pip install pytest hypothesis          # Python
+<span class="c"># Java: add junit-jupiter and jqwik as test dependencies</span></code></pre></div></li>
+      <li><div><h3>Run <code>harness init</code></h3><p>From any folder. It creates <code>.harness/</code> at the top, says “No tests found”, and names the next commands.</p></div></li>
+      <li data-k="z-claims" tabindex="0"><div><h3>Write one to three claims</h3><p>One sentence each, that could be shown false.</p></div></li>
+      <li data-k="z-holes" tabindex="0"><div><h3>Write down what you are not checking</h3><p>Every area you know is untested becomes an obligation with <code>"depth": "hole"</code>, a reason, an owner and a date. This is the step people skip. Without it the gate would be green over code nobody has looked at.</p></div></li>
+      <li data-k="z-checks" tabindex="0"><div><h3>Search the pack, then write the first checks</h3><p>One example per claim, with the expected value taken from the story. One generated rule where the claim is a rule.</p></div></li>
+      <li data-k="z-sign" tabindex="0"><div><h3>A person signs</h3></div></li>
+      <li data-k="z-gate" tabindex="0"><div><h3>Run, record, gate</h3><p>The gate commits with a long “did not establish” list. That list is the plan.</p></div></li>
+    </ol>
+    <div class="plate">
+      <figure class="fig mid"><div class="scroll"><svg class="dw" id="fig-zero" viewBox="0 0 760 486" role="img" aria-labelledby="fig-zero-t fig-zero-d"><title id="fig-zero-t">Day one in a codebase with no tests</title><desc id="fig-zero-d">An example map: one claim checked by an example and a generated rule at the logic scope, and three signed holes at product, service and static. A person signs, and the gate commits while listing what it did not establish.</desc><defs><marker id="fig-zero-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="ah" d="M0 1.2L10 5L0 8.8z"/></marker><marker id="fig-zero-ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ahb" d="M0 1.2L10 5L0 8.8z"/></marker><pattern id="fig-zero-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hl" x1="0" y1="0" x2="0" y2="7"/></pattern></defs><text class="m" x="20" y="26">AN EXAMPLE · AN INVOICING MODULE ON ITS FIRST DAY</text><text class="m" x="189" y="74" text-anchor="middle">HOLE</text><text class="m" x="307" y="74" text-anchor="middle">POLICY</text><text class="m" x="425" y="74" text-anchor="middle">EXAMPLE</text><text class="m" x="543" y="74" text-anchor="middle">GENERATED</text><text class="m" x="661" y="74" text-anchor="middle">PROVEN</text><text class="mk" x="118" y="123" text-anchor="end">product</text><rect class="th" x="130" y="88" width="118" height="62"/><rect class="th" x="248" y="88" width="118" height="62"/><rect class="th" x="366" y="88" width="118" height="62"/><rect class="th" x="484" y="88" width="118" height="62"/><rect class="th" x="602" y="88" width="118" height="62"/><text class="mk" x="118" y="185" text-anchor="end">service</text><rect class="th" x="130" y="150" width="118" height="62"/><rect class="th" x="248" y="150" width="118" height="62"/><rect class="th" x="366" y="150" width="118" height="62"/><rect class="th" x="484" y="150" width="118" height="62"/><rect class="th" x="602" y="150" width="118" height="62"/><text class="mk" x="118" y="247" text-anchor="end">logic</text><rect class="th" x="130" y="212" width="118" height="62"/><rect class="th" x="248" y="212" width="118" height="62"/><rect class="th" x="366" y="212" width="118" height="62"/><rect class="th" x="484" y="212" width="118" height="62"/><rect class="th" x="602" y="212" width="118" height="62"/><text class="mk" x="118" y="309" text-anchor="end">static</text><rect class="th" x="130" y="274" width="118" height="62"/><rect class="th" x="248" y="274" width="118" height="62"/><rect class="th" x="366" y="274" width="118" height="62"/><rect class="th" x="484" y="274" width="118" height="62"/><rect class="th" x="602" y="274" width="118" height="62"/><g data-k="z-holes z-claims"><rect class="pa" x="144" y="103" width="90" height="32"/><rect x="144" y="103" width="90" height="32" fill="url(#fig-zero-hatch)"/><rect class="pa" x="160" y="109" width="58" height="20" style="stroke-width:0"/><text class="mk" x="189" y="124" text-anchor="middle">C1.h</text><rect class="pa" x="144" y="165" width="90" height="32"/><rect x="144" y="165" width="90" height="32" fill="url(#fig-zero-hatch)"/><rect class="pa" x="160" y="171" width="58" height="20" style="stroke-width:0"/><text class="mk" x="189" y="186" text-anchor="middle">C2.h</text><rect class="pa" x="144" y="289" width="90" height="32"/><rect x="144" y="289" width="90" height="32" fill="url(#fig-zero-hatch)"/><rect class="pa" x="160" y="295" width="58" height="20" style="stroke-width:0"/><text class="mk" x="189" y="310" text-anchor="middle">C3.h</text></g><g data-k="z-checks z-claims"><rect class="bp" x="380" y="227" width="90" height="32"/><text class="mk" x="392" y="248">C1.a</text><path class="br" d="M442 244l5 5 10-12"/><rect class="bp" x="498" y="227" width="90" height="32"/><text class="mk" x="510" y="248">C1.b</text><path class="br" d="M560 244l5 5 10-12"/></g><path class="da" d="M189 336V358"/><text class="hd" x="130" y="376">the list of holes is the plan</text><path class="da" d="M425 264v124"/><text class="hd" x="435" y="402">start here: one example, one rule</text><g data-k="z-sign"><path class="br" d="M130 440h230"/><g class="ic" transform="translate(366 418) scale(0.9)"><path d="M12 2.5l4.5 8.5L12 19l-4.5-8z"/><path d="M12 11.5V19M5 22h14"/><circle cx="12" cy="9.8" r="1.2"/></g><text class="ts" x="130" y="456">a person reads the contract and signs</text></g><g data-k="z-gate"><g class="stamp s-ok" transform="translate(612 432) rotate(-4) scale(0.6)"><rect class="so" x="-92" y="-34" width="184" height="68" rx="6"/><rect class="si" x="-85" y="-27" width="170" height="54" rx="3"/><text class="ss" y="-13">HARNESS GATE</text><text class="sw" y="9">COMMIT</text><text class="ss" y="23">EXIT 0</text></g><text class="ts" x="612" y="472" text-anchor="middle">and lists what it did not establish</text></g></svg></div>
+      <figcaption>An invented example. Two checks and three signed holes are an honest first day.</figcaption></figure>
+      <div class="card"><h3><svg class="dw ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g class="ic"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 3v18M12 8h4M12 12h4M12 16h4"/></g></svg>When nobody knows what the code should do</h3>
+        <p>Old code often has no specification. Then the first tests record what the code does today, and a person reads the recording and accepts it. Mark it for what it is: <code>"oracle": "recorded"</code> with <code>"approved_by"</code>. A recording detects change, not correctness. Replace it with stated rules as you learn them.</p>
+        <pre class="cmd"><code>harness reuse show core/characterisation-first</code></pre></div>
+      <div class="two">
+        <div class="do"><h3>An agent should</h3><ul><li>Propose three candidate claims and stop for a person.</li><li>Mark what it inferred from the code alone as a candidate claim or a recorded oracle.</li><li>Write holes for what it saw and did not test.</li></ul></div>
+        <div class="dont"><h3>An agent should not</h3><ul><li>Generate a test file for every source file.</li><li>Take an expected value from output it just observed.</li><li>Turn a red gate green by loosening the settings.</li></ul></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="plate" id="languages" aria-labelledby="languages-h">
+  <div class="ph"><p class="eyebrow">Plate VI <span class="src"><code>references/04-python.md</code><code>references/05-java.md</code><code>examples/</code></span></p><h2 id="languages-h">Python and Java</h2><p>The same story, the same contract, two languages. The name of a test cites the obligation it holds. The code below is from the two worked examples in the repository.</p></div>
+  <div data-tabs="language">
+    <div role="tablist" aria-label="Language">
+      <button role="tab" id="t-python" aria-controls="p-python" type="button">Python</button>
+      <button role="tab" id="t-java" aria-controls="p-java" type="button">Java</button>
+    </div>
+    <div class="panel" id="p-python" role="tabpanel" aria-labelledby="t-python">
+      <h3 class="ptitle">Python: pytest, Hypothesis, mutmut</h3>
+      <ol class="steps">
+        <li><div><h3>Name the test for its obligation</h3><pre class="cmd"><code>def test_C1_a__an_overlapping_slot_is_rejected():
+    booked = reserve([], Slot(540, 600))  # 9:00-10:00
+    with pytest.raises(DoubleBooking):
+        reserve(booked, Slot(570, 630))  # 9:30-10:30
+
+
+@given(slots, slots)
+def test_C1_b__overlap_is_symmetric(a, b):
+    assert overlaps(a, b) == overlaps(b, a)</code></pre></div></li>
+        <li><div><h3>Run into a folder Git ignores, with a fixed seed</h3><pre class="cmd"><code>pytest --junitxml=reports/pytest.xml --hypothesis-seed=20261207</code></pre></div></li>
+        <li><div><h3>Record what pytest printed</h3><pre class="cmd"><code>harness record --format junit --file reports/pytest.xml --seed 20261207 --author &quot;who wrote the checks&quot;</code></pre></div></li>
+        <li><div><h3>Calibrate</h3><pre class="cmd"><code>mutmut run
+harness record --format mutation-summary --killed 41 --survived 6 --tool mutmut --scope &quot;booking/&quot;</code></pre><p>The numbers are the totals mutmut prints. Its report formats differ between versions, so the harness takes the counts.</p></div></li>
+      </ol>
+    </div>
+    <div class="panel" id="p-java" role="tabpanel" aria-labelledby="t-java">
+      <h3 class="ptitle">Java: JUnit 5, jqwik, PIT</h3>
+      <ol class="steps">
+        <li><div><h3>Name the test for its obligation</h3><pre class="cmd"><code>@Example
+void C1_a__anOverlappingSlotIsRejected() {
+    List&lt;Slot&gt; booked = Slots.reserve(List.of(), new Slot(540, 600)); // 9:00-10:00
+    assertThrows(DoubleBookingException.class, () -&gt; Slots.reserve(booked, new Slot(570, 630)));
+}
+
+@Property(seed = &quot;20261207&quot;)
+boolean C1_b__overlapIsSymmetric(@ForAll(&quot;slots&quot;) Slot a, @ForAll(&quot;slots&quot;) Slot b) {
+    return Slots.overlaps(a, b) == Slots.overlaps(b, a);
+}</code></pre></div></li>
+        <li><div><h3>Run</h3><pre class="cmd"><code>mvn -q clean test</code></pre></div></li>
+        <li><div><h3>Record the Surefire reports</h3><pre class="cmd"><code>harness record --format junit --file target/surefire-reports --seed 20261207 --author &quot;who wrote the checks&quot;</code></pre></div></li>
+        <li><div><h3>Calibrate with PIT</h3><pre class="cmd"><code>mvn -q test-compile org.pitest:pitest-maven:mutationCoverage
+harness record --format mutation-pit --file target/pit-reports/mutations.xml --tool pitest --scope all</code></pre></div></li>
+      </ol>
+      <p class="note">The Java readers are tested on hand-written Surefire, Gradle and PIT reports. The CI job <code>java-example</code> is their first run against a real Maven build.</p>
+    </div>
+  </div>
+</section>
+
+<section class="plate" id="verdict" aria-labelledby="verdict-h">
+  <div class="ph"><p class="eyebrow">Plate VII <span class="src"><code>references/02-the-run.md</code><code>README.md</code></span></p><h2 id="verdict-h">Reading the verdict</h2><p><code>harness gate</code> prints one of four words, exits with its code, and writes the full report to <code>.harness/GATE.md</code>. Exit 1 is reserved for an error in the CLI itself.</p></div>
+  <div class="cards">
+    <div class="card verdict"><svg class="dw" viewBox="-104 -46 208 92" width="190" role="img" aria-label="COMMIT, exit 0"><g class="stamp s-ok" transform="translate(0 0) rotate(-4) scale(1)"><rect class="so" x="-92" y="-34" width="184" height="68" rx="6"/><rect class="si" x="-85" y="-27" width="170" height="54" rx="3"/><text class="ss" y="-13">HARNESS GATE</text><text class="sw" y="9">COMMIT</text><text class="ss" y="23">EXIT 0</text></g></svg><p><b>Exit 0.</b> Nothing recorded contradicts the signed claims.</p></div>
+    <div class="card verdict"><svg class="dw" viewBox="-104 -46 208 92" width="190" role="img" aria-label="REJECT, exit 2"><g class="stamp s-no" transform="translate(0 0) rotate(3) scale(1)"><rect class="so" x="-92" y="-34" width="184" height="68" rx="6"/><rect class="si" x="-85" y="-27" width="170" height="54" rx="3"/><text class="ss" y="-13">HARNESS GATE</text><text class="sw" y="9">REJECT</text><text class="ss" y="23">EXIT 2</text></g></svg><p><b>Exit 2.</b> A check failed, or has no evidence for this code.</p></div>
+    <div class="card verdict"><svg class="dw" viewBox="-104 -46 208 92" width="190" role="img" aria-label="INVALID, exit 3"><g class="stamp s-in" transform="translate(0 0) rotate(-2) scale(1)"><rect class="so" x="-92" y="-34" width="184" height="68" rx="6"/><rect class="si" x="-85" y="-27" width="170" height="54" rx="3"/><text class="ss" y="-13">HARNESS GATE</text><text class="sw" y="9">INVALID</text><text class="ss" y="23">EXIT 3</text></g></svg><p><b>Exit 3.</b> Refused: unsigned, edited or unreadable input.</p></div>
+    <div class="card verdict"><svg class="dw" viewBox="-104 -46 208 92" width="190" role="img" aria-label="HALT, exit 5"><g class="stamp s-ha" transform="translate(0 0) rotate(4) scale(1)"><rect class="so" x="-92" y="-34" width="184" height="68" rx="6"/><rect class="si" x="-85" y="-27" width="170" height="54" rx="3"/><text class="ss" y="-13">HARNESS GATE</text><text class="sw" y="9">HALT</text><text class="ss" y="23">EXIT 5</text></g></svg><p><b>Exit 5.</b> A hard-stop claim failed. Stop and tell a person.</p></div>
+  </div>
+  <div class="two">
+    <div class="plate">
+      <div class="ph"><h3>What it looks like</h3><p>From <code>npm run example</code>: signed and recorded, then again after a bug is planted (<code>&lt;</code> becomes <code>&lt;=</code>) and before any test is rerun.</p></div>
+      <pre class="out"><code>$ harness gate
+GATE: COMMIT (exit 0) for code state tree.ef3fbeb795cf
+  4 of 6 obligation(s) pass; 2 open; kept 1/1.
+  Report: .harness/GATE.md
+
+$ harness gate
+GATE: REJECT (exit 2) for code state tree.a54ea77ad11e
+  failed:  C1.a: no evidence for this code (last recorded
+           for tree.ef3fbeb795cf; a file changed, appeared
+           or disappeared since: rerun the tests and record again)
+  ...
+  0 of 6 obligation(s) pass; 2 open; kept 0/1.</code></pre>
+      <p class="note">Report in this order: the decision; what failed and why; what is open, with owner and date; what the gate did not establish. If you did not run something, say that you did not run it.</p>
+    </div>
+    <div class="plate">
+      <div class="ph"><h3>What the gate will not let through</h3></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Attempt</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td>Zero tests ran, every test was skipped, or the report could not be read completely</td><td class="v in">refused or rejected</td></tr>
+          <tr><td>Green results recorded for different code</td><td class="v no">rejected</td></tr>
+          <tr><td>Yesterday's report file recorded again after the code changed</td><td class="v in">refused</td></tr>
+          <tr><td>Editing the contract after it was signed: dropping a claim, lowering a depth, extending a hole</td><td class="v in">invalid</td></tr>
+          <tr><td>Editing a line of the ledger, or deleting a kept case once the lock exists</td><td class="v in">invalid</td></tr>
+          <tr><td>Calling a failing test flaky, without the same test passing and failing on the same code on record</td><td class="v in">refused</td></tr>
+          <tr><td>A proof with <code>sorry</code>, <code>assume</code> or a new axiom, or a proof of some other statement</td><td class="v no">rejected</td></tr>
+          <tr><td>A review by whoever wrote the checks</td><td class="v no">rejected</td></tr>
+          <tr><td>A snapshot or golden file nobody approved</td><td class="v in">contract refused</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+</section>
+
+<section class="plate" id="reuse" aria-labelledby="reuse-h">
+  <div class="ph"><p class="eyebrow">Plate VIII <span class="src"><code>references/08-reuse-and-packs.md</code><code>packs/core/pack.json</code></span></p><h2 id="reuse-h">Reuse is built in</h2><p>Nobody should rediscover the relation that fits intervals, or why a snapshot test lied. Reusable parts live in packs: versioned folders that travel between repositories.</p></div>
+  <ul class="kinds" aria-label="What the starter pack holds"><li><b>9</b>claim patterns</li><li><b>9</b>relations</li><li><b>7</b>lessons</li><li><b>5</b>review lenses</li><li><b>4</b>tool recipes</li><li><b>1</b>generators</li><li><b>1</b>mutant operators</li></ul>
+  <div class="two">
+    <ol class="steps">
+      <li><div><h3><svg class="dw ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g class="ic"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></g></svg>Search before you write</h3><pre class="cmd"><code>harness reuse search overlap booking</code></pre></div></li>
+      <li><div><h3><svg class="dw ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g class="ic"><rect x="4" y="4" width="16" height="16"/><path d="M4 12h16M12 4v16"/><circle class="f" cx="16" cy="8" r="1.7"/></g></svg>Cite what you use</h3><p>Each obligation says <code>"uses": "core/symmetry"</code>, or <code>"novel": "why nothing fit"</code>.</p></div></li>
+      <li><div><h3><svg class="dw ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g class="ic"><path d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v9"/></g></svg>Capture what you learn</h3><pre class="cmd"><code>harness capture --kind lesson --id snapshot-lied --title &quot;...&quot; --summary &quot;...&quot; --from notes.md</code></pre></div></li>
+      <li><div><h3><svg class="dw ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g class="ic"><path d="M12 3l9 4.5-9 4.5-9-4.5z"/><path d="M3 12l9 4.5 9-4.5M3 16.5L12 21l9-4.5"/></g></svg>Share</h3><pre class="cmd"><code>harness pack export --as payments --to ../team-test-packs
+harness pack add ../team-test-packs/payments        # in another repository</code></pre><p>An update never silently drops items the receiver already has.</p></div></li>
+    </ol>
+    <div class="plate">
+      <div class="ph"><h3>What a search returns</h3></div>
+      <pre class="out"><code>$ harness reuse search overlap booking
+core/no-double-allocation  (pattern)  No double allocation
+    One resource is never given to two holders at once:
+    bookings, seats, stock, locks, usernames.
+core/symmetry  (relation)  Symmetry: f(a, b) = f(b, a)
+    Swapping the arguments must not change the answer.
+core/intervals  (generator)  Generating intervals and schedules
+    Strategies for valid time slots and schedules in
+    Hypothesis and jqwik, without discarding most draws.</code></pre>
+    </div>
+  </div>
+</section>
+
+<section class="plate" id="copilot" aria-labelledby="copilot-h">
+  <div class="ph"><p class="eyebrow">Plate IX <span class="src"><code>references/09-ci-and-agents.md</code><code>.github/</code></span></p><h2 id="copilot-h">With GitHub Copilot</h2><p>Three kinds of file, read in different places. This table follows GitHub's documentation as of 7 December 2026.</p></div>
+  <div class="scroll"><table>
+    <thead><tr><th>Piece</th><th>Where it lives</th><th>Where Copilot reads it</th></tr></thead>
+    <tbody>
+      <tr><td>The skill</td><td><code>.github/skills/test-harness/</code><br>personal: <code>~/.copilot/skills/</code></td><td>Cloud agent, Copilot code review, Copilot CLI, the Copilot app, agent mode in VS Code</td></tr>
+      <tr><td>Two custom agents</td><td><code>.github/agents/test-harness.agent.md</code><br><code>.github/agents/test-reviewer.agent.md</code></td><td>GitHub.com, Copilot CLI, VS Code. In preview for JetBrains IDEs, Eclipse and Xcode</td></tr>
+      <tr><td>Three prompt files</td><td><code>.github/prompts/harness-start.prompt.md</code><br><code>harness-gate</code>, <code>harness-capture</code></td><td>VS Code, Visual Studio and JetBrains IDEs only</td></tr>
+      <tr><td>The rules in brief</td><td><code>AGENTS.md</code> or <code>.github/copilot-instructions.md</code></td><td>Paste the block from <code>assets/AGENTS.block.md</code></td></tr>
+    </tbody>
+  </table></div>
+  <ol class="steps cols">
+    <li><div><h3><svg class="dw ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g class="ic"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M7 10l3 2.5L7 15M12.5 15H17"/></g></svg>Copilot asks before it runs the CLI</h3><p>The skill does not pre-approve the shell, on purpose. A pre-approved shell runs commands with no confirmation, and GitHub advises leaving it out when in doubt. Approve <code>node .github/skills/test-harness/scripts/harness.mjs</code> when asked.</p></div></li>
+    <li><div><h3><svg class="dw ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g class="ic"><path d="M12 2.5l4.5 8.5L12 19l-4.5-8z"/><path d="M12 11.5V19M5 22h14"/><circle cx="12" cy="9.8" r="1.2"/></g></svg>Signing stays with a person</h3><p>The cloud agent has no terminal, so <code>harness sign</code> is refused there. Sign before you assign the work, or check out the agent's branch, read the contract, sign, push, and ask Copilot to continue.</p></div></li>
+    <li><div><h3><svg class="dw ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g class="ic"><path d="M4 12a8 8 0 0113.7-5.7L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 01-13.7 5.7L4 15.5M4 20v-4.5h4.5"/></g></svg>Give the cloud agent your test tools</h3><p>Copy <code>assets/copilot-setup-steps.yml</code> to <code>.github/workflows/copilot-setup-steps.yml</code> on the default branch. The job must keep the name <code>copilot-setup-steps</code>.</p></div></li>
+    <li><div><h3><svg class="dw ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g class="ic"><path d="M5 3v18M19 3v18M5 7h14M5 12h14M5 17h14M9.7 7v10M14.3 7v10"/></g></svg>The agent's own gate is a progress report</h3><p>The cloud agent works on an Actions runner, so what it records is marked as recorded in CI. The gate to trust is still your workflow's own job on the pull request.</p></div></li>
+  </ol>
+  <p class="note">Checked against GitHub's documentation and the Agent Skills specification, and held by a test in <code>tests/docs.test.mjs</code>. Not yet exercised inside a live Copilot session.</p>
+</section>
+
+<section class="plate" id="ci" aria-labelledby="ci-h">
+  <div class="ph"><p class="eyebrow">Plate X <span class="src"><code>references/09-ci-and-agents.md</code><code>assets/ci-github-actions.yml</code></span></p><h2 id="ci-h">CI records, CI gates</h2><p>The gate is one process with an exit code. Every way of getting an undeserved green that an independent red-team found needs write access to the working tree. None survives a gate that CI runs from its own test run.</p></div>
+  <div class="two">
+    <ol class="steps">
+      <li><div><h3>Check out the code and empty the report folder</h3></div></li>
+      <li><div><h3>Run the team's tests and write JUnit XML</h3><p>Fail the job if the test tool wrote no report.</p></div></li>
+      <li><div><h3>Record, then check the lock, then gate</h3><pre class="cmd"><code>harness record --format junit --file &quot;$RUNNER_TEMP/reports&quot; --author &quot;$GITHUB_ACTOR&quot;
+harness lock --check
+harness gate</code></pre></div></li>
+      <li><div><h3>Publish <code>.harness/GATE.md</code> in the job summary</h3><p>Never pass <code>--rev</code> or <code>--as-of</code> to the gating command.</p></div></li>
+    </ol>
+    <div class="plate">
+      <div class="ph"><h3>Protect the files that weaken the gate when edited</h3><p>In <code>CODEOWNERS</code>:</p></div>
+      <pre class="cmd"><code>/.harness/contract.json   @your-org/test-owners
+/.harness/config.json     @your-org/test-owners
+/.harness/kept.jsonl      @your-org/test-owners
+/.harness/quarantine.json @your-org/test-owners</code></pre>
+      <p class="note"><code>assets/pre-commit-config.yaml</code> runs the language analyzers, then <code>harness check</code> and <code>harness lock --check</code>, before each commit.</p>
+    </div>
+  </div>
+</section>
+
+<section class="plate" id="limits" aria-labelledby="limits-h">
+  <div class="ph"><p class="eyebrow">Plate XI <span class="src"><code>references/10-limits.md</code></span></p><h2 id="limits-h">What it does not prove</h2><p>The limits are part of the product. These are the ones to know before you rely on a green gate.</p></div>
+  <ol class="steps cols">
+    <li><div><h3>It records; it does not run</h3><p><code>harness record</code> stores what a report says. A hand-written report is accepted. The defence is CI recording from its own run.</p></div></li>
+    <li><div><h3>A signature is a statement, not proof of identity</h3><p>The CLI refuses to sign without a terminal. It cannot prove who was at the keyboard.</p></div></li>
+    <li><div><h3>The settings are not signed</h3><p>Anyone can relax <code>.harness/config.json</code>. Every gate report prints what the settings let through.</p></div></li>
+    <li><div><h3>Commit means “nothing recorded contradicts the signed claims”</h3><p>It does not mean the claims are the right ones.</p></div></li>
+    <li><div><h3>No law of the gate is machine-proven</h3><p>The laws are held by example and by seeded generated tests.</p></div></li>
+    <li><div><h3>Not yet run</h3><p>Java against a real Maven build, anything on Windows or macOS, and the packaging inside a live Copilot or Claude session.</p></div></li>
+  </ol>
+</section>
+
+<section class="plate" id="commands" aria-labelledby="commands-h">
+  <div class="ph"><p class="eyebrow">Plate XII <span class="src"><code>scripts/harness.mjs</code></span></p><h2 id="commands-h">Commands</h2><p>This is <code>harness help</code>, as the CLI prints it. <code>harness guide &lt;word&gt;</code> explains a term in plain language.</p></div>
+  <pre class="out"><code>harness — record what the tools printed, then decide.
+
+First run
+  init [--strict] [--here]    create .harness/ with a starter contract at the top of the repository (--here: in this folder)
+  check                       validate the contract; every problem is named
+  map                         lay the claims on the grid: where each is checked, and how strongly
+  guide [term]                plain-language definitions: generated, service, kept ...
+  help                        this text
+
+Evidence (nothing is run unless you use `run`)
+  record --format junit --file &lt;xml or directory of xml&gt; [--seed S] [--author A]
+  record --format exit --target &lt;id&gt; --exit-code N [--output-file F] [--expect TEXT] [--timed-out]
+  record --format proof --target &lt;id&gt; --engine &lt;lean4|verus|bend|dafny|kani|tla|other&gt; --exit-code N --proof-file F [--proof-file F ...]
+  record --format mutation-pit --file mutations.xml          (Java: PIT)
+  record --format mutation-elements --file &lt;json&gt;            (Stryker family)
+  record --format mutation-summary --killed N --survived N [--killing C1.a,C2.a]   (any other tool, e.g. mutmut)
+  record --format review --lens L --score 0..1 --confidence 0..1 --reviewer WHO
+  record --format failfirst --target &lt;id&gt; --base-rev REV --file &lt;xml&gt;
+  record --format judgement --target &lt;id&gt; --verdict pass|fail --by WHO        (a person, at a terminal)
+  record --format retract --id &lt;ledger id&gt; --reason R --by WHO                (a person takes back a mistaken record)
+  run --target &lt;id&gt; [--expect TEXT] [--timeout-ms N] -- &lt;command ...&gt;
+
+Rails
+  keep add --title T [--target &lt;id&gt;] [--origin &lt;ledger id&gt;]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO
+  quarantine add --target &lt;id&gt; --reason R --owner O --expires YYYY-MM-DD   ·   quarantine lift --target &lt;id&gt;   ·   quarantine list
+
+Decide
+  sign --by &quot;&lt;person&gt;&quot;        a person signs the contract (refused without a terminal)
+  gate [--as-of YYYY-MM-DD]   writes .harness/GATE.md; exit 0 commit, 2 reject, 3 invalid, 5 halt
+  lock [--check] [--with-ledger]   anchor the contract, settings, kept cases and packs (and the ledger, if you commit it)
+  export-tnh --before N [--out DIR]   lens.yaml + bundle.json for tnh (default: .harness/tnh)
+
+Reuse (search before you write; capture after you learn)
+  reuse search &lt;words&gt; [--kind K]   ·   reuse show &lt;pack&gt;/&lt;item&gt;
+  pack list   ·   pack add &lt;dir&gt;   ·   pack export --as &lt;name&gt; --to &lt;folder&gt; [--pack local]
+  capture --kind K --id ID --title T --summary S --from FILE [--pack NAME] [--tags a,b]
+  index                       write .harness/INDEX.md, the file an agent reads first
+
+Every command accepts --root &lt;dir&gt; (default: current directory).</code></pre>
+</section>
+
+<footer class="imprint">
+  <div><svg class="dw" width="72" height="72" id="mark-foot" viewBox="0 0 64 64" role="img" aria-labelledby="mark-foot-t mark-foot-d"><title id="mark-foot-t">Agentic Test Harness mark</title><desc id="mark-foot-d">A gate drawn as a grid between two rails, with one cell filled.</desc><defs><marker id="mark-foot-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="ah" d="M0 1.2L10 5L0 8.8z"/></marker><marker id="mark-foot-ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ahb" d="M0 1.2L10 5L0 8.8z"/></marker><pattern id="mark-foot-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hl" x1="0" y1="0" x2="0" y2="7"/></pattern></defs><rect class="pa" x="1.5" y="1.5" width="61" height="61" rx="11"/><rect class="brf" x="26.5" y="17" width="11" height="15"/><path class="hv" d="M13 8v48M51 8v48"/><path class="ln" style="stroke-width:2.5" d="M13 17h38M13 32h38M13 47h38M26.5 17v30M37.5 17v30"/></svg></div>
+  <div><h3>Drawn from</h3><ul>
+    <li><code>skills/test-harness/SKILL.md</code> and its 13 references</li>
+    <li><code>packs/core/pack.json</code>, <code>scripts/lib/taxonomy.mjs</code>, <code>harness help</code></li>
+    <li><code>README.md</code> and the output of <code>npm run example</code></li>
+    <li>Rebuilt by <code>npm run docs</code>; a test fails if this page is stale.</li>
+  </ul></div>
+  <div><h3>Sources and licence</h3><ul>
+    <li><a href="https://github.com/manutej/agentic-test-harness">github.com/manutej/agentic-test-harness</a>, MIT</li>
+    <li>GitHub Docs: <a href="https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/create-skills">agent skills</a>, <a href="https://docs.github.com/en/copilot/reference/custom-agents-configuration">custom agents</a>, <a href="https://docs.github.com/en/copilot/tutorials/customization-library/prompt-files/your-first-prompt-file">prompt files</a>, <a href="https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/customize-the-agent-environment">setup steps</a></li>
+    <li><a href="https://agentskills.io/specification">Agent Skills specification</a> · <a href="https://cli.github.com/manual/gh_skill_install">gh skill install</a></li>
+    <li>The idea of engineering the slop away: <a href="https://ghuntley.com/slop/">Geoffrey Huntley</a></li>
+  </ul></div>
+</footer>
+
+</main>
+<script>
+(() => {
+  const all = (s, r = document) => [...r.querySelectorAll(s)];
+
+  // 1. A number lights its part of the drawing, and a part lights its number.
+  for (const box of all(".linked")) {
+    let cur = [];
+    const set = (keys, on) => { for (const k of keys) for (const el of all(`[data-k~="${k}"]`, box)) el.classList.toggle("on", on); };
+    const keysOf = (t) => { const el = t instanceof Element ? t.closest("[data-k]") : null; return el && box.contains(el) ? el.getAttribute("data-k").split(" ") : []; };
+    const show = (e) => { const k = keysOf(e.target); if (k.join() === cur.join()) return; set(cur, false); cur = k; set(cur, true); };
+    const clear = () => { set(cur, false); cur = []; };
+    box.addEventListener("mouseover", show);
+    box.addEventListener("focusin", show);
+    box.addEventListener("mouseleave", clear);
+    box.addEventListener("focusout", clear);
+  }
+
+  // 2. Tabs. Without this script every panel is simply shown, one after the other.
+  for (const tabs of all("[data-tabs]")) {
+    const name = "ath-tab-" + tabs.getAttribute("data-tabs");
+    const btns = all("[role=tab]", tabs);
+    const panels = btns.map((b) => document.getElementById(b.getAttribute("aria-controls")));
+    const pick = (i, focus) => {
+      btns.forEach((b, j) => { b.setAttribute("aria-selected", String(j === i)); b.tabIndex = j === i ? 0 : -1; panels[j].hidden = j !== i; });
+      if (focus) btns[i].focus();
+      try { localStorage.setItem(name, btns[i].id); } catch { /* storage is a convenience only */ }
+    };
+    let start = 0;
+    try { const k = btns.findIndex((b) => b.id === localStorage.getItem(name)); if (k >= 0) start = k; } catch { /* first tab */ }
+    btns.forEach((b, i) => {
+      b.addEventListener("click", () => pick(i, false));
+      b.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight") pick((i + 1) % btns.length, true);
+        if (e.key === "ArrowLeft") pick((i + btns.length - 1) % btns.length, true);
+      });
+    });
+    tabs.classList.add("ready");
+    pick(start, false);
+  }
+
+  // 3. Copy a command.
+  for (const pre of all("pre.cmd")) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", async () => {
+      const code = pre.querySelector("code");
+      try { await navigator.clipboard.writeText(code.innerText); b.textContent = "Copied"; }
+      catch { const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "Selected"; }
+      setTimeout(() => { b.textContent = "Copy"; }, 1600);
+    });
+    pre.classList.add("has-copy");
+    pre.appendChild(b);
+  }
+
+  // 4. The navigation shows where you are.
+  const links = all(".nav ul a");
+  const byId = new Map(links.map((a) => [a.getAttribute("href").slice(1), a]));
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        links.forEach((a) => a.removeAttribute("aria-current"));
+        const a = byId.get(e.target.id);
+        if (a) { a.setAttribute("aria-current", "true"); a.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+      }
+    }, { rootMargin: "-15% 0px -75% 0px" });
+    for (const id of byId.keys()) { const s = document.getElementById(id); if (s) io.observe(s); }
+  }
+})();
+</script>
+</body>
+</html>

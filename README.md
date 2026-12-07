@@ -17,8 +17,11 @@ The philosophy is Geoffrey Huntley's ["engineer away the slop"](https://ghuntley
 costs almost nothing, the engineering is in making it reliable. How each idea lands here:
 [`references/00-why.md`](skills/test-harness/references/00-why.md).
 
-**New here?** The illustrated field guide walks through all of it: [`docs/index.html`](docs/index.html). Open the
-file in a browser, or turn on GitHub Pages for the `docs/` folder to serve it.
+**New here? See it decide first.** [`docs/index.html`](docs/index.html) is an interactive showcase: seven example
+cases replayed from real runs of the CLI (ship a story, a planted bug, an agent cutting corners, a codebase with no
+tests, a browser story, a backend form check, a proof), and a switchboard that says what the harness does itself
+and what it leaves to your tools. [`docs/guide.html`](docs/guide.html) is the illustrated field guide. Open either
+file in a browser; the `docs/` folder is a ready static site.
 
 ## Who decides
 
@@ -196,7 +199,8 @@ The starter pack has 36 items. Every relation has a worked example in Python and
 | `agents/`, `.claude-plugin/` | Claude plugin with five role agents. |
 | `.github/agents/`, `.github/prompts/` | GitHub Copilot custom agents and prompt files. |
 | `examples/booking-python/`, `examples/booking-java/` | The same story and contract in both languages. |
-| [`docs/index.html`](docs/index.html), `docs/assets/` | The illustrated field guide, and its drawings as SVG: banner, mark, diagrams, verdict stamps and a [set of 24 icons](docs/assets/icons.svg). Built by `npm run docs`. |
+| [`docs/index.html`](docs/index.html), [`docs/guide.html`](docs/guide.html), `docs/assets/` | The showcase, the illustrated field guide, and their drawings as SVG: banner, mark, diagrams, verdict stamps and a [set of 24 icons](docs/assets/icons.svg). `npm run demo` records the cases; `npm run docs` builds the pages. |
+| `examples/day-one-python/`, `examples/samples-handwritten/` | A module on the day it gets its first tests; and three hand-written sample reports, labelled as such. |
 | [`docs/ONTOLOGY.md`](docs/ONTOLOGY.md) | Every law of the harness, as a tree, with its test. |
 | [`docs/REVIEW.md`](docs/REVIEW.md) | What four independent reviewers found, and what was done about each finding. |
 | [`docs/DESIGN.md`](docs/DESIGN.md) | Why it is built this way. |

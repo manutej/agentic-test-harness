@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="6" time="0.243" timestamp="2026-12-07T22:58:30.240434+00:00" hostname="vm"><properties><property name="hypothesis-statistics-tests/test_slots.py::test_C1_b__overlap_is_symmetric" value="dGVzdHMvdGVzdF9zbG90cy5weTo6dGVzdF9DMV9iX19vdmVybGFwX2lzX3N5bW1ldHJpYzoKCiAgLSBkdXJpbmcgZ2VuZXJhdGUgcGhhc2UgKDAuMDggc2Vjb25kcyk6CiAgICAtIFR5cGljYWwgcnVudGltZXM6IDwgMW1zLCBvZiB3aGljaCA8IDFtcyBpbiBkYXRhIGdlbmVyYXRpb24KICAgIC0gMTAwIHBhc3NpbmcsIDAgZmFpbGluZywgYW5kIDAgaW52YWxpZCB0ZXN0IGNhc2VzCgogIC0gU3RvcHBlZCBiZWNhdXNlIHNldHRpbmdzLm1heF9leGFtcGxlcz0xMDA=" /><property name="hypothesis-statistics-tests/test_slots.py::test_C1_c__no_sequence_of_reservations_ends_double_booked" value="dGVzdHMvdGVzdF9zbG90cy5weTo6dGVzdF9DMV9jX19ub19zZXF1ZW5jZV9vZl9yZXNlcnZhdGlvbnNfZW5kc19kb3VibGVfYm9va2VkOgoKICAtIGR1cmluZyBnZW5lcmF0ZSBwaGFzZSAoMC4xMyBzZWNvbmRzKToKICAgIC0gVHlwaWNhbCBydW50aW1lczogfiAwLTEgbXMsIG9mIHdoaWNoIH4gMC0xIG1zIGluIGRhdGEgZ2VuZXJhdGlvbgogICAgLSAxMDAgcGFzc2luZywgMCBmYWlsaW5nLCBhbmQgMTQgaW52YWxpZCB0ZXN0IGNhc2VzCgogIC0gU3RvcHBlZCBiZWNhdXNlIHNldHRpbmdzLm1heF9leGFtcGxlcz0xMDA=" /></properties><testcase classname="tests.test_slots" name="test_C1_a__an_overlapping_slot_is_rejected" time="0.000" /><testcase classname="tests.test_slots" name="test_C1_b__overlap_is_symmetric" time="0.083" /><testcase classname="tests.test_slots" name="test_C1_c__no_sequence_of_reservations_ends_double_booked" time="0.127" /><testcase classname="tests.test_slots" name="test_C2_a__a_slot_that_ends_before_or_when_it_starts_is_refused[ends-before]" time="0.000" /><testcase classname="tests.test_slots" name="test_C2_a__a_slot_that_ends_before_or_when_it_starts_is_refused[ends-when]" time="0.000" /><testcase classname="tests.test_slots" name="test_K1__back_to_back_slots_are_not_a_double_booking" time="0.000"><failure message="booking.slots.DoubleBooking: Slot(start=600, end=660) overlaps an existing booking">def test_K1__back_to_back_slots_are_not_a_double_booking():
+        booked = reserve([], Slot(540, 600))
+&gt;       assert reserve(booked, Slot(600, 660)) == [Slot(540, 600), Slot(600, 660)]
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_slots.py:46: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+existing = [Slot(start=540, end=600)], new = Slot(start=600, end=660)
+
+    def reserve(existing: list[Slot], new: Slot) -&gt; list[Slot]:
+        """Return the schedule with `new` added, or refuse."""
+        if new.end &lt;= new.start:
+            raise ValueError("a slot must end after it starts")
+        if any(overlaps(s, new) for s in existing):
+&gt;           raise DoubleBooking(f"{new} overlaps an existing booking")
+E           booking.slots.DoubleBooking: Slot(start=600, end=660) overlaps an existing booking
+
+booking/slots.py:27: DoubleBooking</failure></testcase></testsuite></testsuites>
