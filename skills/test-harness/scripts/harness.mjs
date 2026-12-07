@@ -38,7 +38,7 @@ class Refusal extends Error {
 }
 
 /** Options that take no value. */
-const BOOL_FLAGS = new Set(["strict", "json", "check", "timed-out", "help", "with-ledger"]);
+const BOOL_FLAGS = new Set(["strict", "json", "check", "timed-out", "help", "with-ledger", "here"]);
 /** Options that take exactly one value (some may be repeated). Anything else is refused: a typo must never be silently dropped. */
 const VALUE_FLAGS = new Set(["root", "as-of", "rev", "by", "format", "file", "target", "seed", "author", "tool", "tool-version", "command", "exit-code", "output-file", "expect", "engine", "proof-file",
   "killed", "survived", "timeout", "no-coverage", "scope", "lens", "score", "confidence", "reviewer", "note", "base-rev", "verdict", "timeout-ms", "title", "origin", "oracle", "approved-by", "bin",
@@ -195,17 +195,24 @@ function personOnly(what) {
 
 /**
  * X10: run from a subfolder, a command finds the project by walking up to the nearest .harness/.
- * `init` and `help` stay where they are.
+ * `init` creates the harness at the top of the Git repository (or here, outside Git or with --here), unless
+ * one already exists above. `help` and `guide` stay where they are.
  * @param {string} cwd
  * @param {string | undefined} cmd
  * @returns {string}
  */
-function findRoot(cwd, cmd) {
-  if (cmd === "init" || cmd === "help" || cmd === undefined || cmd === "guide") return cwd;
+function findRoot(cwd, cmd, here = false) {
+  if (cmd === "help" || cmd === undefined || cmd === "guide") return cwd;
+  // init --here: one harness for this folder alone (a package inside a larger repository)
+  if (cmd === "init" && here) return cwd;
   for (let dir = cwd; ; dir = dirname(dir)) {
     if (existsSync(join(dir, ".harness", "contract.json"))) return dir;
-    if (dirname(dir) === dir) return cwd;
+    if (dirname(dir) === dir) break;
   }
+  if (cmd !== "init") return cwd;
+  // a new harness belongs at the top of the repository, wherever the command was typed
+  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" });
+  return top.status === 0 && top.stdout.trim() !== "" ? resolve(top.stdout.trim()) : cwd;
 }
 
 /**
@@ -346,7 +353,7 @@ function addDays(iso, days) {
 /** @param {string} root @param {Flags} flags */
 function cmdInit(root, flags) {
   const p = paths(root);
-  if (existsSync(p.contract)) throw new Refusal(".harness/contract.json already exists: init never overwrites a contract");
+  if (existsSync(p.contract)) throw new Refusal(`${p.contract} already exists: init never overwrites a contract`);
   const asOf = asOfOf(flags);
   mkdirSync(p.dir, { recursive: true });
   const contract = {
@@ -367,7 +374,30 @@ function cmdInit(root, flags) {
   writeFileSync(join(p.dir, ".gitignore"), "ledger.jsonl\n*.lock\nGATE.md\ngate.json\ntnh/\n");
   const hints = [["package.json", "Node / TypeScript"], ["Cargo.toml", "Rust"], ["pom.xml", "JVM (Maven)"], ["build.gradle", "JVM (Gradle)"], ["build.gradle.kts", "JVM (Gradle)"], ["go.mod", "Go"], ["pyproject.toml", "Python"], ["pytest.ini", "Python (pytest)"], ["setup.py", "Python"], ["setup.cfg", "Python"], ["requirements.txt", "Python"], ["tox.ini", "Python"], ["playwright.config.ts", "Playwright"], ["playwright.config.js", "Playwright"], ["openapi.yaml", "OpenAPI"], ["openapi.json", "OpenAPI"]];
   const found = hints.filter(([f]) => existsSync(join(root, f))).map(([, n]) => n);
-  say("Created .harness/ (contract.json, config.json, quarantine.json).", found.length ? `Detected: ${[...new Set(found)].join(", ")}.` : "No known project files detected; any runner that writes JUnit XML will work.", "", "Next:",
+  // look at the code itself: which languages, and are there any tests at all?
+  const seen = { py: 0, java: 0, tests: 0, visited: 0 };
+  /** @param {string} dir @param {number} depth */
+  const walk = (dir, depth) => {
+    if (depth > 14 || seen.visited > 20000) return;
+    /** @type {import("node:fs").Dirent[]} */
+    let entries = [];
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (e.isDirectory()) { if (![".git", ".harness", "node_modules", "target", "build", "dist", ".venv", "venv", "__pycache__", ".github", ".claude", ".agents"].includes(e.name)) walk(join(dir, e.name), depth + 1); continue; }
+      seen.visited++;
+      if (e.name.endsWith(".py")) seen.py++;
+      if (e.name.endsWith(".java")) seen.java++;
+      if (/^test_.*\.py$|_test\.py$|(Test|Tests|IT)\.java$|\.(test|spec)\.[jt]sx?$/.test(e.name)) seen.tests++;
+    }
+  };
+  walk(root, 0);
+  if (seen.py > 0 && !found.some((n) => n.startsWith("Python"))) found.push("Python");
+  if (seen.java > 0 && !found.some((n) => n.startsWith("JVM"))) found.push("Java");
+  say(`Created ${p.dir} (contract.json, config.json, quarantine.json).`, found.length ? `Detected: ${[...new Set(found)].join(", ")}.` : "No known project files detected; any runner that writes JUnit XML will work.",
+    ...(seen.tests === 0 ? ["No tests found in this repository. That is a fine place to start: read references/11-starting-from-zero.md in the skill folder.",
+      ...(seen.py > 0 ? ["  Python: pip install pytest hypothesis   then   pytest --junitxml=reports/pytest.xml"] : []),
+      ...(seen.java > 0 ? ["  Java: add junit-jupiter (and jqwik) as test dependencies; Maven writes target/surefire-reports, Gradle build/test-results/test"] : [])] : [`Found ${seen.tests} test file(s): cite obligations in the names of the tests that matter first; the rest keep running as they are.`]),
+    "", "Next:",
     "  1. Rewrite .harness/contract.json: the story, then one claim per promise.",
     "  2. harness check        validate it; every problem is named",
     "  3. harness map          see where each claim is checked, and how strongly",
@@ -903,7 +933,7 @@ function cmdExportTnh(root, flags) {
 const HELP = `harness — record what the tools printed, then decide.
 
 First run
-  init [--strict]             create .harness/ with a starter contract
+  init [--strict] [--here]    create .harness/ with a starter contract at the top of the repository (--here: in this folder)
   check                       validate the contract; every problem is named
   map                         lay the claims on the grid: where each is checked, and how strongly
   guide [term]                plain-language definitions: generated, service, kept ...
@@ -948,7 +978,7 @@ export async function main(argv) {
   try {
     const { pos, flags, rest } = parseArgs(argv);
     const cmd = flags.help === true ? "help" : pos[0];
-    const root = opt(flags, "root") !== undefined ? resolve(req(flags, "root")) : findRoot(process.cwd(), cmd);
+    const root = opt(flags, "root") !== undefined ? resolve(req(flags, "root")) : findRoot(process.cwd(), cmd, flags.here === true);
     switch (cmd) {
       case "init": return cmdInit(root, flags);
       case "check": return cmdCheck(root);

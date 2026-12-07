@@ -159,7 +159,7 @@ Harness                                   global laws G1-G7
 | X7 | A report the reader cannot fully account for is refused whole. | example | `tests/cli.test.mjs` |
 | X8 | A command that could not be started is refused, not recorded as evidence. | example | `tests/cli.test.mjs` |
 | X9 | The same report file is refused for different code. | example | `tests/cli.test.mjs` |
-| X10 | From any folder inside the project, a command finds it by walking up to the nearest `.harness/`. | example | `tests/cli.test.mjs` |
+| X10 | From any folder inside the project, a command finds it by walking up to the nearest `.harness/`. `init` creates the harness at the top of the repository, wherever it is typed (`--here`: in this folder). | example | `tests/cli.test.mjs` |
 | LK1 | Once a lock exists, every append moves its anchor: removing records afterwards leaves the lock pointing at a record that is gone. | example | `tests/cli.test.mjs` |
 
 ## Holes

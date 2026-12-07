@@ -65,7 +65,7 @@ Then ask your agent *"start the test harness for this story"*, or do it by hand 
 ```bash
 alias harness='node "$(git rev-parse --show-toplevel)/.github/skills/test-harness/scripts/harness.mjs"'
 
-harness init                         # 1. creates .harness/ with a starter contract
+harness init                         # 1. creates .harness/ at the top of the repository, with a starter contract
 ```
 
 2. Write your story and claims in `.harness/contract.json`. A claim is one sentence that could be shown false; an
@@ -100,7 +100,23 @@ Add `reports/`, `target/` and `build/` to `.gitignore`. Evidence counts for the 
 file git does not ignore is part of it. Committing does not disturb it; editing, adding or deleting a file does.
 The full walk-through, with every command, is [`references/02-the-run.md`](skills/test-harness/references/02-the-run.md).
 
-With Claude, the plugin adds five role agents (planner, author, prover, breaker, reviewer):
+### No tests yet?
+
+That is a fine place to start. The harness needs one claim, not a test suite, and its first product is an honest
+map of what is not checked. `harness init` tells you when it finds no tests and names the next two commands.
+The first hour, step by step: [`references/11-starting-from-zero.md`](skills/test-harness/references/11-starting-from-zero.md).
+
+### With GitHub Copilot
+
+The install above gives Copilot the skill (cloud agent, Copilot code review, CLI, the Copilot app, VS Code agent
+mode), two custom agents, and three prompt files (VS Code, Visual Studio and JetBrains only). With GitHub CLI 2.90
+or later, `gh skill install manutej/agentic-test-harness test-harness` installs the skill folder alone. Four things
+to know first (Copilot asks before running the CLI; signing stays with a person; give the cloud agent your test
+tools; its own gate is a progress report): [`references/09-ci-and-agents.md`](skills/test-harness/references/09-ci-and-agents.md).
+
+### With Claude
+
+The plugin adds five role agents (planner, author, prover, breaker, reviewer):
 
 ```
 /plugin marketplace add manutej/agentic-test-harness
@@ -143,7 +159,7 @@ recipes and lessons.
 4. **Share.** `harness pack export --as payments --to ../team-test-packs`, and another repository takes it with
    `harness pack add`. An update never silently drops items the receiver has.
 
-The starter pack has 35 items. Every relation has a worked example in Python and in Java.
+The starter pack has 36 items. Every relation has a worked example in Python and in Java.
 [`references/08-reuse-and-packs.md`](skills/test-harness/references/08-reuse-and-packs.md).
 
 ## What is in the box
@@ -152,10 +168,10 @@ The starter pack has 35 items. Every relation has a worked example in Python and
 |---|---|
 | [`skills/test-harness/SKILL.md`](skills/test-harness/SKILL.md) | The instructions an agent follows: nine numbered steps and ten rules. |
 | `skills/test-harness/scripts/` | The CLI and its library. Node 18+, no dependencies. |
-| `skills/test-harness/references/` | Why, layers, the run, roles, Python, Java, proof lanes, UI and API, reuse, CI and agents, limits, glossary. |
+| `skills/test-harness/references/` | Why, layers, the run, roles, Python, Java, proof lanes, UI and API, reuse, CI and agents, limits, starting from zero, glossary. |
 | `skills/test-harness/packs/core/` | The starter pack. |
 | `skills/test-harness/schemas/` | JSON Schemas for the contract, settings, pack, ledger record and gate report. |
-| `skills/test-harness/assets/` | To copy into your repository: CI workflow, pre-commit hooks, AGENTS.md block. |
+| `skills/test-harness/assets/` | To copy into your repository: CI workflow, Copilot setup steps, pre-commit hooks, AGENTS.md block. |
 | `agents/`, `.claude-plugin/` | Claude plugin with five role agents. |
 | `.github/agents/`, `.github/prompts/` | GitHub Copilot custom agents and prompt files. |
 | `examples/booking-python/`, `examples/booking-java/` | The same story and contract in both languages. |
@@ -170,7 +186,8 @@ The starter pack has 35 items. Every relation has a worked example in Python and
    tnh binary (by hand).
 2. **Not run here:** the Java example and the Java report readers (tested on hand-written Surefire, Gradle and PIT
    fixtures; the CI job `java-example` is their first real run), anything on Windows or macOS, and the packaging
-   inside a live Copilot or Claude session.
+   inside a live Copilot or Claude session. The Copilot files were checked against GitHub's documentation and the
+   Agent Skills specification on 7 December 2026, and a test holds those rules.
 3. **By design:** the CLI records what a report says and cannot prove who signed. Record in CI, commit the lock,
    and protect `.harness/` with CODEOWNERS.
 4. **Not proven:** no law of the gate is machine-checked yet. They are held by example and seeded generated tests.

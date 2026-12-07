@@ -1,0 +1,38 @@
+# Copy to .github/workflows/copilot-setup-steps.yml on your default branch.
+#
+# The GitHub Copilot cloud agent runs this job before it starts work, so the harness CLI (Node 18+) and your
+# test tools are already installed when it reaches "run and record".
+# The job MUST be called `copilot-setup-steps`, or Copilot does not pick it up.
+name: "Copilot Setup Steps"
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/copilot-setup-steps.yml]
+  pull_request:
+    paths: [.github/workflows/copilot-setup-steps.yml]
+
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4        # the harness CLI
+        with:
+          node-version: "20"
+
+      # Python: keep these two steps, with your own requirements file.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest hypothesis
+
+      # Java: remove the two Python steps above and use these instead.
+      # - uses: actions/setup-java@v4
+      #   with:
+      #     distribution: temurin
+      #     java-version: "21"
+      #     cache: maven
+      # - run: mvn -q -DskipTests dependency:go-offline

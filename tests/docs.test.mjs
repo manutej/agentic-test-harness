@@ -177,3 +177,61 @@ test("X6: the installer runs through a symbolic link, and the claude target also
   assert.ok(existsSync(join(dest, ".claude", "skills", "test-harness", "SKILL.md")), "something was installed");
   assert.ok(existsSync(join(dest, ".claude", "agents", "test-reviewer.md")));
 });
+
+test("X4: the skill and the Copilot files meet the rules their hosts publish (Agent Skills format; Copilot skills, custom agents, prompt files)", () => {
+  /** @param {string} text @returns {string[]} top-level frontmatter keys */
+  const keys = (text) => { const m = /^---\n([\s\S]*?)\n---\n/.exec(text); return (m ? m[1] : "").split("\n").map((l) => /^([A-Za-z_-]+):/.exec(l)).filter(Boolean).map((k) => /** @type {RegExpExecArray} */ (k)[1]); };
+  const skill = read("skills", "test-harness", "SKILL.md");
+  const fm = frontmatter(skill);
+  // agentskills.io: name is lowercase letters, digits and single hyphens, at most 64; VS Code refuses a name that differs from its folder
+  assert.match(fm.name, /^[a-z0-9]+(-[a-z0-9]+)*$/);
+  assert.ok(fm.name.length <= 64);
+  assert.ok(!/[<>]/.test(fm.description), "no angle brackets in the description");
+  assert.ok(fm.compatibility.length > 0 && fm.compatibility.length <= 500, "compatibility is at most 500 characters");
+  for (const k of keys(skill)) assert.ok(["name", "description", "license", "compatibility", "metadata", "allowed-tools"].includes(k), `${k} is not an Agent Skills field`);
+  // the skill runs a shell command; pre-approving the shell is the reader's decision, never the skill's
+  assert.ok(!keys(skill).includes("allowed-tools"), "the skill does not pre-approve tools");
+  const meta = /\nmetadata:\n((?:  .*\n)+)/.exec(skill);
+  assert.ok(meta, "metadata is a map");
+  for (const line of (meta ? meta[1] : "").trimEnd().split("\n")) assert.match(line, /^  [a-z_-]+: ("[^"]*"|\S.*)$/, "metadata values are strings");
+  assert.match(skill, /node <this-skill-folder>\/scripts\/harness\.mjs/, "the CLI is named relative to the skill folder, wherever it is installed");
+
+  for (const f of readdirSync(join(REPO, ".github", "agents"))) {
+    const text = read(".github", "agents", f);
+    assert.ok(text.length <= 30000, `${f}: a custom agent is at most 30,000 characters`);
+    for (const k of keys(text)) assert.ok(["name", "description", "tools", "model", "target", "mcp-servers", "argument-hint", "handoffs", "disable-model-invocation"].includes(k), `${f}: ${k}`);
+    assert.ok(!/[\n\r]/.test(frontmatter(text).description.trim()));
+  }
+  for (const f of readdirSync(join(REPO, ".github", "prompts"))) {
+    const text = read(".github", "prompts", f);
+    for (const k of keys(text)) assert.ok(["description", "name", "agent", "model", "tools", "argument-hint"].includes(k), `${f}: ${k}`);
+    assert.match(frontmatter(text).agent, /^'?(ask|agent|plan)'?$/);
+  }
+  assert.ok(existsSync(join(REPO, ".github", "copilot-instructions.md")));
+  assert.ok(existsSync(join(REPO, "AGENTS.md")));
+  // the cloud agent only picks up a job with exactly this name
+  for (const f of [join(SKILL, "assets", "copilot-setup-steps.yml"), join(REPO, ".github", "workflows", "copilot-setup-steps.yml")]) {
+    const y = readFileSync(f, "utf8");
+    assert.match(y, /\njobs:\n  copilot-setup-steps:\n/, f);
+    assert.match(y, /setup-node/);
+  }
+});
+
+test("X4: installed for Copilot into a repository with no tests, the skill works from a subfolder", () => {
+  const dest = tmp();
+  spawnSync("git", ["init", "-q", "-b", "main"], { cwd: dest });
+  install(["--target", "copilot", "--dest", dest]);
+  const bin = join(dest, ".github", "skills", "test-harness", "scripts", "harness.mjs");
+  const sub = join(dest, "src");
+  spawnSync(process.execPath, ["-e", "require('fs').mkdirSync(process.argv[1])", sub]);
+  const init = spawnSync(process.execPath, [bin, "init"], { cwd: sub, encoding: "utf8" });
+  assert.equal(init.status, 0, init.stderr);
+  assert.ok(existsSync(join(dest, ".harness", "contract.json")));
+  assert.match(init.stdout, /No tests found/);
+  const check = spawnSync(process.execPath, [bin, "check"], { cwd: sub, encoding: "utf8" });
+  assert.equal(check.status, 0, check.stderr);
+  const zero = spawnSync(process.execPath, [bin, "reuse", "show", "core/characterisation-first"], { cwd: sub, encoding: "utf8" });
+  assert.equal(zero.status, 0, zero.stderr);
+  assert.match(zero.stdout, /recorded/);
+  assert.ok(existsSync(join(dest, ".github", "skills", "test-harness", "references", "11-starting-from-zero.md")));
+});

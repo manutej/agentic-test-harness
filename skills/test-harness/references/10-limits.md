@@ -40,8 +40,11 @@ Stated plainly, so nobody discovers them in production.
    compile.
 3. **Mutation-testing-elements** (Stryker family) input is tested against a hand-written document.
 4. **The tnh export** was run through the tnh binary by hand (one committing and one rejecting example agree). It is not exercised in CI.
-5. **Copilot and Claude packaging** follows their published folder conventions; it has not been exercised inside a
-   live Copilot or Claude session. In a Claude plugin install, the role agents are told to load the skill and use
+5. **Copilot and Claude packaging** follows their published conventions. On 7 December 2026 it was checked against
+   GitHub's documentation for skills, custom agents and prompt files and against the Agent Skills specification,
+   and a test now holds those rules. It has still not been exercised inside a live Copilot or Claude session,
+   and `gh skill publish --dry-run` was not run (it needs GitHub CLI 2.90). Records made by the Copilot cloud
+   agent are marked as recorded in CI, because its environment is an Actions runner. In a Claude plugin install, the role agents are told to load the skill and use
    its folder; whether a plugin-relative path variable is substituted in agent files was not verified.
 6. **No law of the gate is machine-proven.** The gate's laws are held by example and seeded generated tests
    (`docs/ONTOLOGY.md` in the agentic-test-harness repository lists each law, its tier and its test). A Lean or Bend model of `decide` is an open hole.

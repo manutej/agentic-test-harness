@@ -102,10 +102,27 @@ Verdict as delivered: *"Do not share with the team yet. The packaging shape is r
 | The Python example used the strategy the pack forbids | P2 | Fixed; the sample report was regenerated |
 | Polish | P3 | Done: SKILL metadata, `init` detection and step order, PIT scope, mutmut wording, jqwik `@Example` in the Java example, Windows junction. Not done: `pack-skill` script, `.vscode` files, a strict frontmatter validator in CI |
 
+## Copilot re-check, 7 December 2026
+
+Done by the author, not by an independent reviewer: the packaging was compared with GitHub's current documentation
+(skills, custom agents, prompt files, the cloud agent's setup steps) and the Agent Skills specification, then the
+skill was installed into an empty scratch repository and driven from a subfolder.
+
+| Finding | Severity | Status |
+|---|---|---|
+| `harness init` typed in a subfolder created a second harness there, so the next command from the top found none | P1 | Fixed (X10): `init` goes to the top of the repository; `--here` for a package that wants its own |
+| A repository with no tests got a starter contract and no guidance | P2 | Fixed: `init` says so and names the next two commands; `references/11-starting-from-zero.md`; `core/characterisation-first` |
+| The cloud agent has no terminal, so the loop stops at signing with no documented way on | P2 | Documented in `references/09-ci-and-agents.md`: sign before assigning, or sign on the agent's branch |
+| Records made by the cloud agent are marked "recorded in CI" (its environment is an Actions runner) | P2 | Documented as a limit. Not fixed: the CLI cannot tell the two apart |
+| Nothing prepared the cloud agent's environment with the team's test tools | P3 | Added `assets/copilot-setup-steps.yml` |
+| Frontmatter of the skill, the two custom agents and the three prompt files | none found | Meets the published fields and limits; `tests/docs.test.mjs` now holds them |
+| `allowed-tools` is absent, so Copilot asks before running the CLI | by design | Documented, with the reason |
+
 ## What no reviewer could check
 
 1. A real Maven, Gradle or PIT run (no access to Maven Central).
 2. Windows and macOS.
-3. A live GitHub Copilot or Claude session with the skill installed.
+3. A live GitHub Copilot or Claude session with the skill installed. `gh skill install` and `gh skill publish
+   --dry-run` were not run either (GitHub CLI 2.90 is needed; 2.89 was available).
 4. The fixes above were made by the author and checked by the author's tests, not re-reviewed by the same four
    agents. A second independent pass is the right next step before relying on this in a regulated setting.

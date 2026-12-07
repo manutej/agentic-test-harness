@@ -548,3 +548,40 @@ test("review lenses are the installed rubrics: an invented lens is refused; unci
   const gen = cli(root, ["record", "--format", "junit", "--file", put(root, "g.xml", JUNIT_GREEN)]);
   assert.match(gen.out, /C1\.b is a generated check and no --seed was given/);
 });
+
+test("X10: init puts the harness at the top of the repository from any folder, says when there are no tests, and --here keeps it local", () => {
+  const root = tmp();
+  /** @param {string[]} a */
+  const git = (a) => execFileSync("git", a, { cwd: root, stdio: "ignore" });
+  git(["init", "-q", "-b", "main"]);
+  mkdirSync(join(root, "src", "billing"), { recursive: true });
+  put(root, join("src", "billing", "invoice.py"), "def total(xs):\n    return sum(xs)\n");
+  const deep = join(root, "src", "billing");
+  const first = spawnSync(process.execPath, [CLI, "init", "--as-of", "2026-12-07"], { cwd: deep, encoding: "utf8" });
+  assert.equal(first.status, 0, first.stderr);
+  assert.ok(existsSync(join(root, ".harness", "contract.json")), "the harness is at the top of the repository");
+  assert.ok(!existsSync(join(deep, ".harness")), "and not in the folder the command was typed in");
+  assert.match(first.stdout, /No tests found/);
+  assert.match(first.stdout, /Detected: Python/);
+  assert.match(first.stdout, /11-starting-from-zero\.md/);
+  assert.match(first.stdout, /pip install pytest hypothesis/);
+  const again = spawnSync(process.execPath, [CLI, "init"], { cwd: deep, encoding: "utf8" });
+  assert.equal(again.status, 3, "the harness above is found; init never overwrites it");
+  const here = spawnSync(process.execPath, [CLI, "init", "--here"], { cwd: deep, encoding: "utf8" });
+  assert.equal(here.status, 0, here.stderr);
+  assert.ok(existsSync(join(deep, ".harness", "contract.json")), "--here: a package keeps its own harness");
+  const nearest = spawnSync(process.execPath, [CLI, "check"], { cwd: deep, encoding: "utf8" });
+  assert.equal(nearest.status, 0, nearest.stderr);
+
+  const other = tmp();
+  mkdirSync(join(other, "tests"));
+  put(other, join("tests", "test_invoice.py"), "def test_total():\n    assert True\n");
+  const pkg = join(other, "src", "test", "java", "com", "acme", "billing", "ledger", "core");
+  mkdirSync(pkg, { recursive: true });
+  put(other, join("src", "test", "java", "com", "acme", "billing", "ledger", "core", "InvoiceTest.java"), "class InvoiceTest {}\n");
+  const some = cli(other, ["init"]);
+  assert.equal(some.code, 0, some.err);
+  assert.match(some.out, /Found 2 test file\(s\)/, "a deep Java package is still seen");
+  assert.match(some.out, /Python/);
+  assert.match(some.out, /Java/);
+});

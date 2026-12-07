@@ -114,6 +114,7 @@ Depth is the axis the pyramid leaves out. `harness guide <word>` explains a word
 | Packs: reuse, capture, share across repositories | `references/08-reuse-and-packs.md` |
 | CI, GitHub Copilot, Claude, other agents, pre-commit hooks | `references/09-ci-and-agents.md` |
 | What this harness cannot guarantee | `references/10-limits.md` |
+| A codebase with no tests at all: where to begin | `references/11-starting-from-zero.md` |
 | A word you do not know | `references/glossary.md` |
 
 ## Reporting to the user

@@ -70,6 +70,24 @@
       "reviewed": "2026-12-07"
     },
     {
+      "id": "characterisation-first",
+      "kind": "pattern",
+      "title": "Characterisation first: when the code is the only specification",
+      "summary": "For a codebase with no tests and no written rules: record what the code does today, have a person accept it, and replace it with stated rules as you learn them.",
+      "tags": [
+        "legacy",
+        "brownfield",
+        "no-tests",
+        "recorded",
+        "golden",
+        "characterization",
+        "start"
+      ],
+      "file": "patterns/characterisation-first.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
       "id": "claim-coverage",
       "kind": "rubric",
       "title": "Review lens: claim coverage",

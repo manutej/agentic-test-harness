@@ -24,16 +24,41 @@ node tools/install.mjs --target copilot --scope user                  # your hom
 
 Installing with `--target copilot` adds:
 
-1. `.github/skills/test-harness/`: the skill. Copilot loads it when a request matches its description.
+1. `.github/skills/test-harness/`: the skill. Copilot loads it when a request matches its description. Skills are
+   read by the cloud agent, Copilot code review, the Copilot CLI, the Copilot app and agent mode in VS Code.
 2. `.github/agents/test-harness.agent.md` and `test-reviewer.agent.md`: custom agents. Pick one from the agent
    menu, or `copilot --agent test-harness`. The reviewer is separate on purpose.
-3. `.github/prompts/harness-*.prompt.md`: prompt files for VS Code: `/harness-start`, `/harness-gate`,
-   `/harness-capture`.
+3. `.github/prompts/harness-*.prompt.md`: prompt files: `/harness-start`, `/harness-gate`, `/harness-capture`.
+   Prompt files work in VS Code, Visual Studio and JetBrains IDEs only. Elsewhere, ask in words or pick the agent.
 
 Add the block in `assets/AGENTS.block.md` to your `AGENTS.md` or `.github/copilot-instructions.md` so every agent
 session knows the rules without loading the skill.
 
-The Copilot cloud agent needs Node 18+ on its runner to use the CLI; the default GitHub-hosted runners have it.
+With GitHub CLI 2.90 or later the skill folder can also be installed straight from GitHub (`gh skill` is in
+preview). This brings the skill only, not the custom agents or prompt files:
+
+```bash
+gh skill install manutej/agentic-test-harness test-harness
+```
+
+Four things to know before the first Copilot session:
+
+1. **Copilot asks before it runs the CLI.** The skill does not pre-approve the shell (`allowed-tools`), on
+   purpose: a pre-approved shell runs commands with no confirmation, and GitHub advises leaving it out when in
+   doubt. Approve `node .github/skills/test-harness/scripts/harness.mjs ...` when asked. A team that has read the
+   scripts may add `allowed-tools` to its own copy of `SKILL.md`; that is the team's decision, not the skill's.
+2. **Signing stays with a person.** The cloud agent has no terminal, so `harness sign` is refused there. Either
+   sign the contract before you assign the work, or let the agent open its pull request with the contract
+   unsigned: check out the branch, read the contract, run `harness sign --by "<you>"`, push, and ask Copilot to
+   continue.
+3. **Give the cloud agent your test tools.** Its environment is a GitHub Actions runner. Node is there; your
+   pytest plugins, JDK or Maven cache may not be. Copy `assets/copilot-setup-steps.yml` to
+   `.github/workflows/copilot-setup-steps.yml` on the default branch. The job must keep the name
+   `copilot-setup-steps`.
+4. **The agent's own gate is a progress report.** Because the cloud agent works on an Actions runner, what it
+   records is marked as recorded in CI, and its `GATE.md` cannot tell its own session from your workflow. The
+   gate to trust is still the job in `assets/ci-github-actions.yml`, which runs the tests itself on the pull
+   request.
 
 ## Claude
 
