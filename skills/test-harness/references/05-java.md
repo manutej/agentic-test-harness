@@ -25,15 +25,16 @@ bracket form also works: `@DisplayName("[C1.a] an overlapping slot is rejected")
 ## Run and record
 
 ```bash
-mvn -q test
-harness record --format junit --file target/surefire-reports --seed 20261207 --tool maven-surefire
+mvn -q clean test
+harness record --format junit --file target/surefire-reports --seed 20261207 --tool maven-surefire --author "test-author"
 
-./gradlew test
-harness record --format junit --file build/test-results/test --seed 20261207 --tool gradle
+./gradlew clean test
+harness record --format junit --file build/test-results/test --seed 20261207 --tool gradle --author "test-author"
 ```
 
 Pass the directory: the build writes one report per test class. Integration tests run by Failsafe land in
-`target/failsafe-reports`; pass both with two `--file` flags.
+`target/failsafe-reports`; record both folders in **one** command, with two `--file` flags. `clean` matters:
+Maven keeps old reports, and the harness refuses a report it already recorded for different code.
 
 1. `@Disabled` is a skip, and a skip is not a pass.
 2. A build run with `-DskipTests`, or a test filter that matches nothing, writes no reports. The harness refuses an
@@ -60,11 +61,26 @@ Arbitrary<Slot> slots() {
 2. Build valid values with `flatMap` and combinators instead of `Assume`. A high discard ratio means few real cases.
 3. jqwik reports the original and the shrunk failing sample. Turn the shrunk one into a plain `@Test` named for a
    new kept case and `harness keep add` it.
-4. Stateful claims: generate a `List` of operations, or use jqwik's stateful testing, with the invariant as the claim.
+4. Stateful claims: generate a `List` of operations (`@ForAll List<@From("slots") Slot> requests`; your own types
+   need a `@Provide` method), or use jqwik's stateful testing, with the invariant as the claim.
+5. Terms: *shrinking* is the tool reducing a failing input to the smallest one that still fails. A *discard* is a
+   generated value thrown away by a filter or an assumption; many discards mean few real cases.
 
 ## Service scope
 
 1. REST Assured or Spring's test client against the running service with a real database (Testcontainers).
+
+   ```java
+   @Test
+   void C3_a__bookingFormServesEveryFieldTheStoryLists() {
+       given().accept(ContentType.JSON)
+       .when().get("/rooms/{id}/booking-form", roomId)
+       .then().statusCode(200)
+           .body("fields.name", hasItems("start", "end", "purpose"))     // the list comes from the contract
+           .body("fields.find { it.name == 'start' }.type", equalTo("time"))
+           .body("fields.find { it.name == 'purpose' }.required", equalTo(false));
+   }
+   ```
 2. Consumer-driven contracts (Pact) when another team owns the consumer: the pact file is a `recorded` oracle and
    needs `approved_by`.
 3. Architecture rules (ArchUnit) are `static` scope even though JUnit runs them.
@@ -74,12 +90,33 @@ Arbitrary<Slot> slots() {
 Selenium or Playwright for Java, one test method per acceptance line, named for the obligation. See
 `07-ui-and-service.md`.
 
+```java
+@Test
+void C1_e__secondMemberSeesAClearRefusal() {
+    driver.get(baseUrl + "/rooms/" + bookedRoom.id());
+    driver.findElement(By.id("start")).sendKeys("09:30");
+    driver.findElement(By.id("end")).sendKeys("10:30");
+    driver.findElement(By.cssSelector("button[type=submit]")).click();
+    WebElement alert = new WebDriverWait(driver, Duration.ofSeconds(10))
+        .until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("[role=alert]")));
+    assertTrue(alert.getText().contains("already booked"));   // the words come from the acceptance line
+}
+```
+
 ## Calibration with PIT
 
 ```xml
 <plugin>
   <groupId>org.pitest</groupId>
   <artifactId>pitest-maven</artifactId>
+  <dependencies>
+    <!-- without this PIT finds no JUnit 5 or jqwik tests -->
+    <dependency>
+      <groupId>org.pitest</groupId>
+      <artifactId>pitest-junit5-plugin</artifactId>
+      <version><!-- the version matching your PIT --></version>
+    </dependency>
+  </dependencies>
   <configuration>
     <outputFormats><param>XML</param><param>HTML</param></outputFormats>
     <timestampedReports>false</timestampedReports>
@@ -89,7 +126,7 @@ Selenium or Playwright for Java, one test method per acceptance line, named for 
 
 ```bash
 mvn -q test-compile org.pitest:pitest-maven:mutationCoverage
-harness record --format mutation-pit --file target/pit-reports/mutations.xml --tool pitest --scope changed-lines
+harness record --format mutation-pit --file target/pit-reports/mutations.xml --tool pitest --scope all
 ```
 
 How each PIT status is counted:
@@ -100,7 +137,8 @@ How each PIT status is counted:
 | `SURVIVED` | not killed |
 | `TIMED_OUT` | not killed (PIT's own score counts it as detected; this harness does not, on purpose) |
 | `NO_COVERAGE` | not killed |
-| `NON_VIABLE`, `MEMORY_ERROR`, `RUN_ERROR` | not a real mutant; left out |
+| `NON_VIABLE` | not a real mutant; left out |
+| `MEMORY_ERROR`, `RUN_ERROR`, `NOT_STARTED`, anything unknown | not killed |
 
 Because test methods are named for obligations, the harness reads PIT's killing test and lists the obligations no
 planted bug ever hit.

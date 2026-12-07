@@ -22,6 +22,22 @@
       "reviewed": "2026-12-07"
     },
     {
+      "id": "adversarial-review",
+      "kind": "rubric",
+      "title": "Review lens: assume it is wrong",
+      "summary": "Read the change as someone whose job is to break it: find the input, the schedule or the reading of the story under which a claim fails.",
+      "tags": [
+        "review",
+        "lens",
+        "adversarial",
+        "red-team",
+        "reviewer"
+      ],
+      "file": "rubrics/adversarial-review.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
       "id": "authz-deny-by-default",
       "kind": "pattern",
       "title": "Access is denied unless granted",
@@ -81,6 +97,25 @@
         "accounting"
       ],
       "file": "relations/conservation.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "deterministic-simulation",
+      "kind": "pattern",
+      "title": "Deterministic simulation: the whole run replays from a seed",
+      "summary": "Run the system inside a simulated world (clock, scheduler, network, disk) driven by one seed, so any failure, however rare, replays exactly.",
+      "tags": [
+        "determinism",
+        "simulation",
+        "concurrency",
+        "distributed",
+        "service",
+        "generated",
+        "flaky",
+        "antithesis"
+      ],
+      "file": "patterns/deterministic-simulation.md",
       "status": "active",
       "reviewed": "2026-12-07"
     },
@@ -442,6 +477,42 @@
       "reviewed": "2026-12-07"
     },
     {
+      "id": "slop-tests",
+      "kind": "lesson",
+      "title": "Tests that cannot fail are slop too",
+      "summary": "An agent can produce a hundred green tests that check nothing. Count evidence, not tests.",
+      "tags": [
+        "lesson",
+        "slop",
+        "tests",
+        "oracle",
+        "mutation"
+      ],
+      "file": "lessons/slop-tests.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "static-analyzers-pre-commit",
+      "kind": "adapter",
+      "title": "Language analyzers before every commit",
+      "summary": "Run type checkers and linters in a pre-commit hook and bind them to static-scope obligations, so the cheapest evidence arrives first.",
+      "tags": [
+        "static",
+        "pre-commit",
+        "lint",
+        "types",
+        "mypy",
+        "ruff",
+        "errorprone",
+        "spotbugs",
+        "hook"
+      ],
+      "file": "adapters/static-analyzers-pre-commit.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
       "id": "story-happy-path",
       "kind": "pattern",
       "title": "The user can finish the story",
@@ -472,6 +543,22 @@
         "compare"
       ],
       "file": "relations/symmetry.md",
+      "status": "active",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "id": "verification-is-the-work",
+      "kind": "lesson",
+      "title": "Writing code is cheap now; verifying it is the work",
+      "summary": "When code costs almost nothing to produce, the scarce thing is knowing it is right. Spend the effort there.",
+      "tags": [
+        "lesson",
+        "slop",
+        "philosophy",
+        "verification",
+        "agents"
+      ],
+      "file": "lessons/verification-is-the-work.md",
       "status": "active",
       "reviewed": "2026-12-07"
     },

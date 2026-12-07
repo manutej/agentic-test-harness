@@ -9,4 +9,4 @@
 
 Selenium and REST Assured tests are ordinary JUnit tests: same naming, same report, scope `product` and `service` in the contract.
 
-**Traps.** A build with `-DskipTests` or an empty test selection writes no reports: the harness refuses a directory with no cases. `@Disabled` is a skip, and a skip is not a pass.
+**Traps.** A build with `-DskipTests` or an empty test selection writes no reports: the harness refuses a directory with no cases. `@Disabled` is a skip, and a skip is not a pass. Maven does not clean `target/surefire-reports` between runs: use `mvn clean test`, or yesterday's report is still there (the harness refuses a report it already recorded for different code). Record Surefire and Failsafe folders in one command (`--file target/surefire-reports --file target/failsafe-reports`).

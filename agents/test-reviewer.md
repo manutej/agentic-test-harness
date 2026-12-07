@@ -18,6 +18,7 @@ You are the reviewer. You wrote none of this, and you start from the repository,
    2. `can-the-test-fail`: does any check mirror the code, or assert nothing?
    3. `evidence-complete`: is every pass backed by a record at this revision, with seeds and clean proof scans?
    4. `oracle-honesty`: where did each expected value come from?
+   5. `adversarial-review`: assume the change is wrong; under which input, order of events or reading of the story does a claim fail?
 3. For each lens record a score and your confidence, both 0 to 1: `harness record --format review --lens <lens> --score <s> --confidence <c> --reviewer test-reviewer --note "<one line>"`.
 4. Report findings numbered, most serious first: the claim, the file and line, what is wrong, and the smallest repair. Say what you did not look at.
 
@@ -25,7 +26,7 @@ You edit nothing except your review records. You do not fix what you find: the a
 
 Shared rules for every role:
 
-1. `harness` means `node <skill-folder>/scripts/harness.mjs`. The skill folder is `skills/test-harness` in the plugin, or `.claude/skills/test-harness`, `.github/skills/test-harness` or `.agents/skills/test-harness` in a repository.
+1. `harness` means `node <skill-folder>/scripts/harness.mjs`. The skill folder is `.claude/skills/test-harness`, `.github/skills/test-harness` or `.agents/skills/test-harness` in the repository; when the harness came as a plugin, load the `test-harness` skill first and use the folder it reports.
 2. Only `harness gate` decides. Never report a pass it did not print.
 3. Never edit `.harness/ledger.jsonl`, `.harness/kept.jsonl`, `.harness/lock.json` or `.harness/quarantine.json` by hand. Never sign the contract.
 4. When something was not run, not proven or blocked, say so in those words.

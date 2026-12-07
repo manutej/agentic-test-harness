@@ -1,0 +1,111 @@
+# Independent review record
+
+Every check below was done by an agent that did not write the code it checked, working from the repository alone.
+The author fixed what was confirmed; nothing here was reviewed by the one who wrote it.
+
+## Before the build
+
+| Lane | Question | Outcome |
+|---|---|---|
+| L1 frontier | What does current practice add that the design lacks? | Reported. Adopted: kill attribution per obligation, oracle approval, proof statement lock and scan, role fences, flakiness by recorded disagreement, fail-first, reviewer independence. Declined: autonomous assertion repair, auto-formalisation, a metamorphic-pattern engine. |
+| L3 completeness | Is the layer model right and complete? | Reported. Changed the model: `scope` × `depth`, regression as the `kept` rail, calibration as a rail, `oracle` and `quality` added. |
+| L2 Copilot, L4 tooling, L5 craft, L6 ontology | — | **Did not report.** Copilot folder conventions were checked by the author against GitHub's documentation instead. |
+
+## After the build
+
+### V1: code review of the core
+
+Verdict as delivered: *"Do not merge yet. The pure core held up: canonical JSON, chain verification, contract
+validation and `decide` gave no wrong answer under probing. The defects sit where the outside world enters."*
+
+| Finding | Severity | Status |
+|---|---|---|
+| Started through a symlink (npm `bin`, `install --link`), the CLI ran nothing and exited 0 | P1 | Fixed (X6) |
+| `--k=v`, values starting with `--` and typo'd options were dropped silently, so a check passed without its condition | P1 | Fixed: flag table, unknown options refused (X5) |
+| The revision digest was cut at about 1 MiB of git output; an edit could leave the revision unchanged | P1 | Fixed: content hash of every changed or untracked path (EV8) |
+| Surefire `flakyFailure` / `flakyError` read as a clean pass | P1 | Fixed (JU7). The element meaning is from the reviewer's knowledge of Surefire; no real rerun report was available |
+| The tnh export could be all-green while the gate rejected | P1 | Fixed (TN4), and then checked against the tnh binary |
+| G4 was worded wider than enforced: config, `keep retire`, `judgement` and the sign switch could flip a reject with no terminal | P2 | Fixed where a tool can: retire and judgement need a terminal; the switch marks what it did and the gate reports it; settings are printed and anchored by the lock. The rest is HOLE-SIGN and HOLE-CONFIG |
+| `appendChain` corrupted the chain on a missing final newline and under concurrent writers | P2 | Fixed (CH7, CH8) |
+| The lock anchors only what existed when it was written; no lock was silent | P2 | Fixed: the gate says "NO LOCK" and says when newer records are not anchored |
+| Unknown mutation statuses inflated the score | P2 | Fixed (EV5) |
+| Outside git, fail-then-fix read as a flake for ever; a mistyped command was recorded as evidence; a removed claim made the gate invalid | P2 | Fixed (latest run judged outside git; X8; contract-scoped evidence) |
+| Revision moved on `git add`; ignored `showUntrackedFiles`; missed sibling folders | P2 | Fixed (EV8) |
+| Citations: adjacent ids lost; pytest parametrize ids refused a whole report; retired kept keys blocked recording; uncited failures only counted | P2 | Fixed (EV7, CT1; uncited failures are recorded and reported) |
+| A test case the tokenizer could not read vanished with its failure | P2 | Fixed: element count cross-check (JU8, X7) |
+| A proof record was not tied to its statement; scan misses | P2 | Fixed: the statement's text must be in the proof source (EV9); wider scan |
+| Windows: commands are `.cmd` shims | P2, suspected | Shell used on Windows; **not run on Windows** (HOLE-WINDOWS) |
+| Malformed state files crashed with exit 1; `gate | head` crashed | P3 | Fixed (X1) |
+| Law ids in code comments differed from the ontology; test gaps | P3 | Fixed; tests added (parseArgs, export, retire, judgement, reruns, append, large diff, known-answer vectors) |
+| `source()` hashed decoded text; lock digest covered the pack index only | P3 | Fixed |
+| Not changed | P3 | `canon` accepts sparse arrays and `Date` (unreachable from parsed JSON); the tokenizer is quadratic on unterminated comments; `--as-of` defaults to the UTC date |
+
+### V2: fail-open hunt on the gate
+
+Verdict as delivered: *"The deterministic `decide()` core is sound: every attack that reached it through honest
+inputs was rejected. The leaks are all at the edges `decide()` trusts."* The reviewer attacked a tree that was
+being fixed under them, and re-ran every finding against the build of the moment.
+
+| Finding | Severity | Status |
+|---|---|---|
+| The lock was a ceiling, not a floor: records added after `harness lock` could be deleted back to the locked length | silent | Fixed (LK1): every append moves the anchor, and the anchored head must be the last record |
+| The revision trusted Git's idea of "changed": `skip-worktree`, `.git/info/exclude`, ignored files, code under `.harness/`, links to outside | silent | Partly fixed: skip-worktree and assume-unchanged files are hashed; nothing but harness files may live in `.harness/`. Ignored files and outside links are HOLE-BOUNDARY |
+| Flake evidence could be fabricated at an invented `--rev`, then every red quarantined | visible | Fixed: records made with `--rev` are marked and are not flake evidence; quarantining needs a terminal; at most 90 days |
+| A reviewer name could inject a heading into `GATE.md` | report | Fixed: control characters are refused in option values; names are escaped in the report |
+| A signed contract of candidate claims only gated nothing | design | Fixed (V15) |
+| Exit 1 where 3 was due: `engine: "toString"`, dangling link in `packs/`, a folder where a file should be | robustness | Fixed |
+| `--rev` and `--as-of` are unauthenticated overrides | design | Not changed: HOLE-OVERRIDE. Marked and reported |
+| The proof scan is a text search (`stop`, a `sorry` in an imported file, a statement only in a comment) | design | Not changed: stated in `06-proof-lanes.md` and `10-limits.md` |
+| The shipped CI workflow recorded a report file that could have been committed | design | Fixed: the workflow empties its report folder and fails when the test tool wrote none |
+| Relaxing `config.json` was caught only by a committed lock | design | Settings are printed in every report and anchored by the lock: HOLE-CONFIG |
+| "CI records, CI gates" is the only safe mode | design | Adopted as the default: the ledger is a per-run file, the report says which results were recorded outside CI |
+
+### V3: cold-start usability
+
+Verdict as delivered: the lenient path worked cold, *"`GATE: COMMIT` on the first attempt"*, in an estimated 15 to
+25 minutes; the strict path did not.
+
+| Finding | Severity | Status |
+|---|---|---|
+| A quarantine could not be ended | blocker | Fixed: `harness quarantine lift` |
+| Strict mode could not be satisfied by a check the old code already passes | blocker | Fixed: a killed mutant counts as "seen failing"; `--killing` for tools that report counts only |
+| The green gate died on `git commit` | major | Fixed (EV8): evidence is tied to the content of the code, not the commit |
+| Two different tests of one obligation, one red, were called "flaky" and could be quarantined | major | Fixed: a flake is the same case passing and failing |
+| A mistaken record could not be corrected | major | Fixed: `record --format retract`, by a person, named in the report |
+| From a subfolder the advice created a second `.harness/` | major | Fixed (X10) |
+| `check` passed a contract the gate later called invalid (`uses`) | major | Fixed: `check` resolves `uses` and suggests the nearest item |
+| `guide <word>` did not define everyday words | major | Fixed: aliases and idea words |
+| `map` said "Signed holes" on an unsigned contract; quality was never shown | major | Fixed |
+| An invented review lens counted | major | Fixed: a lens is an installed rubric |
+| Tests that missed their id were counted, not named | major | Fixed: named, with a hint |
+| `install.mjs --help` installed | major | Fixed |
+| README showed no contract and did not link the format; jargon before explanation ("solid", tau, bins) | minor | README shows a contract and links the run; "solid" became "grid" in the CLI and reports; glossary extended. Not all jargon is gone |
+| Not changed | minor | `--as-of` defaults to the UTC date; broken JSON reports the parser's message, not a line number in every Node version |
+
+### V4: packaging, reusable content, honesty
+
+Verdict as delivered: *"Do not share with the team yet. The packaging shape is right"*, with four blocking findings.
+
+| Finding | Severity | Status |
+|---|---|---|
+| The installer did nothing, silently, through a symlinked path | P1 | Fixed (X6) |
+| Sharing a captured pack overwrote the receiver's own pack; `capture --pack core` hid the shipped items | P1 | Fixed (PK6-PK9): `pack export`, refusal of `local`, no silent drops |
+| README: a stale report re-recorded after a code change gave COMMIT | P1 | Fixed (X9) |
+| README: self-review was only caught with `--author`, which no documented command passed | P1 | Fixed: every documented command passes it; without it, required review fails and optional review says "independence unknown" |
+| Two Java snippets would not run (PIT without its JUnit 5 plugin; jqwik list without a provider) | P1 | Fixed in the references and the pack. **Still not executed** |
+| The npm package omitted the Copilot files | P2 | `files` removed: the repository is not published to npm |
+| Claude role agents were told a path that does not resolve in a plugin install | P2 | Reworded: load the skill and use its folder. `--target claude` now installs the agents. Unverified in a live session |
+| Search matched whole words only | P2 | Fixed: near words and item bodies |
+| The team half of the reuse loop was missing | P2 | Partly fixed: `check` validates `uses`, unknown `pack` subcommands are refused, versions are printed, deprecated citations are reported. No command moves one item between packs |
+| "Commit all of `.harness/`" conflicted on the first two branches | P2 | Fixed: the ledger is a per-run file; `init` writes the `.gitignore`; kept-case conflicts are documented |
+| 3 of 30 pack items contained code | P2 | Every relation now has a worked example in Python and Java; Selenium and REST Assured examples added. Patterns remain prose |
+| The Python example used the strategy the pack forbids | P2 | Fixed; the sample report was regenerated |
+| Polish | P3 | Done: SKILL metadata, `init` detection and step order, PIT scope, mutmut wording, jqwik `@Example` in the Java example, Windows junction. Not done: `pack-skill` script, `.vscode` files, a strict frontmatter validator in CI |
+
+## What no reviewer could check
+
+1. A real Maven, Gradle or PIT run (no access to Maven Central).
+2. Windows and macOS.
+3. A live GitHub Copilot or Claude session with the skill installed.
+4. The fixes above were made by the author and checked by the author's tests, not re-reviewed by the same four
+   agents. A second independent pass is the right next step before relying on this in a regulated setting.

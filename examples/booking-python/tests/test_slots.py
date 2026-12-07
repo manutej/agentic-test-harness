@@ -8,8 +8,9 @@ from hypothesis import strategies as st
 
 from booking.slots import DoubleBooking, Slot, overlaps, reserve
 
-minutes = st.integers(min_value=0, max_value=24 * 60)
-slots = st.tuples(minutes, minutes).filter(lambda p: p[0] < p[1]).map(lambda p: Slot(*p))
+# Build valid slots directly (core/intervals): filtering invalid ones away is slow and skews what gets generated.
+starts = st.integers(min_value=0, max_value=24 * 60 - 1)
+slots = starts.flatmap(lambda s: st.integers(min_value=s + 1, max_value=24 * 60).map(lambda e: Slot(s, e)))
 
 
 def test_C1_a__an_overlapping_slot_is_rejected():
@@ -34,9 +35,10 @@ def test_C1_c__no_sequence_of_reservations_ends_double_booked(requests):
     assert not any(overlaps(a, b) for i, a in enumerate(schedule) for b in schedule[i + 1:])
 
 
-def test_C2_a__a_slot_that_ends_before_it_starts_is_refused():
+@pytest.mark.parametrize("bad", [Slot(600, 540), Slot(600, 600)], ids=["ends-before", "ends-when"])
+def test_C2_a__a_slot_that_ends_before_or_when_it_starts_is_refused(bad):
     with pytest.raises(ValueError):
-        reserve([], Slot(600, 540))
+        reserve([], bad)
 
 
 def test_K1__back_to_back_slots_are_not_a_double_booking():

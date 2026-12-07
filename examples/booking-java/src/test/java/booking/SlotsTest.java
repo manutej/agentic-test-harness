@@ -7,18 +7,19 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.util.List;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
+import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
-import org.junit.jupiter.api.Test;
 
 /**
  * Checks for the booking story. Each method name cites the obligation it holds: Claim_suffix__what.
  * Method names, not @DisplayName, because build tools do not reliably write display names to the XML report.
+ * Examples use jqwik's @Example so that one test engine reports the whole class; with plain JUnit 5 they would be @Test.
  */
 class SlotsTest {
 
-    @Test
+    @Example
     void C1_a__anOverlappingSlotIsRejected() {
         List<Slot> booked = Slots.reserve(List.of(), new Slot(540, 600)); // 9:00-10:00
         assertThrows(DoubleBookingException.class, () -> Slots.reserve(booked, new Slot(570, 630)));
@@ -46,12 +47,13 @@ class SlotsTest {
         }
     }
 
-    @Test
-    void C2_a__aSlotThatEndsBeforeItStartsIsRefused() {
+    @Example
+    void C2_a__aSlotThatEndsBeforeOrWhenItStartsIsRefused() {
         assertThrows(IllegalArgumentException.class, () -> Slots.reserve(List.of(), new Slot(600, 540)));
+        assertThrows(IllegalArgumentException.class, () -> Slots.reserve(List.of(), new Slot(600, 600)));
     }
 
-    @Test
+    @Example
     void K1__backToBackSlotsAreNotADoubleBooking() {
         List<Slot> booked = Slots.reserve(List.of(), new Slot(540, 600));
         assertEquals(List.of(new Slot(540, 600), new Slot(600, 660)), Slots.reserve(booked, new Slot(600, 660)));

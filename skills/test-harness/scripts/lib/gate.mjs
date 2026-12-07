@@ -21,7 +21,7 @@ import { DEPTHS, ENGINES, EXIT, SCOPES } from "./taxonomy.mjs";
 /** @typedef {import("./types.mjs").Config} Config */
 /** @typedef {import("./types.mjs").ObligationStatus} ObligationStatus */
 /** @typedef {import("./chain.mjs").ChainRecord} ChainRecord */
-/** @typedef {{ target: string, reason: string, owner: string, expires: string }} Quarantine */
+/** @typedef {{ target: string, reason: string, owner: string, expires: string, via?: string }} Quarantine */
 
 /**
  * @typedef {Object} GateInput
@@ -76,15 +76,44 @@ function at(ledger, kind, rev) {
  * @returns {boolean}
  */
 export function hasFlakeEvidence(ledger, target) {
-  /** @type {Map<string, Set<string>>} */
+  /** @type {Map<string, ChainRecord[]>} */
   const byRev = new Map();
-  for (const r of ledger) {
-    if (r.kind !== "result" || r.target !== target || typeof r.rev !== "string") continue;
-    const s = byRev.get(r.rev) ?? new Set();
-    s.add(r.verdict === "pass" ? "pass" : "other");
-    byRev.set(r.rev, s);
+  for (const r of live(ledger)) {
+    // a record made with an explicit --rev does not count: anyone can invent a revision and disagree with themselves there
+    if (r.kind !== "result" || r.target !== target || typeof r.rev !== "string" || r.rev_override === true) continue;
+    byRev.set(r.rev, [...(byRev.get(r.rev) ?? []), r]);
   }
-  return [...byRev.values()].some((s) => s.size === 2);
+  return [...byRev.values()].some((rs) => sameCaseDisagrees(rs));
+}
+
+/**
+ * Records that a person has not retracted. A retraction is itself a record, so it is visible for ever.
+ * @param {ChainRecord[]} ledger
+ * @returns {ChainRecord[]}
+ */
+function live(ledger) {
+  const gone = new Set(ledger.filter((r) => r.kind === "retract").map((r) => String(r.retracts ?? "")));
+  return ledger.filter((r) => !gone.has(r.id));
+}
+
+/**
+ * True when one and the same test case both passed and did not pass across these records.
+ * Two different tests of one obligation, one green and one red, are a failure, not a flake.
+ * @param {ChainRecord[]} results
+ * @returns {boolean}
+ */
+function sameCaseDisagrees(results) {
+  /** @type {Map<string, Set<string>>} */
+  const seen = new Map();
+  for (const r of results) {
+    const cases = Array.isArray(r.cases) && r.cases.length ? /** @type {Array<{ name: string, status: string }>} */ (r.cases) : [{ name: "", status: String(r.verdict) }];
+    for (const c of cases) {
+      const s = seen.get(c.name) ?? new Set();
+      s.add(c.status === "pass" ? "pass" : "other");
+      seen.set(c.name, s);
+    }
+  }
+  return [...seen.values()].some((s) => s.size === 2);
 }
 
 /**
@@ -97,9 +126,13 @@ export function hasFlakeEvidence(ledger, target) {
 function judgeResults(results, elsewhere = "", latestOnly = false) {
   // outside git every run shares one "revision", so a fix after a failure would read as a flake for ever: judge the latest run
   if (latestOnly && results.length > 1) results = [results[results.length - 1]];
-  if (results.length === 0) return { ok: false, detail: elsewhere ? `no evidence at this revision (last recorded at ${elsewhere.slice(0, 12)}${elsewhere.includes("+dirty.") ? "+dirty" : ""}; the code or an untracked file changed since: rerun and record again)` : "no evidence at this revision", last: null };
+  if (results.length === 0) return { ok: false, detail: elsewhere ? `no evidence for this code (last recorded for ${elsewhere.slice(0, 17)}; a file changed, appeared or disappeared since: rerun the tests and record again)` : "no evidence for this code", last: null };
   const passes = results.filter((r) => r.verdict === "pass").length;
-  if (passes > 0 && passes < results.length) return { ok: false, detail: "disagrees with itself at this revision (flaky): fix it, or quarantine it with an owner and an expiry", last: results[results.length - 1] };
+  if (passes > 0 && passes < results.length) {
+    return sameCaseDisagrees(results)
+      ? { ok: false, detail: "the same check both passed and failed at this revision (flaky): fix it, or have a person quarantine it with an owner and an expiry", last: results[results.length - 1] }
+      : { ok: false, detail: "one recorded run at this revision passed and another, with different test cases, failed: that is a failure, not a flake (record all reports of one run in one command)", last: results[results.length - 1] };
+  }
   const last = results[results.length - 1];
   if (last.verdict !== "pass") {
     const c = /** @type {Record<string, number> | undefined} */ (last.counts);
@@ -114,7 +147,9 @@ function judgeResults(results, elsewhere = "", latestOnly = false) {
  * @returns {Report}
  */
 export function decide(input) {
-  const { contract, config, ledger, kept, quarantine, rev, asOf } = input;
+  const { contract, config, kept, quarantine, rev, asOf } = input;
+  const ledger = live(input.ledger);
+  const retractions = input.ledger.filter((r) => r.kind === "retract" && input.ledger.some((x) => x.id === r.retracts && x.rev === rev));
   const refusals = [...input.refusals];
   /** @type {string[]} */
   const failures = [];
@@ -127,7 +162,7 @@ export function decide(input) {
   if (!sig.ok) refusals.push(sig.message);
   if (sig.ok && contract.signature?.via === "no-terminal") notes.push("The contract was signed without a terminal (the test switch HARNESS_SIGN_NONINTERACTIVE). Outside demos and tests, treat it as unsigned.");
   if (unversioned) notes.push("HOLE: not a git repository, so evidence is not bound to a code revision; the latest recorded run of each check is the one judged.");
-  else if (rev.includes("+dirty.")) notes.push("The working tree has uncommitted changes; evidence is bound to this exact state.");
+
 
   const obligations = obligationsOf(contract);
   const results = at(ledger, "result", rev);
@@ -156,6 +191,10 @@ export function decide(input) {
   const quarantined = new Map(quarantine.map((q) => [q.target, q]));
   for (const q of quarantine) if (!known.has(q.target)) refusals.push(`quarantine names "${q.target}", which is not an obligation or a kept case`);
 
+  // determinism: a service or product check that ran once has not shown it gives the same answer twice
+  const minRuns = Math.max(1, Math.floor(Number(config.calibration.min_runs ?? 1)));
+  /** @type {string[]} */
+  const onceOnly = [];
   /** @type {Map<string, ObligationStatus>} */
   const status = new Map();
   /** @param {ObligationStatus} s */
@@ -185,6 +224,12 @@ export function decide(input) {
     }
     const j = judgeResults(byTarget.get(o.id) ?? [], elsewhere.get(o.id), unversioned);
     if (!j.ok || !j.last) { put({ ...base, status: "fail", detail: j.detail }); continue; }
+    const runs = (byTarget.get(o.id) ?? []).length;
+    if ((o.scope === "service" || o.scope === "product") && runs < minRuns) {
+      put({ ...base, status: "fail", detail: `ran ${runs} time(s) at this revision; these settings need ${minRuns} agreeing runs before a ${o.scope} check counts (determinism)` });
+      continue;
+    }
+    if ((o.scope === "service" || o.scope === "product") && runs === 1) onceOnly.push(o.id);
     if (o.depth === "generated" && config.generated.require_seed && !(typeof j.last.seed === "string" && j.last.seed !== "")) {
       put({ ...base, status: "fail", detail: "no seed recorded: a generated check must be replayable" });
       continue;
@@ -199,7 +244,7 @@ export function decide(input) {
       else if (p.statement_found !== true) put({ ...base, status: "fail", detail: "the proof files do not contain the contract's statement: nothing ties this checker run to the claim" });
       else if (forbidden === null) put({ ...base, status: "fail", detail: "the proof source was not scanned for unproven assumptions" });
       else if (forbidden.length > 0) put({ ...base, status: "fail", detail: `the proof rests on ${forbidden.join(", ")}: that is a hole, not a proof` });
-      else put({ ...base, status: "pass", detail: `checker exit 0, statement present, scan clean (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` });
+      else put({ ...base, status: "pass", detail: `checker exit 0, statement present, ${Number(p.scanned ?? 0) > 0 ? "scan clean" : "NO assumption scan exists for this engine"} (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` });
       continue;
     }
     put({ ...base, status: "pass", detail: "pass" });
@@ -255,10 +300,13 @@ export function decide(input) {
     if (unkilled.length) notes.push(`No planted bug was caught by a check citing: ${unkilled.join(", ")}.`);
   } else if (config.calibration.mutation.required) failures.push("calibration: no mutation run recorded at this revision");
   else notes.push("UNCALIBRATED: no mutation run at this revision. Green here does not show the suite can fail.");
+  // a check has shown it can fail when it failed on the old code (fail-first) or killed a planted bug at this revision.
+  // The second route exists because a check of behaviour the old code already had can never fail first.
   const failFirstSeen = new Set(ledger.filter((r) => r.kind === "failfirst").map((r) => String(r.target)));
-  const failFirstMissing = evidenceObs.filter((o) => !failFirstSeen.has(o.id)).map((o) => o.id);
-  if (failFirstMissing.length && config.calibration.fail_first === "require") failures.push(`calibration: no fail-first record for ${failFirstMissing.join(", ")}`);
-  else if (failFirstMissing.length && config.calibration.fail_first === "warn") notes.push(`Never seen failing before the change: ${failFirstMissing.join(", ")}.`);
+  const killsNow = /** @type {Record<string, number>} */ (mut?.kills_by_target ?? {});
+  const failFirstMissing = evidenceObs.filter((o) => !failFirstSeen.has(o.id) && !(killsNow[o.id] > 0)).map((o) => o.id);
+  if (failFirstMissing.length && config.calibration.fail_first === "require") failures.push(`calibration: never seen failing: ${failFirstMissing.join(", ")}. Record a fail-first run (\`harness record --format failfirst\`) or a mutation report in which a check citing each of them kills a planted bug`);
+  else if (failFirstMissing.length && config.calibration.fail_first === "warn") notes.push(`Never seen failing (no fail-first record, no planted bug killed): ${failFirstMissing.join(", ")}.`);
 
   // uncited failures: a failing test that names no obligation gates nothing, so it must at least be seen
   /** @type {Map<string, ChainRecord>} */
@@ -286,6 +334,12 @@ export function decide(input) {
   const softScore = den > 0 ? num / den : null;
   const selfReview = reviewers.filter((r) => authors.has(r));
   if (selfReview.length) failures.push(`review: ${selfReview.join(", ")} reviewed checks they wrote`);
+  // independence can only be checked when results say who wrote the checks
+  const anonymous = results.filter((r) => String(r.author ?? "") === "").length;
+  if (reviews.length > 0 && anonymous > 0) {
+    if (config.review.required) failures.push(`review: ${anonymous} result(s) do not say who wrote the checks (--author), so the reviewer's independence cannot be shown`);
+    else notes.push(`Review recorded, but ${anonymous} result(s) do not say who wrote the checks (--author): independence unknown.`);
+  }
   if (config.review.required) {
     if (reviewers.length < config.review.min_reviewers) failures.push(`review: ${reviewers.length} reviewer(s) recorded, ${config.review.min_reviewers} required`);
     if (softScore === null) failures.push("review: no review carries any confidence, so there is no evidence to weigh");
@@ -311,7 +365,16 @@ export function decide(input) {
     else if (s.status === "fail") cell.fail++;
     else cell.hole++;
   }
-  notes.push(`Gate settings: reuse ${config.reuse.require} · fail-first ${config.calibration.fail_first} · mutation ${config.calibration.mutation.required ? `required, min ${config.calibration.mutation.min_score}` : "not required"} · review ${config.review.required ? `required, tau ${config.review.tau}` : "not required"} · uncited failures ${uncitedMode}.`);
+  notes.push(`Gate settings: reuse ${config.reuse.require} · fail-first ${config.calibration.fail_first} · mutation ${config.calibration.mutation.required ? `required, min ${config.calibration.mutation.min_score}` : "not required"} · review ${config.review.required ? `required, tau ${config.review.tau}` : "not required"} · uncited failures ${uncitedMode} · runs needed for service and product checks ${minRuns}.`);
+  if (onceOnly.length) notes.push(`Run once only: ${onceOnly.join(", ")}. One run cannot show a service or product check is deterministic; record a second run.`);
+  const local = results.filter((r) => r.recorded_in_ci !== true).length;
+  if (local > 0) notes.push(`${local} of ${results.length} result(s) at this revision were recorded outside CI: they are as trustworthy as whoever ran them. The gate that counts is the one CI runs from its own test run.`);
+  const overridden = ledger.filter((r) => r.rev === rev && r.rev_override === true).length;
+  if (overridden > 0) notes.push(`${overridden} record(s) at this revision were recorded with an explicit --rev instead of the revision of the code that was run.`);
+  const quietQ = quarantine.filter((q) => q.via === "no-terminal").map((q) => q.target);
+  if (quietQ.length) notes.push(`Quarantined without a terminal (test switch): ${quietQ.join(", ")}.`);
+  for (const r of retractions) notes.push(`A record at this revision was retracted by ${String(r.by ?? "?")}${r.via === "no-terminal" ? " (without a terminal: test switch)" : ""}: ${String(r.reason ?? "")}`);
+  if (!ledger.some((r) => r.kind === "result")) notes.push("Nothing has been recorded yet: run your tests, then `harness record --format junit --file <report>`.");
   const holes = [...status.values()].filter((s) => s.status === "hole" || s.status === "quarantined");
   if (holes.length) notes.push(`${holes.length} obligation(s) are open holes or quarantined: ${holes.map((h) => h.id).join(", ")}.`);
   const engines = [...new Set(obligations.filter((o) => o.depth === "proven" && o.proof).map((o) => String(o.proof?.engine)))];

@@ -71,7 +71,9 @@ Then, in the contract, each evidence obligation says one of:
 { "novel": "our retry semantics differ: the second call must return 409, not the first result" }
 ```
 
-`uses` must name an installed item, or the gate is invalid. `novel` is a one-line reason. With
+`uses` must name an installed item: `harness check` refuses a reference that resolves to nothing and suggests
+the nearest item, so the mistake is found before anyone signs. Search matches near words (`symmetric` finds
+`symmetry`) and looks inside the items. `novel` is a one-line reason. With
 `"reuse": { "require": "warn" }` (the default) an obligation with neither is listed in the report; with `require`
 it fails the gate.
 
@@ -100,10 +102,16 @@ Capture when:
 
 A pack is a folder, so sharing is whatever your team already does with folders.
 
-1. **A team packs repository.** One Git repository, one folder per pack. Consumers run `harness pack add <path>`
-   and commit the copy. Updating is running it again and reading the diff.
-2. **A Git submodule or subtree** at `.harness/packs/<name>` when you want updates to be an explicit commit.
-3. **Upstream.** Items useful to anyone go into `packs/core` of this repository by pull request.
+1. **Give your pack a team name.** Every repository captures into a pack called `local`, so `local` cannot be
+   added to another repository. Export it under a name:
+   `harness pack export --as payments --to ../team-test-packs`
+2. **A team packs repository.** One Git repository, one folder per pack. Consumers run
+   `harness pack add ../team-test-packs/payments` and commit the copy.
+3. **Updating** is `harness pack add` again; it prints the old and new version. It refuses an update that would
+   drop an item the receiving repository has (a contract may cite it): merge that item upstream first.
+4. **Upstream.** Items useful to anyone go into `packs/core` of the agentic-test-harness repository by pull request.
+
+A pack that ships with the skill (`core`) cannot be shadowed by accident: capturing into its name is refused.
 
 `harness lock` records each pack's version and a digest of its index; `harness lock --check` reports when a pack
 changed underneath a signed contract.
@@ -111,7 +119,8 @@ changed underneath a signed contract.
 ## Keeping it from rotting
 
 1. Every item has a `reviewed` date. When an item misleads someone, fix it and move the date, or set
-   `"status": "deprecated"`; deprecated items stop appearing in search.
+   `"status": "deprecated"`; deprecated items stop appearing in search, and the gate report names any obligation
+   that still cites one.
 2. Once a quarter, sort a pack by `reviewed` and read the oldest ten.
 3. `.harness/INDEX.md`, written by `harness index`, is the one file an agent should read first in a repository: the
    story, the claims, what is kept, and every reusable item by kind.

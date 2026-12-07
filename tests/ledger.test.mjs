@@ -26,8 +26,9 @@ test("EV2: the worst case decides: error over fail over skipped over pass", () =
 
 test("EV3 (Python): a real pytest + Hypothesis report is grouped by the obligations its test names cite", () => {
   const g = groupJUnit(fixture("pytest-hypothesis.real.xml"), { known });
-  assert.equal(g.total, 5);
+  assert.equal(g.total, 6);
   assert.deepEqual([...g.byTarget.keys()].sort(), ["C1.a", "C1.b", "C1.c", "C2.a", "K1"]);
+  assert.equal((g.byTarget.get("C2.a") ?? []).length, 2, "both parametrised cases; their ids in brackets ([ends-before]) are not citations");
   assert.deepEqual(g.unknown, []);
   assert.deepEqual(g.uncited, []);
   for (const cases of g.byTarget.values()) assert.equal(verdictOf(cases), "pass");
@@ -115,13 +116,13 @@ test("EV8: the revision changes when tracked or untracked content changes, and i
   git(["add", "."]);
   git(["commit", "-q", "-m", "init"]);
   const clean = currentRev(dir);
-  assert.match(clean, /^[0-9a-f]{40}$/);
+  assert.match(clean, /^tree\.[0-9a-f]{24}$/);
   mkdirSync(join(dir, ".harness"));
   writeFileSync(join(dir, ".harness", "ledger.jsonl"), "{}\n");
   assert.equal(currentRev(dir), clean, "writing evidence does not move the revision");
   writeFileSync(join(dir, "new.py"), "x = 1\n");
   const d1 = currentRev(dir);
-  assert.match(d1, /\+dirty\.[0-9a-f]{12}$/);
+  assert.notEqual(d1, clean, "a new file is part of the code");
   writeFileSync(join(dir, "new.py"), "x = 2\n");
   const d2 = currentRev(dir);
   assert.notEqual(d1, d2, "editing a file git does not track yet must change the revision");
@@ -188,4 +189,28 @@ test("EV9: a proof is tied to its statement only when the statement's text is in
   assert.ok(scanProof("verus", "assume (false);").length > 0);
   assert.ok(scanProof("dafny", "assume\tfalse;").length > 0);
   assert.ok(scanProof("kani", "use kani::assume; assume(x > 0);").length > 0);
+});
+
+test("EV8: the revision follows content, not history: committing changes nothing, a fresh clone agrees, reverting an edit comes back", () => {
+  const dir = tmp();
+  const git = (/** @type {string[]} */ a, cwd = dir) => execFileSync("git", a, { cwd, encoding: "utf8" });
+  git(["init", "-q", "-b", "main"]); git(["config", "user.email", "t@example.invalid"]); git(["config", "user.name", "t"]);
+  writeFileSync(join(dir, "a.py"), "x = 1\n");
+  const before = currentRev(dir);
+  assert.match(before, /^tree\./, "works before the first commit too");
+  git(["add", "."]);
+  assert.equal(currentRev(dir), before, "staging");
+  git(["commit", "-q", "-m", "one"]);
+  assert.equal(currentRev(dir), before, "committing the same content");
+  mkdirSync(join(dir, ".harness"));
+  writeFileSync(join(dir, ".harness", "contract.json"), "{}\n");
+  git(["add", "."]); git(["commit", "-q", "-m", "harness only"]);
+  assert.equal(currentRev(dir), before, "a commit that touches only .harness/");
+  const clone = tmp();
+  git(["clone", "-q", dir, join(clone, "c")], clone);
+  assert.equal(currentRev(join(clone, "c")), before, "a clean checkout of the same content has the same revision");
+  writeFileSync(join(dir, "a.py"), "x = 2\n");
+  assert.notEqual(currentRev(dir), before);
+  writeFileSync(join(dir, "a.py"), "x = 1\n");
+  assert.equal(currentRev(dir), before, "content is all that counts");
 });

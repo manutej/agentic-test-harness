@@ -9,7 +9,7 @@
  *       EV8 the revision follows content, not the index · EV9 a proof record is tied to its statement's text.
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { sha256 } from "./canon.mjs";
 import { citations, citationForms } from "./contract.mjs";
@@ -214,34 +214,67 @@ export function statementInSources(statement, sources) {
 }
 
 /**
- * The revision evidence is bound to: the commit, plus a digest of the content of every path that differs from it
+ * The revision evidence is bound to: a fingerprint of the CONTENT of every file git tracks or would track
  * (tracked, staged or not, and untracked-but-not-ignored), anywhere in the repository, outside this root's .harness/.
- * EV8: staging a file does not move the revision; editing one does; a git failure is an error, never a clean tree.
+ * EV8: it follows content, not history. Committing, staging, or committing only .harness/ does not move it; editing,
+ * adding or deleting a file does; a clean checkout of the same content has the same revision; files git was told to
+ * stop watching (skip-worktree, assume-unchanged) are hashed anyway; a git failure is an error, never a clean tree.
+ * Outside git the answer is "unversioned".
  * @param {string} cwd
  * @returns {string}
  */
 export function currentRev(cwd) {
-  /** @param {string[]} args @param {string} [dir] */
-  const git = (args, dir = cwd) => spawnSync("git", args, { cwd: dir, encoding: "utf8", maxBuffer: 1024 * 1024 * 1024 });
-  const head = git(["rev-parse", "HEAD"]);
-  if (head.error || head.status !== 0) return "unversioned";
-  const sha = head.stdout.trim();
+  /** @param {string[]} args @param {string} [dir] @param {string} [input] */
+  const git = (args, dir = cwd, input) => spawnSync("git", args, { cwd: dir, encoding: "utf8", maxBuffer: 1024 * 1024 * 1024, input });
+  const inside = git(["rev-parse", "--is-inside-work-tree"]);
+  if (inside.error || inside.status !== 0 || inside.stdout.trim() !== "true") return "unversioned";
   const top = git(["rev-parse", "--show-toplevel"]).stdout.trim();
   const prefix = git(["rev-parse", "--show-prefix"]).stdout.trim();
   const scope = ["--", ".", `:(exclude)${prefix}.harness`];
-  const changed = git(["diff", "HEAD", "--name-only", "-z", ...scope], top);
-  const others = git(["ls-files", "--others", "--exclude-standard", "-z", ...scope], top);
-  for (const r of [changed, others]) if (r.error || r.status !== 0) throw new Error(`could not read the git state of ${top}: ${r.error ? r.error.message : (r.stderr ?? "").trim()}`);
-  const paths = [...new Set([...changed.stdout.split("\0"), ...others.stdout.split("\0")].filter(Boolean))].sort();
-  if (paths.length === 0) return sha;
-  /** @param {string} abs @returns {string} */
-  const digest = (abs) => {
-    try {
-      const st = statSync(abs);
-      if (!st.isDirectory()) return sha256(readFileSync(abs));
-      // an untracked directory git reports as one entry (a nested repository): hash what is in it, without its .git
-      return sha256(readdirSync(abs).filter((n) => n !== ".git").sort().map((n) => `${n}:${digest(join(abs, n))}`).join("\n"));
-    } catch { return "absent"; }
+  /** @param {string[]} args @param {string} [input] @returns {string} */
+  const run = (args, input) => {
+    const r = git(args, top, input);
+    if (r.error || r.status !== 0) throw new Error(`could not read the git state of ${top}: ${r.error ? r.error.message : (r.stderr ?? "").trim()}`);
+    return r.stdout;
   };
-  return `${sha}+dirty.${sha256(paths.map((p) => `${p}:${digest(join(top, p))}`).join("\n")).slice(0, 12)}`;
+  /** path -> content id (git's blob id for ordinary files) */
+  /** @type {Map<string, string>} */
+  const state = new Map();
+  /** @type {string[]} */
+  const links = [];
+  for (const e of run(["ls-files", "-s", "-z", ...scope]).split("\0")) {
+    const tab = e.indexOf("\t");
+    if (tab < 0) continue;
+    const [mode, id] = e.slice(0, tab).split(" ");
+    state.set(e.slice(tab + 1), id);
+    if (mode === "120000") links.push(e.slice(tab + 1));
+  }
+  const changed = run(["diff-files", "--name-only", "-z", ...scope]).split("\0");
+  const others = run(["ls-files", "--others", "--exclude-standard", "-z", ...scope]).split("\0");
+  const hidden = run(["ls-files", "-v", "-z", ...scope]).split("\0").filter((l) => l.length > 2 && (l[0] === "S" || (l[0] >= "a" && l[0] <= "z"))).map((l) => l.slice(2));
+  /** @param {string} abs @returns {string} */
+  const digestDir = (abs) => sha256(readdirSync(abs).filter((n) => n !== ".git").sort().map((n) => {
+    const child = join(abs, n);
+    try { return `${n}:${statSync(child).isDirectory() ? digestDir(child) : sha256(readFileSync(child))}`; } catch { return `${n}:absent`; }
+  }).join("\n"));
+  /** @type {string[]} */
+  const plain = [];
+  for (const p of new Set([...changed, ...others, ...hidden, ...links].filter(Boolean))) {
+    const abs = join(top, p);
+    /** @type {import("node:fs").Stats} */
+    let st;
+    try { st = lstatSync(abs); } catch { state.delete(p); continue; } // deleted in the working tree
+    if (st.isSymbolicLink()) state.set(p, `link:${sha256(readlinkSync(abs))}`);
+    else if (st.isDirectory()) state.set(p, `dir:${digestDir(abs)}`); // an untracked nested repository shows up as one entry
+    else if (p.includes("\n")) state.set(p, `raw:${sha256(readFileSync(abs))}`);
+    else plain.push(p);
+  }
+  if (plain.length) {
+    // git computes the id exactly as it would store the file (line-ending rules included), so staging or committing later changes nothing
+    const ids = run(["hash-object", "--stdin-paths"], plain.join("\n") + "\n").split("\n").filter(Boolean);
+    if (ids.length !== plain.length) throw new Error(`could not read the git state of ${top}: hash-object answered ${ids.length} of ${plain.length} paths`);
+    plain.forEach((p, i) => state.set(p, ids[i]));
+  }
+  const text = [...state.entries()].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)).map(([p, id]) => `${p}\0${id}`).join("\n");
+  return `tree.${sha256(text).slice(0, 24)}`;
 }

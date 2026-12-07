@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { normaliseContract, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
 import { allItems, loadPacks } from "../skills/test-harness/scripts/lib/packs.mjs";
@@ -166,4 +166,14 @@ test("X4: the installed copy is self-contained: it runs with no node_modules and
   const r = spawnSync(process.execPath, [join(dest, ".github", "skills", "test-harness", "scripts", "harness.mjs"), "reuse", "search", "symmetry", "--root", dest], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /core\/symmetry/);
+});
+
+test("X6: the installer runs through a symbolic link, and the claude target also installs the role agents", { skip: process.platform === "win32" }, () => {
+  const dest = tmp();
+  const link = join(tmp(), "repo-link");
+  symlinkSync(REPO, link);
+  const r = spawnSync(process.execPath, [join(link, "tools", "install.mjs"), "--target", "claude", "--dest", dest], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(join(dest, ".claude", "skills", "test-harness", "SKILL.md")), "something was installed");
+  assert.ok(existsSync(join(dest, ".claude", "agents", "test-reviewer.md")));
 });

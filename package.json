@@ -39,14 +39,5 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.6.0"
-  },
-  "files": [
-    "skills/",
-    "agents/",
-    "tools/",
-    ".claude-plugin/",
-    "README.md",
-    "LICENSE",
-    "AGENTS.md"
-  ]
+  }
 }

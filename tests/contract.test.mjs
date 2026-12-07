@@ -174,3 +174,10 @@ test("CT1: two identifier citations side by side are both read", () => {
   assert.deepEqual(citationForms("[C1.a] [K2] leading, then [C9.z] later").leading, ["C1.a", "K2"]);
   assert.deepEqual(citationForms("test_x[C1.a]").leading, [], "a bracket at the end is not a leading citation");
 });
+
+test("V15: a contract with only candidate claims gates nothing and is refused; a prototype name is not an engine", () => {
+  const c = baseContract();
+  for (const cl of c.claims) cl.status = "candidate";
+  assert.ok(laws(c).includes("V15"));
+  assert.ok(laws(mutated((x) => { x.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "toString", subject: "code", statement: "s" } }); })).includes("V12"));
+});

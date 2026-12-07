@@ -16,7 +16,7 @@ import { appendChain, containsHead, headOf, readChain, verifyChain } from "./lib
 import { KEPT_KEY, checkSignature, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
 import { decide, hasFlakeEvidence } from "./lib/gate.mjs";
 import { countsOf, currentRev, groupJUnit, mutationScore, readMutationElements, readPitXml, scanProof, statementInSources, verdictOf } from "./lib/ledger.mjs";
-import { addPack, allItems, capture, loadPacks, search } from "./lib/packs.mjs";
+import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib/packs.mjs";
 import { renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
 import { BINS, ENGINES, EXIT, ORACLES, PACK_KINDS, isOneOf } from "./lib/taxonomy.mjs";
 import { exportTnh } from "./lib/tnh.mjs";
@@ -38,11 +38,11 @@ class Refusal extends Error {
 }
 
 /** Options that take no value. */
-const BOOL_FLAGS = new Set(["strict", "json", "check", "timed-out", "help"]);
+const BOOL_FLAGS = new Set(["strict", "json", "check", "timed-out", "help", "with-ledger"]);
 /** Options that take exactly one value (some may be repeated). Anything else is refused: a typo must never be silently dropped. */
 const VALUE_FLAGS = new Set(["root", "as-of", "rev", "by", "format", "file", "target", "seed", "author", "tool", "tool-version", "command", "exit-code", "output-file", "expect", "engine", "proof-file",
   "killed", "survived", "timeout", "no-coverage", "scope", "lens", "score", "confidence", "reviewer", "note", "base-rev", "verdict", "timeout-ms", "title", "origin", "oracle", "approved-by", "bin",
-  "key", "reason", "owner", "expires", "kind", "id", "summary", "tags", "from", "pack", "out", "before"]);
+  "key", "reason", "owner", "expires", "kind", "id", "summary", "tags", "from", "pack", "out", "before", "as", "to", "killing"]);
 
 /**
  * @param {string[]} argv
@@ -72,6 +72,8 @@ export function parseArgs(argv) {
     /** @type {string | undefined} */
     const v = eq !== -1 ? a.slice(eq + 1) : head[++i];
     if (v === undefined) throw new Refusal(`--${k} needs a value`);
+    // names and notes end up in reports people read: a line break or control character in one could forge a heading there
+    if (k !== "expect" && /[\u0000-\u001f\u007f]/.test(v)) throw new Refusal(`--${k} must be a single line of plain text`);
     const prev = flags[k];
     flags[k] = prev === undefined || prev === true ? v : Array.isArray(prev) ? [...prev, v] : [/** @type {string} */ (prev), v];
   }
@@ -101,7 +103,8 @@ function paths(root) {
 
 /** @param {string} file @returns {unknown} */
 function readJson(file) {
-  try { return JSON.parse(readFileSync(file, "utf8")); } catch { throw new Refusal(`${file} is missing or is not valid JSON`); }
+  if (!existsSync(file)) throw new Refusal(`${file} is missing`);
+  try { return JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch (e) { throw new Refusal(`${file} is not valid JSON: ${e instanceof Error ? e.message : String(e)}`); }
 }
 
 /** @param {boolean} strict @returns {Config} */
@@ -109,7 +112,7 @@ export function defaultConfig(strict) {
   return {
     format: "ath-config/v1",
     reuse: { require: strict ? "require" : "warn" },
-    calibration: { fail_first: strict ? "require" : "warn", mutation: { required: strict, min_score: 0.6 } },
+    calibration: { fail_first: strict ? "require" : "warn", mutation: { required: strict, min_score: 0.6 }, min_runs: strict ? 2 : 1 },
     review: { required: strict, min_reviewers: 1, tau: 0.75, weights: {} },
     generated: { require_seed: true },
     proof: { forbid: {} },
@@ -128,7 +131,7 @@ function loadConfig(root) {
   const c = {
     format: "ath-config/v1",
     reuse: { require: raw.reuse?.require ?? d.reuse.require },
-    calibration: { fail_first: raw.calibration?.fail_first ?? d.calibration.fail_first, mutation: { required: raw.calibration?.mutation?.required ?? d.calibration.mutation.required, min_score: raw.calibration?.mutation?.min_score ?? d.calibration.mutation.min_score } },
+    calibration: { fail_first: raw.calibration?.fail_first ?? d.calibration.fail_first, mutation: { required: raw.calibration?.mutation?.required ?? d.calibration.mutation.required, min_score: raw.calibration?.mutation?.min_score ?? d.calibration.mutation.min_score }, min_runs: raw.calibration?.min_runs ?? 1 },
     review: { required: raw.review?.required ?? d.review.required, min_reviewers: raw.review?.min_reviewers ?? d.review.min_reviewers, tau: raw.review?.tau ?? d.review.tau, weights: raw.review?.weights ?? {} },
     generated: { require_seed: raw.generated?.require_seed ?? d.generated.require_seed },
     proof: { forbid: raw.proof?.forbid ?? {} },
@@ -143,6 +146,7 @@ function loadConfig(root) {
   if (!three.includes(c.evidence?.uncited_failures ?? "")) bad.push("config.evidence.uncited_failures must be off, warn or require");
   if (typeof c.calibration.mutation.required !== "boolean") bad.push("config.calibration.mutation.required must be true or false");
   if (!(typeof c.calibration.mutation.min_score === "number" && c.calibration.mutation.min_score >= 0 && c.calibration.mutation.min_score <= 1)) bad.push("config.calibration.mutation.min_score must be between 0 and 1");
+  if (!(Number.isInteger(c.calibration.min_runs) && Number(c.calibration.min_runs) >= 1 && Number(c.calibration.min_runs) <= 20)) bad.push("config.calibration.min_runs must be a whole number from 1 to 20");
   if (typeof c.review.required !== "boolean") bad.push("config.review.required must be true or false");
   if (!(Number.isInteger(c.review.min_reviewers) && c.review.min_reviewers >= 1)) bad.push("config.review.min_reviewers must be a whole number, 1 or more");
   if (!(typeof c.review.tau === "number" && c.review.tau > 0 && c.review.tau < 1)) bad.push("config.review.tau must be strictly between 0 and 1");
@@ -160,7 +164,7 @@ function loadConfig(root) {
  */
 function loadContract(root) {
   const p = paths(root);
-  if (!existsSync(p.contract)) throw new Refusal(`no contract at ${relative(root, p.contract) || p.contract}: run \`harness init\` first`);
+  if (!existsSync(p.contract)) throw new Refusal([`no contract at ${p.contract}.`, "Run this from your repository (any folder inside it), or pass --root <repo>. Use `harness init` only to start a harness in a repository that has none."]);
   const doc = normaliseContract(readJson(p.contract));
   const issues = validateContract(doc);
   if (issues.length) throw new Refusal(["the contract is not valid:", ...issues.map((i) => `  ${i.law} ${i.where}: ${i.message}`)]);
@@ -187,6 +191,21 @@ function personOnly(what) {
   if (process.stdin.isTTY) return "terminal";
   if (process.env.HARNESS_SIGN_NONINTERACTIVE === "1") return "no-terminal";
   throw new Refusal([`${what} needs a person at a terminal.`, "An agent must not do this: it is one of the few things in this harness that only a human gives."]);
+}
+
+/**
+ * X10: run from a subfolder, a command finds the project by walking up to the nearest .harness/.
+ * `init` and `help` stay where they are.
+ * @param {string} cwd
+ * @param {string | undefined} cmd
+ * @returns {string}
+ */
+function findRoot(cwd, cmd) {
+  if (cmd === "init" || cmd === "help" || cmd === undefined || cmd === "guide") return cwd;
+  for (let dir = cwd; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, ".harness", "contract.json"))) return dir;
+    if (dirname(dir) === dir) return cwd;
+  }
 }
 
 /**
@@ -236,7 +255,7 @@ function loadAll(root, flags) {
   const refusals = [];
   const ledger = loadChain(p.ledger, "ledger", refusals);
   const kept = loadChain(p.kept, "kept", refusals);
-  /** @type {Array<{ target: string, reason: string, owner: string, expires: string }>} */
+  /** @type {Array<{ target: string, reason: string, owner: string, expires: string, via?: string }>} */
   let quarantine = [];
   if (existsSync(p.quarantine)) {
     const q = readJson(p.quarantine);
@@ -244,7 +263,7 @@ function loadAll(root, flags) {
     else {
       q.forEach((e, i) => {
         if (!e || typeof e.target !== "string" || typeof e.reason !== "string" || e.reason.trim() === "" || typeof e.owner !== "string" || e.owner.trim() === "" || !isDate(e.expires)) refusals.push(`quarantine.json[${i}] needs target, reason, owner and a real expires date`);
-        else quarantine.push({ target: e.target, reason: e.reason, owner: e.owner, expires: e.expires });
+        else quarantine.push({ target: e.target, reason: e.reason, owner: e.owner, expires: e.expires, via: typeof e.via === "string" ? e.via : undefined });
       });
     }
   }
@@ -254,15 +273,26 @@ function loadAll(root, flags) {
     const lock = /** @type {Record<string, unknown> | null} */ (readJson(p.lock));
     if (lock === null || typeof lock !== "object" || Array.isArray(lock)) refusals.push("lock.json must be a JSON object: run `harness lock` again");
     else {
-      if (!containsHead(ledger, String(lock.ledger_head ?? ""))) refusals.push("the ledger no longer contains the record the lock anchored: it was truncated or replaced");
-      if (!containsHead(kept, String(lock.kept_head ?? ""))) refusals.push("the kept cases no longer contain the record the lock anchored: a kept case was deleted");
-      if (ledger.length > Number(lock.ledger_len ?? 0) || kept.length > Number(lock.kept_len ?? 0)) notes.push("Records added after the last `harness lock` are not anchored yet: a rollback of those would go unnoticed. Run `harness lock` and commit it.");
+      // LK1: once a lock exists every append advances it, so the anchored head must be the LAST record.
+      // Deleting records added after the lock leaves the lock pointing at a head that is gone (or no longer last).
+      if (String(lock.kept_head ?? "") !== headOf(kept) || Number(lock.kept_len ?? 0) !== kept.length) refusals.push(containsHead(kept, String(lock.kept_head ?? "")) ? "the kept cases changed without the lock following: they were edited outside `harness keep` (after a merge, re-run `harness lock` once a person has read the diff)" : "the kept cases no longer contain the record the lock anchored: a kept case was deleted");
+      if (typeof lock.ledger_head === "string") {
+        if (lock.ledger_head !== headOf(ledger) || Number(lock.ledger_len ?? 0) !== ledger.length) refusals.push(containsHead(ledger, lock.ledger_head) ? "the ledger changed without the lock following: records were added or removed outside `harness record`" : "the ledger no longer contains the record the lock anchored: it was truncated or replaced");
+      } else notes.push("The lock does not anchor the ledger (it is treated as a per-run file). Evidence counts when CI records it from its own test run.");
       if (typeof lock.config_sha256 === "string" && lock.config_sha256 !== hashOf(config)) notes.push("The gate settings (config.json) changed since the last `harness lock`.");
     }
-  } else notes.push("NO LOCK: .harness/lock.json is missing, so deleting recorded results or kept cases would go unnoticed. Run `harness lock` and commit it.");
+  } else notes.push("NO LOCK: .harness/lock.json is missing, so deleting kept cases or relaxing the settings would go unnoticed. Run `harness lock` and commit it.");
+  // code hidden under .harness/ would be outside the revision: nothing but the harness's own files may live there
+  const expected = new Set(["contract.json", "config.json", "ledger.jsonl", "kept.jsonl", "quarantine.json", "lock.json", "GATE.md", "gate.json", "MAP.md", "INDEX.md", "packs", "tnh", ".gitignore"]);
+  const strays = existsSync(p.dir) ? readdirSync(p.dir).filter((n) => !expected.has(n) && !n.endsWith(".lock")).sort() : [];
+  if (strays.length) refusals.push(`unexpected entries under .harness/: ${strays.join(", ")}. Nothing but the harness's own files may live there, because that folder is outside the code revision.`);
   const { packs, errors } = loadPacks(packRoots(root));
   refusals.push(...errors);
   const items = allItems(packs);
+  for (const o of obligationsOf(contract)) {
+    const it = o.uses ? items.find((i) => i.ref === o.uses) : undefined;
+    if (it && it.status === "deprecated") notes.push(`${o.id} uses ${o.uses}, which is marked deprecated: read the item and move to its replacement.`);
+  }
   const rev = revOf(root, flags);
   return { p, contract, config, ledger, kept, quarantine, refusals, notes, packs, items, packItems: new Set(items.map((i) => i.ref)), rev, asOf: asOfOf(flags) };
 }
@@ -333,16 +363,22 @@ function cmdInit(root, flags) {
   writeFileSync(p.contract, JSON.stringify(contract, null, 2) + "\n");
   writeFileSync(p.config, JSON.stringify(defaultConfig(flags.strict === true), null, 2) + "\n");
   writeFileSync(p.quarantine, "[]\n");
-  const hints = [["package.json", "Node / TypeScript"], ["Cargo.toml", "Rust"], ["pom.xml", "JVM (Maven)"], ["build.gradle", "JVM (Gradle)"], ["build.gradle.kts", "JVM (Gradle)"], ["go.mod", "Go"], ["pyproject.toml", "Python"], ["playwright.config.ts", "Playwright"], ["playwright.config.js", "Playwright"], ["openapi.yaml", "OpenAPI"], ["openapi.json", "OpenAPI"]];
+  // what a branch should not carry: the per-run ledger and the reports generated from it (see references/02-the-run.md)
+  writeFileSync(join(p.dir, ".gitignore"), "ledger.jsonl\n*.lock\nGATE.md\ngate.json\ntnh/\n");
+  const hints = [["package.json", "Node / TypeScript"], ["Cargo.toml", "Rust"], ["pom.xml", "JVM (Maven)"], ["build.gradle", "JVM (Gradle)"], ["build.gradle.kts", "JVM (Gradle)"], ["go.mod", "Go"], ["pyproject.toml", "Python"], ["pytest.ini", "Python (pytest)"], ["setup.py", "Python"], ["setup.cfg", "Python"], ["requirements.txt", "Python"], ["tox.ini", "Python"], ["playwright.config.ts", "Playwright"], ["playwright.config.js", "Playwright"], ["openapi.yaml", "OpenAPI"], ["openapi.json", "OpenAPI"]];
   const found = hints.filter(([f]) => existsSync(join(root, f))).map(([, n]) => n);
   say("Created .harness/ (contract.json, config.json, quarantine.json).", found.length ? `Detected: ${[...new Set(found)].join(", ")}.` : "No known project files detected; any runner that writes JUnit XML will work.", "", "Next:",
     "  1. Rewrite .harness/contract.json: the story, then one claim per promise.",
     "  2. harness check        validate it; every problem is named",
-    "  3. harness map          see where each claim sits on the solid",
-    "  4. Name tests after what they check, e.g. \"[C1.a] rejects an overlapping slot\".",
-    "  5. harness record --format junit --file <report.xml>",
-    "  6. A person signs: harness sign --by \"<name>\"",
-    "  7. harness gate");
+    "  3. harness map          see where each claim is checked, and how strongly",
+    "  4. harness reuse search <words>   find a pattern or relation before writing a new one",
+    "  5. A person reads the contract and signs: harness sign --by \"<name>\"",
+    "  6. Name tests after what they check: test_C1_a__rejects_overlap (Python), C1_a__rejectsOverlap (Java).",
+    "  7. Run them, then: harness record --format junit --file <report or folder> --seed <seed> --author <who wrote the checks>",
+    "  8. harness gate",
+    "  9. harness lock         anchor the contract, settings and kept cases; commit .harness/",
+    "Commit .harness/ (its .gitignore leaves out the per-run ledger and reports). In CI, record and gate from CI's own test run.",
+    ...(flags.strict === true ? ["", "Strict settings: each obligation must have been seen failing (fail-first or a killed mutant), a mutation score of 0.6,", "an independent review of 0.75, reuse declared, two agreeing runs of service and product checks, and no failing test left uncited."] : []));
   return EXIT.commit;
 }
 
@@ -351,8 +387,12 @@ function cmdCheck(root) {
   const contract = loadContract(root);
   const obs = obligationsOf(contract);
   const sig = checkSignature(contract);
-  const { errors } = loadPacks(packRoots(root));
+  const { packs, errors } = loadPacks(packRoots(root));
   if (errors.length) throw new Refusal(errors);
+  const refs = new Set(allItems(packs).map((i) => i.ref));
+  const dangling = obs.filter((o) => o.uses !== undefined && !refs.has(o.uses)).map((o) => { const guess = search(allItems(packs), String(o.uses).split("/").pop() ?? "", undefined)[0]; return `${o.id} uses ${o.uses}, which is not in any installed pack${guess ? ` (did you mean ${guess.ref}?)` : " (try `harness reuse search`)"}`; });
+  if (dangling.length) throw new Refusal(dangling);
+  if (!obs.some((o) => needsEvidence(o.depth))) say("WARNING: no obligation needs evidence. This contract gates nothing but holes and judgements.");
   say(`Contract is valid: ${contract.claims.length} claim(s), ${obs.length} obligation(s), ${obs.filter((o) => needsEvidence(o.depth)).length} needing evidence.`, `Signature: ${sig.message}.`);
   return EXIT.commit;
 }
@@ -395,7 +435,29 @@ function cmdMap(root) {
  * @returns {ChainRecord}
  */
 function put(root, body) {
-  return refusing(() => appendChain(paths(root).ledger, { ...body, contract_sha256: contractHash(loadContract(root)) }));
+  const rec = refusing(() => appendChain(paths(root).ledger, { ...body, contract_sha256: contractHash(loadContract(root)), recorded_in_ci: process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true" }));
+  advanceLock(root, "ledger");
+  return rec;
+}
+
+/**
+ * LK1: once a lock exists, each append moves its anchor, so the anchored head is always the last record.
+ * A person still commits lock.json; what this adds is that removing records afterwards cannot go unnoticed.
+ * @param {string} root
+ * @param {"ledger" | "kept"} which
+ */
+function advanceLock(root, which) {
+  const p = paths(root);
+  if (!existsSync(p.lock)) return;
+  /** @type {Record<string, unknown> | null} */
+  let lock = null;
+  try { lock = JSON.parse(readFileSync(p.lock, "utf8")); } catch { return; } // a broken lock is reported by the gate, not repaired here
+  if (lock === null || typeof lock !== "object" || Array.isArray(lock)) return;
+  if (which === "ledger" && typeof lock.ledger_head !== "string") return;
+  const records = readChain(which === "ledger" ? p.ledger : p.kept).records;
+  lock[`${which}_head`] = headOf(records);
+  lock[`${which}_len`] = records.length;
+  writeFileSync(p.lock, JSON.stringify(lock, null, 2) + "\n");
 }
 
 /** @param {string} root @param {Flags} flags */
@@ -403,7 +465,20 @@ function cmdRecord(root, flags) {
   const contract = loadContract(root);
   const format = req(flags, "format");
   const rev = revOf(root, flags);
+  const rev_override = opt(flags, "rev") !== undefined ? true : undefined;
   const { known, retired } = knownTargets(root, contract);
+  /**
+   * X9: the same report file must not be recorded twice for different code. This is the usual accident with a
+   * report folder the build does not clean: the tests did not run, and yesterday's file is still there.
+   * @param {Array<{ path: string, sha256: string }>} files
+   */
+  const refuseStale = (files) => {
+    const seen = readChain(paths(root).ledger).records;
+    for (const f of files) {
+      const before = seen.find((r) => r.rev !== rev && (/** @type {any} */ (r.source)?.sha256 === f.sha256 || (Array.isArray(/** @type {any} */ (r.source)?.files) && /** @type {any} */ (r.source).files.some((/** @type {any} */ x) => x.sha256 === f.sha256))));
+      if (before) throw new Refusal([`${f.path} was already recorded for other code (revision ${String(before.rev).slice(0, 12)}), byte for byte.`, "The tests have not run since the code changed. Delete the old report, run the tests again, then record."]);
+    }
+  };
   const obs = new Map(obligationsOf(contract).map((o) => [o.id, o]));
   const tool = { name: opt(flags, "tool") ?? format, version: opt(flags, "tool-version") ?? "", command: opt(flags, "command") ?? "" };
   const author = opt(flags, "author") ?? "";
@@ -413,6 +488,7 @@ function cmdRecord(root, flags) {
 
   if (format === "junit") {
     const srcs = reportFiles(many(flags, "file"));
+    refuseStale(srcs);
     const forced = opt(flags, "target");
     if (forced) mustKnow(forced);
     /** @type {ReturnType<typeof groupJUnit>} */
@@ -430,13 +506,18 @@ function cmdRecord(root, flags) {
     if (g.unknown.length) throw new Refusal([`${src.path} cites ids that are not in the contract: ${g.unknown.join(", ")}`, "Fix the test names or add the obligations; evidence for an unknown claim is never recorded."]);
     if (g.byTarget.size === 0) throw new Refusal([`none of the ${g.total} case(s) in ${src.path} cites an obligation.`, 'Name tests after what they check: test_C1_a__rejects_overlap (Python), C1_a__rejectsOverlap (Java) or "[C1.a] rejects overlap". Or pass --target <id> to bind the whole report to one obligation.']);
     for (const [target, cases] of [...g.byTarget.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
-      const r = put(root, { kind: "result", rev, target, verdict: verdictOf(cases), counts: countsOf(cases), cases, format, tool, source: src, seed, author });
+      const r = put(root, { kind: "result", rev, rev_override, target, verdict: verdictOf(cases), counts: countsOf(cases), cases, format, tool, source: src, seed, author });
       say(`${target}  ${String(r.verdict).toUpperCase()}  (${cases.length} case(s))  ${r.id.slice(0, 12)}`);
     }
     // a failing test that names no obligation gates nothing; it is recorded so the gate can say so (or fail on it, in the strict profile)
     const uncitedFailed = g.uncited.filter((c) => c.status === "fail" || c.status === "error");
     put(root, { kind: "uncited", rev, source_key: `${tool.name}:${srcs.map((x) => x.path).join("|")}`, total: g.uncited.length, failed: uncitedFailed.length, names: uncitedFailed.slice(0, 20).map((c) => c.name) });
-    if (g.uncited.length) say(`${g.uncited.length} case(s) cite no obligation and were not recorded as evidence.`);
+    for (const [target] of g.byTarget) if (obs.get(target)?.depth === "generated" && seed === "") say(`  note: ${target} is a generated check and no --seed was given. The gate will not count it: pass the seed the run used (pytest --hypothesis-seed=N, jqwik @Property(seed = "N")).`);
+    if (g.uncited.length) say(`${g.uncited.length} case(s) cite no obligation and were not recorded as evidence:`, ...g.uncited.slice(0, 8).map((c) => {
+      const near = /(?<![A-Za-z0-9])([A-Za-z]{1,10}\d+)_([a-z0-9]+)_/.exec(c.name);
+      const why = !near ? "" : near[1] !== near[1].toUpperCase() ? `   <- the id must be in capitals: ${near[1].toUpperCase()}_${near[2]}__` : !c.name.includes(`${near[1]}_${near[2]}__`) ? `   <- two underscores after the id: ${near[1]}_${near[2]}__` : `   <- ${near[1]}.${near[2]} is not in the contract`;
+      return `    ${c.name}${why}`;
+    }), ...(g.uncited.length > 8 ? [`    ... and ${g.uncited.length - 8} more`] : []));
     if (uncitedFailed.length) say(`  ${uncitedFailed.length} of them FAILED or errored:`, ...uncitedFailed.slice(0, 10).map((c) => `    ${c.name}`));
     return EXIT.commit;
   }
@@ -450,25 +531,29 @@ function cmdRecord(root, flags) {
     let verdict = flags["timed-out"] === true ? "unknown" : code === 0 ? "pass" : "fail";
     if (verdict === "pass" && expect !== undefined && !(out && out.text.includes(expect))) verdict = "fail";
     /** @type {Record<string, unknown>} */
-    const body = { kind: "result", rev, target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: 0, skipped: 0 }, format, tool, seed, author, exit_code: code };
+    const body = { kind: "result", rev, rev_override, target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: 0, skipped: 0 }, format, tool, seed, author, exit_code: code };
     if (out) body.source = { path: out.path, sha256: out.sha256 };
     if (format === "proof") {
       const o = obs.get(target);
       if (!o || o.depth !== "proven" || !o.proof) throw new Refusal(`${target} is not a proven obligation`);
       const engine = req(flags, "engine");
-      if (!(engine in ENGINES)) throw new Refusal(`--engine must be one of ${Object.keys(ENGINES).join(", ")}`);
+      if (!Object.hasOwn(ENGINES, engine)) throw new Refusal(`--engine must be one of ${Object.keys(ENGINES).join(", ")}`);
       const files = many(flags, "proof-file").map(source);
       if (files.length === 0) throw new Refusal("--proof-file is required at least once: the source is scanned for sorry, admit, assume and the like");
       const claimed = statementHash(o.proof.statement);
       const found = statementInSources(o.proof.statement, files.map((f) => f.text));
       const extra = loadConfig(root).proof?.forbid[engine] ?? [];
       const forbidden = [...new Set(files.flatMap((f) => scanProof(engine, f.text, extra)))].sort();
-      body.proof = { engine, statement_sha256: claimed, statement_found: found, forbidden, files: files.map((f) => ({ path: f.path, sha256: f.sha256 })) };
+      const scanned = ENGINES[engine].forbid.length + ENGINES[engine].patterns.length + extra.length;
+      if (scanned === 0) say(`Note: there is no assumption scan for ${engine}. Add markers under proof.forbid in .harness/config.json; the gate report will say the scan did not exist.`);
+      body.proof = { engine, statement_sha256: claimed, statement_found: found, scanned, forbidden, files: files.map((f) => ({ path: f.path, sha256: f.sha256 })) };
       if (!found) say("Note: none of the proof files contains the contract's statement text. The gate will not accept this record: the proof must state exactly what the contract says.");
-      if (forbidden.length) say(`Note: the proof source contains ${forbidden.join(", ")}; the gate will report this obligation as a hole, not a proof.`);
+      if (forbidden.length) say(`Note: the proof source contains ${forbidden.join(", ")}: that is an unproven assumption. The gate will fail this obligation.`);
+      if (engine !== o.proof.engine) say(`Note: the contract names ${o.proof.engine} for ${target}, not ${engine}. The gate will fail this obligation.`);
     }
     const r = put(root, body);
-    say(`${target}  ${verdict.toUpperCase()}  ${r.id.slice(0, 12)}`);
+    const proofBad = format === "proof" && verdict === "pass" && (() => { const p = /** @type {any} */ (body.proof); return p.forbidden.length > 0 || p.statement_found !== true || p.engine !== obs.get(target)?.proof?.engine; })();
+    say(`${target}  ${proofBad ? "RECORDED, NOT A PROOF (see the note above; the gate will reject it)" : verdict.toUpperCase()}  ${r.id.slice(0, 12)}`);
     return EXIT.commit;
   }
   if (format === "mutation-elements" || format === "mutation-pit" || format === "mutation-summary") {
@@ -490,6 +575,7 @@ function cmdRecord(root, flags) {
       totals = m.totals; survivors = m.survivors; kills = m.kills_by_target; src = { path: s.path, sha256: s.sha256 };
     } else if (format === "mutation-pit") {
       const s = source(req(flags, "file"));
+      refuseStale([s]);
       const m = readPitXml(s.text);
       if (!m.ok) throw new Refusal(m.message);
       totals = m.totals; survivors = m.survivors; kills = m.kills_by_target; src = { path: s.path, sha256: s.sha256 };
@@ -497,16 +583,31 @@ function cmdRecord(root, flags) {
       totals = { killed: num(flags, "killed"), survived: num(flags, "survived"), timeout: Number(opt(flags, "timeout") ?? 0), no_coverage: Number(opt(flags, "no-coverage") ?? 0), invalid: 0, ignored: 0, pending: 0 };
       if (Object.values(totals).some((n) => !Number.isInteger(n) || n < 0)) throw new Refusal("mutation counts must be whole numbers, 0 or more");
       if (totals.killed + totals.survived + totals.timeout + totals.no_coverage === 0) throw new Refusal("no mutants were measured: refusing to record a score");
+      // tools that report counts only (mutmut) cannot say which check killed what: a person may name the obligations whose checks did
+      for (const id of (opt(flags, "killing") ?? "").split(",").map((x) => x.trim()).filter(Boolean)) kills[mustKnow(id)] = 1;
+      if (Object.keys(kills).length > totals.killed) throw new Refusal("--killing names more obligations than there were killed mutants");
     }
     const r = put(root, { kind: "mutation", rev, tool, totals, survivors: survivors.slice(0, 200), kills_by_target: kills, mutation_scope: opt(flags, "scope") ?? "unspecified", source: src });
     say(`mutation  score ${mutationScore(totals).toFixed(2)}  (${totals.killed} killed, ${totals.survived} survived, ${totals.timeout} timed out, ${totals.no_coverage} uncovered)  ${r.id.slice(0, 12)}`);
+    return EXIT.commit;
+  }
+  if (format === "retract") {
+    const idPrefix = req(flags, "id");
+    const hits = readChain(paths(root).ledger).records.filter((r) => r.id.startsWith(idPrefix) && r.kind !== "retract");
+    if (idPrefix.length < 8 || hits.length !== 1) throw new Refusal(`--id must name exactly one ledger record by at least 8 characters of its id (${hits.length} match). Ids are printed by \`harness record\`.`);
+    const via = personOnly("retracting a record");
+    const r = put(root, { kind: "retract", rev: String(hits[0].rev ?? rev), retracts: hits[0].id, reason: req(flags, "reason"), by: req(flags, "by"), via });
+    say(`retracted ${hits[0].id.slice(0, 12)} (${String(hits[0].kind)} ${String(hits[0].target ?? hits[0].lens ?? "")})  ${r.id.slice(0, 12)}`, "The record stays in the ledger; the gate ignores it and says that it was retracted, by whom and why.");
     return EXIT.commit;
   }
   if (format === "review") {
     const score = num(flags, "score");
     const confidence = num(flags, "confidence");
     if (score < 0 || score > 1 || confidence < 0 || confidence > 1) throw new Refusal("--score and --confidence must be between 0 and 1");
-    const r = put(root, { kind: "review", rev, lens: req(flags, "lens"), score, confidence, reviewer: req(flags, "reviewer"), note: opt(flags, "note") ?? "" });
+    const lens = req(flags, "lens");
+    const rubrics = allItems(loadPacks(packRoots(root)).packs).filter((i) => i.kind === "rubric" && i.status !== "deprecated").map((i) => i.id);
+    if (!rubrics.includes(lens)) throw new Refusal([`"${lens}" is not a review lens in any installed pack.`, `Lenses: ${[...new Set(rubrics)].sort().join(", ")}. Read one with \`harness reuse show core/<lens>\`.`]);
+    const r = put(root, { kind: "review", rev, lens, score, confidence, reviewer: req(flags, "reviewer"), note: opt(flags, "note") ?? "" });
     say(`review  ${String(r.lens)}  ${score} @ ${confidence}  by ${String(r.reviewer)}  ${r.id.slice(0, 12)}`);
     return EXIT.commit;
   }
@@ -534,7 +635,7 @@ function cmdRecord(root, flags) {
     say(`${target}  judged ${verdict} by ${String(r.by)}  ${r.id.slice(0, 12)}`);
     return EXIT.commit;
   }
-  throw new Refusal("--format must be one of junit, exit, proof, mutation-pit, mutation-elements, mutation-summary, review, failfirst, judgement");
+  throw new Refusal("--format must be one of junit, exit, proof, mutation-pit, mutation-elements, mutation-summary, review, failfirst, judgement, retract");
 }
 
 /** @param {string} root @param {Flags} flags @param {string[]} rest */
@@ -595,7 +696,8 @@ function cmdKeep(root, pos, flags) {
     const key = `K${records.filter((k) => k.kind === "kept").length + 1}`;
     if (!KEPT_KEY.test(key)) throw new Refusal("internal: bad kept key");
     appendChain(p.kept, { kind: "kept", key, title, target, oracle, approved_by: approved, origin, bin, rev: revOf(root, flags) });
-    say(`${key}  kept. Name its check "[${key}] ${title}" so every later run proves it still holds.`);
+    advanceLock(root, "kept");
+    say(`${key}  kept. Name its check for it so every later run proves it still holds: test_${key}__... (Python), ${key}__... (Java) or "[${key}] ${title}".`);
     return EXIT.commit;
   }
   if (sub === "retire") {
@@ -604,6 +706,7 @@ function cmdKeep(root, pos, flags) {
     if (retired.has(key)) throw new Refusal(`${key} is already retired`);
     const via = personOnly("retiring a kept case");
     appendChain(p.kept, { kind: "retire", key, reason: req(flags, "reason"), by: req(flags, "by"), via });
+    advanceLock(root, "kept");
     say(`${key} retired. The record stays in the chain; only its obligation to pass ends.`);
     return EXIT.commit;
   }
@@ -622,15 +725,23 @@ function cmdQuarantine(root, pos, flags) {
     for (const q of list) say(`${q.target}  until ${q.expires}  owner ${q.owner}  ${q.reason}`);
     return EXIT.commit;
   }
-  if (pos[0] !== "add") throw new Refusal("quarantine: use list or add");
+  if (pos[0] === "lift") {
+    const target = req(flags, "target");
+    if (!list.some((q) => q.target === target)) throw new Refusal(`${target} is not quarantined`);
+    writeFileSync(p.quarantine, JSON.stringify(list.filter((q) => q.target !== target), null, 2) + "\n");
+    say(`${target} is no longer quarantined: it counts again from the next gate.`);
+    return EXIT.commit;
+  }
+  if (pos[0] !== "add") throw new Refusal("quarantine: use list, add or lift");
   const target = req(flags, "target");
   if (!knownTargets(root, contract).known.has(target)) throw new Refusal(`"${target}" is not an obligation or a kept case`);
   const expires = req(flags, "expires");
-  if (!isDate(expires) || expires < asOfOf(flags)) throw new Refusal("--expires must be a real date, today or later");
+  if (!isDate(expires) || expires < asOfOf(flags)) throw new Refusal("--expires must be a real date, YYYY-MM-DD, today or later");
   if (expires > addDays(asOfOf(flags), 90)) throw new Refusal("a quarantine lasts 90 days at most. A check that will be off for longer is a hole: write it in the contract and have a person sign it.");
   if (!hasFlakeEvidence(readChain(p.ledger).records, target)) throw new Refusal([`the ledger never shows ${target} both passing and failing at one revision.`, "Flaky is a recorded fact, not an opinion: rerun it at the same revision and record both results first."]);
   if (list.some((q) => q.target === target)) throw new Refusal(`${target} is already quarantined`);
-  list.push({ target, reason: req(flags, "reason"), owner: req(flags, "owner"), expires });
+  const via = personOnly("quarantining a check");
+  list.push({ target, reason: req(flags, "reason"), owner: req(flags, "owner"), expires, via });
   list.sort((a, b) => (a.target < b.target ? -1 : 1));
   writeFileSync(p.quarantine, JSON.stringify(list, null, 2) + "\n");
   say(`${target} quarantined until ${expires}. It shows as an open hole in every gate report until then, and fails the gate after.`);
@@ -646,7 +757,7 @@ function cmdGate(root, flags) {
   writeFileSync(a.p.gateJson, JSON.stringify(report, null, 2) + "\n");
   if (flags.json === true) say(JSON.stringify(report, null, 2));
   else {
-    say(`GATE: ${report.decision.toUpperCase()} (exit ${report.exit}) at ${report.rev.slice(0, 12)}${report.rev.includes("+dirty.") ? " + uncommitted changes" : ""}`);
+    say(`GATE: ${report.decision.toUpperCase()} (exit ${report.exit}) for code state ${report.rev.slice(0, 17)}`);
     report.refusals.forEach((x) => say(`  refused: ${x}`));
     report.failures.forEach((x) => say(`  failed:  ${x}`));
     const ok = report.obligations.filter((o) => o.status === "pass").length;
@@ -658,19 +769,23 @@ function cmdGate(root, flags) {
 /** @param {string} root @param {Flags} flags */
 function cmdLock(root, flags) {
   const a = loadAll(root, flags);
-  if (a.refusals.length) throw new Refusal(a.refusals);
+  // re-locking is how a person accepts a change to the kept cases (after a merge, say), so "the lock did not follow" is not a refusal here
+  const blocking = a.refusals.filter((r) => !r.includes("without the lock following"));
+  if (blocking.length) throw new Refusal(blocking);
+  const anchorsLedger = (() => { try { return typeof JSON.parse(readFileSync(a.p.lock, "utf8")).ledger_head === "string"; } catch { return false; } })();
   const now = {
     format: "ath-lock/v1",
     contract_sha256: contractHash(a.contract),
     obligations: obligationsOf(a.contract).map((o) => ({ id: o.id, scope: o.scope, depth: o.depth, ...(o.proof ? { statement_sha256: statementHash(o.proof.statement) } : {}) })).sort((x, y) => (x.id < y.id ? -1 : 1)),
-    ledger_head: headOf(a.ledger), ledger_len: a.ledger.length, kept_head: headOf(a.kept), kept_len: a.kept.length,
+    ...(flags["with-ledger"] === true || anchorsLedger ? { ledger_head: headOf(a.ledger), ledger_len: a.ledger.length } : {}),
+    kept_head: headOf(a.kept), kept_len: a.kept.length,
     config_sha256: hashOf(a.config),
     // the digest covers each item's file, not only the index: editing a cited pattern is a change
     packs: Object.fromEntries(a.packs.map((p) => [p.name, `${p.version}:${hashOf(p.items.map((it) => [it, (() => { try { return sha256(readFileSync(join(p.dir, it.file))); } catch { return "missing"; } })()])).slice(0, 16)}`])),
   };
   if (flags.check !== true) {
     writeFileSync(a.p.lock, JSON.stringify(now, null, 2) + "\n");
-    say(`LOCK: written (${now.obligations.length} obligation(s), ledger ${now.ledger_len}, kept ${now.kept_len}). Commit .harness/lock.json.`);
+    say(`LOCK: written (${now.obligations.length} obligation(s), kept ${now.kept_len}${"ledger_len" in now ? `, ledger ${now.ledger_len}` : ", ledger not anchored"}). Commit .harness/lock.json.`);
     return EXIT.commit;
   }
   if (!existsSync(a.p.lock)) throw new Refusal("no lock to check: run `harness lock` and commit it");
@@ -698,15 +813,23 @@ function cmdLock(root, flags) {
   return EXIT.reject;
 }
 
-/** @param {string} root @param {string[]} pos */
-function cmdPack(root, pos) {
+/** @param {string} root @param {string[]} pos @param {Flags} flags */
+function cmdPack(root, pos, flags) {
   const p = paths(root);
-  if (pos[0] === "add") {
+  const sub = pos[0] ?? "list";
+  if (sub === "add") {
     if (!pos[1]) throw new Refusal("pack add <directory>");
     const pack = refusing(() => addPack(pos[1], p.packs));
-    say(`Added ${pack.name}@${pack.version} (${pack.items.length} item(s)) to .harness/packs/. Cite items as "uses": "${pack.name}/<item>".`);
+    say(`${pack.previous === null ? "Added" : `Updated ${pack.name} ${pack.previous} ->`} ${pack.name}@${pack.version} (${pack.items.length} item(s)) in .harness/packs/. Cite items as "uses": "${pack.name}/<item>".`);
     return EXIT.commit;
   }
+  if (sub === "export") {
+    const from = join(p.packs, opt(flags, "pack") ?? "local");
+    const out = refusing(() => exportPack(from, req(flags, "to"), req(flags, "as")));
+    say(`Exported ${out.items} item(s) as ${out.name}@${out.version} to ${out.dir}.`, `Another repository takes it with: harness pack add ${out.dir}`);
+    return EXIT.commit;
+  }
+  if (sub !== "list") throw new Refusal("pack: use list, add <directory>, or export --as <name> --to <folder> [--pack local]");
   const { packs, errors } = loadPacks(packRoots(root));
   if (errors.length) throw new Refusal(errors);
   for (const pk of packs) {
@@ -741,8 +864,9 @@ function cmdCapture(root, flags) {
   const out = refusing(() => capture({
     destRoot: paths(root).packs, pack: opt(flags, "pack") ?? "local", kind, id: req(flags, "id"), title: req(flags, "title"), summary: req(flags, "summary"),
     tags: (opt(flags, "tags") ?? "").split(",").map((t) => t.trim()).filter(Boolean), fromFile: req(flags, "from"), origin: opt(flags, "origin"), by: opt(flags, "by"), reviewed: asOfOf(flags),
+    reserved: loadPacks([join(SKILL_DIR, "packs")]).packs.map((pk) => pk.name),
   }));
-  say(`Captured ${out.ref} (pack version ${out.version}). The next story can cite it with "uses": "${out.ref}".`, "To share it beyond this repository, copy the pack folder to your team's packs repository or open a pull request.");
+  say(`Captured ${out.ref} (pack version ${out.version}). The next story can cite it with "uses": "${out.ref}".`, "To share it beyond this repository: harness pack export --as <team-name> --to <your team's packs folder>");
   return EXIT.commit;
 }
 
@@ -781,7 +905,7 @@ const HELP = `harness — record what the tools printed, then decide.
 First run
   init [--strict]             create .harness/ with a starter contract
   check                       validate the contract; every problem is named
-  map                         lay the claims on the solid (scope x depth)
+  map                         lay the claims on the grid: where each is checked, and how strongly
   guide [term]                plain-language definitions: generated, service, kept ...
   help                        this text
 
@@ -791,25 +915,26 @@ Evidence (nothing is run unless you use \`run\`)
   record --format proof --target <id> --engine <lean4|verus|bend|dafny|kani|tla|other> --exit-code N --proof-file F [--proof-file F ...]
   record --format mutation-pit --file mutations.xml          (Java: PIT)
   record --format mutation-elements --file <json>            (Stryker family)
-  record --format mutation-summary --killed N --survived N   (any other tool, e.g. mutmut)
+  record --format mutation-summary --killed N --survived N [--killing C1.a,C2.a]   (any other tool, e.g. mutmut)
   record --format review --lens L --score 0..1 --confidence 0..1 --reviewer WHO
   record --format failfirst --target <id> --base-rev REV --file <xml>
-  record --format judgement --target <id> --verdict pass|fail --by WHO
+  record --format judgement --target <id> --verdict pass|fail --by WHO        (a person, at a terminal)
+  record --format retract --id <ledger id> --reason R --by WHO                (a person takes back a mistaken record)
   run --target <id> [--expect TEXT] [--timeout-ms N] -- <command ...>
 
 Rails
   keep add --title T [--target <id>] [--origin <ledger id>]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO
-  quarantine add --target <id> --reason R --owner O --expires YYYY-MM-DD   ·   quarantine list
+  quarantine add --target <id> --reason R --owner O --expires YYYY-MM-DD   ·   quarantine lift --target <id>   ·   quarantine list
 
 Decide
   sign --by "<person>"        a person signs the contract (refused without a terminal)
   gate [--as-of YYYY-MM-DD]   writes .harness/GATE.md; exit 0 commit, 2 reject, 3 invalid, 5 halt
-  lock [--check]              anchor the contract and both chains against drift and rollback
+  lock [--check] [--with-ledger]   anchor the contract, settings, kept cases and packs (and the ledger, if you commit it)
   export-tnh --before N [--out DIR]   lens.yaml + bundle.json for tnh (default: .harness/tnh)
 
 Reuse (search before you write; capture after you learn)
   reuse search <words> [--kind K]   ·   reuse show <pack>/<item>
-  pack list   ·   pack add <dir>
+  pack list   ·   pack add <dir>   ·   pack export --as <name> --to <folder> [--pack local]
   capture --kind K --id ID --title T --summary S --from FILE [--pack NAME] [--tags a,b]
   index                       write .harness/INDEX.md, the file an agent reads first
 
@@ -823,7 +948,7 @@ export async function main(argv) {
   try {
     const { pos, flags, rest } = parseArgs(argv);
     const cmd = flags.help === true ? "help" : pos[0];
-    const root = resolve(opt(flags, "root") ?? ".");
+    const root = opt(flags, "root") !== undefined ? resolve(req(flags, "root")) : findRoot(process.cwd(), cmd);
     switch (cmd) {
       case "init": return cmdInit(root, flags);
       case "check": return cmdCheck(root);
@@ -837,7 +962,7 @@ export async function main(argv) {
       case "quarantine": return cmdQuarantine(root, pos.slice(1), flags);
       case "gate": return cmdGate(root, flags);
       case "lock": return cmdLock(root, flags);
-      case "pack": return cmdPack(root, pos.slice(1));
+      case "pack": return cmdPack(root, pos.slice(1), flags);
       case "reuse": return cmdReuse(root, pos.slice(1), flags);
       case "capture": return cmdCapture(root, flags);
       case "index": return cmdIndex(root);
@@ -847,6 +972,8 @@ export async function main(argv) {
     }
   } catch (e) {
     if (e instanceof Refusal) { for (const l of e.lines) process.stderr.write(`refused: ${l}\n`); return EXIT.invalid; }
+    const code = /** @type {NodeJS.ErrnoException} */ (e).code;
+    if (typeof code === "string" && ["EISDIR", "ENOTDIR", "ENOENT", "EACCES", "EPERM", "ELOOP", "EEXIST"].includes(code)) { process.stderr.write(`refused: ${e instanceof Error ? e.message : String(e)}\n`); return EXIT.invalid; }
     process.stderr.write(`error: ${e instanceof Error ? e.message : String(e)}\n`);
     return EXIT.error;
   }

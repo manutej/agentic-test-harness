@@ -124,6 +124,10 @@ function words(s) {
  */
 export function search(items, query, kind) {
   const q = [...new Set(words(query))];
+  // "symmetric" finds "symmetry": two words match when they share their first five letters, or one begins with the other
+  const near = (/** @type {string} */ a, /** @type {string} */ b) => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a) || (a.length >= 5 && b.length >= 5 && a.slice(0, 5) === b.slice(0, 5))));
+  /** @param {string[]} hay @param {string} w */
+  const count = (hay, w) => hay.filter((x) => near(x, w)).length;
   return items
     .filter((it) => it.status !== "deprecated" && (!kind || it.kind === kind))
     .map((it) => {
@@ -131,8 +135,10 @@ export function search(items, query, kind) {
       const tags = it.tags.flatMap(words);
       const id = words(it.id);
       const summary = words(it.summary);
+      let body = /** @type {string[]} */ ([]);
+      try { body = [...new Set(words(readFileSync(it.path, "utf8")))]; } catch { body = []; }
       let score = 0;
-      for (const w of q) score += 3 * title.filter((x) => x === w).length + 2 * tags.filter((x) => x === w).length + 2 * id.filter((x) => x === w).length + summary.filter((x) => x === w).length;
+      for (const w of q) score += 3 * count(title, w) + 2 * count(tags, w) + 2 * count(id, w) + count(summary, w) + (count(body, w) > 0 ? 1 : 0);
       return { ...it, score };
     })
     .filter((it) => it.score > 0)
@@ -143,7 +149,7 @@ export function search(items, query, kind) {
  * Copy a pack into a repository's .harness/packs so its items can be cited with "uses".
  * @param {string} srcDir
  * @param {string} destRoot
- * @returns {Pack}
+ * @returns {Pack & { previous: string | null }} `previous` is the version that was replaced, or null for a first add
  */
 export function addPack(srcDir, destRoot) {
   const src = resolve(srcDir);
@@ -152,11 +158,45 @@ export function addPack(srcDir, destRoot) {
   const doc = JSON.parse(readFileSync(file, "utf8"));
   const problems = validatePack(doc, src);
   if (problems.length) throw new Error(`refusing to add a malformed pack:\n  ${problems.join("\n  ")}`);
+  // PK6: "local" is every repository's own scratch pack, so adding one would overwrite the receiver's captures
+  if (doc.name === "local") throw new Error('a pack named "local" is a repository\'s own scratch pack. Share it under a team name first: harness pack export --pack local --as <team-name> --to <folder>');
   const dest = join(destRoot, doc.name);
-  if (resolve(dest) === src) return { ...doc, dir: dest };
+  if (resolve(dest) === src) return { ...doc, dir: dest, previous: doc.version };
+  /** @type {string | null} */
+  let previous = null;
+  if (existsSync(join(dest, "pack.json"))) {
+    const old = JSON.parse(readFileSync(join(dest, "pack.json"), "utf8"));
+    previous = String(old.version ?? "");
+    const incoming = new Set(doc.items.map((/** @type {PackItem} */ it) => it.id));
+    const lost = (Array.isArray(old.items) ? old.items : []).map((/** @type {PackItem} */ it) => it.id).filter((/** @type {string} */ id) => !incoming.has(id));
+    // PK7: an update never silently drops items the repository already has (a contract may cite them)
+    if (lost.length) throw new Error(`adding ${doc.name}@${doc.version} would drop item(s) this repository has: ${lost.join(", ")}. Merge them into the source pack first, or remove them here on purpose.`);
+  }
   mkdirSync(destRoot, { recursive: true });
   cpSync(src, dest, { recursive: true });
-  return { ...doc, dir: dest };
+  return { ...doc, dir: dest, previous };
+}
+
+/**
+ * PK8: share a repository's pack under a new name. Copies the folder and rewrites only the name in its index.
+ * @param {string} srcDir
+ * @param {string} destRoot
+ * @param {string} name
+ * @returns {{ name: string, version: string, dir: string, items: number }}
+ */
+export function exportPack(srcDir, destRoot, name) {
+  if (!NAME.test(name) || name === "local") throw new Error("the new pack name must be lowercase letters, digits and hyphens, and not \"local\"");
+  const file = join(srcDir, "pack.json");
+  if (!existsSync(file)) throw new Error(`${srcDir} is not a pack: no pack.json`);
+  const doc = JSON.parse(readFileSync(file, "utf8"));
+  const problems = validatePack(doc, srcDir);
+  if (problems.length) throw new Error(`refusing to export a malformed pack:\n  ${problems.join("\n  ")}`);
+  const dest = join(resolve(destRoot), name);
+  if (existsSync(dest)) throw new Error(`${dest} already exists: merge by hand, or choose another name`);
+  mkdirSync(resolve(destRoot), { recursive: true });
+  cpSync(srcDir, dest, { recursive: true });
+  writeFileSync(join(dest, "pack.json"), JSON.stringify({ ...doc, name }, null, 2) + "\n");
+  return { name, version: String(doc.version), dir: dest, items: doc.items.length };
 }
 
 /**
@@ -171,7 +211,7 @@ export function bumpPatch(v) {
 /**
  * The compounding step: lift something written for one story into a pack so the next story can cite it.
  * PK4: an existing item is never overwritten. PK5: the index is updated in the same call.
- * @param {{ destRoot: string, pack: string, kind: string, id: string, title: string, summary: string, tags: string[], fromFile: string, origin?: string, by?: string, reviewed: string }} a
+ * @param {{ destRoot: string, pack: string, kind: string, id: string, title: string, summary: string, tags: string[], fromFile: string, origin?: string, by?: string, reviewed: string, reserved?: string[] }} a `reserved` are the names of shipped packs
  * @returns {{ ref: string, version: string, file: string }}
  */
 export function capture(a) {
@@ -182,6 +222,8 @@ export function capture(a) {
   if (!existsSync(a.fromFile)) throw new Error(`${a.fromFile} does not exist`);
   const dir = join(a.destRoot, a.pack);
   const indexFile = join(dir, "pack.json");
+  // PK9: capturing into a shipped pack's name would create a repository pack that hides every shipped item
+  if ((a.reserved ?? []).includes(a.pack) && !existsSync(indexFile)) throw new Error(`"${a.pack}" is a pack that ships with the skill. Capture into your own pack (the default is "local"), or copy the shipped pack here first with \`harness pack add\`.`);
   /** @type {Record<string, unknown> & { items: PackItem[], version: string }} */
   const doc = existsSync(indexFile)
     ? JSON.parse(readFileSync(indexFile, "utf8"))

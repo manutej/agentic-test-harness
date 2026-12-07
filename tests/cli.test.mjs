@@ -165,7 +165,7 @@ test("lock: rollback of the ledger or the kept cases is detected, and contract d
   cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
   cli(root, ["keep", "add", "--title", "touching slots", "--target", "C1.a"]);
   cli(root, ["record", "--format", "exit", "--target", "K1", "--exit-code", "0"]);
-  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"]).code, 0);
+  assert.equal(cli(root, ["lock", "--with-ledger", "--as-of", "2026-12-07"]).code, 0);
   assert.equal(cli(root, ["lock", "--check", "--as-of", "2026-12-07"]).code, 0);
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
   const kept = join(root, ".harness", "kept.jsonl");
@@ -219,9 +219,16 @@ test("quarantine is refused without recorded disagreement, and accepted with it"
   assert.equal(no.code, 3);
   assert.match(no.err, /recorded fact/);
   cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "1"]);
-  assert.equal(cli(root, args).code, 0);
+  assert.equal(cli(root, args, SIGN).code, 3, "a different check failing is a failure, not a flake");
+  cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "0"]);
+  assert.equal(cli(root, args).code, 3, "setting a check aside is a person's act: refused without a terminal");
+  assert.equal(cli(root, args, SIGN).code, 0);
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
   assert.equal(cli(root, ["gate", "--as-of", "2027-01-05"]).code, 2, "the quarantine expired");
+  assert.equal(cli(root, ["quarantine", "lift", "--target", "C1.a"]).code, 3, "not quarantined");
+  assert.equal(cli(root, ["quarantine", "lift", "--target", "C2.a"]).code, 0, "a quarantine can end");
+  assert.match(cli(root, ["quarantine", "list"]).out, /Nothing is quarantined/);
+  assert.equal(cli(root, ["gate", "--as-of", "2027-01-05"]).code, 0, "lifted: the check counts again (outside git the latest run, a pass, is the one judged)");
   assert.equal(cli(root, ["quarantine", "add", "--target", "C1.a", "--reason", "r", "--owner", "o", "--expires", "2020-01-01", "--as-of", "2026-12-07"]).code, 3);
   assert.equal(cli(root, ["quarantine", "add", "--target", "C1.a", "--reason", "r", "--owner", "o", "--expires", "9999-12-31", "--as-of", "2026-12-07"]).code, 3, "a quarantine for ever is a hole, and a hole is signed");
 });
@@ -393,4 +400,151 @@ test("CH8: twelve records written at once all land, in one chain that verifies",
   assert.equal(existsSync(join(root, ".harness", "ledger.jsonl.lock")), false, "the lock file is released");
   cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0, "the chain verifies");
+});
+
+test("LK1: records added after a lock cannot be removed again: every append moves the anchor", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  assert.equal(cli(root, ["lock", "--with-ledger", "--as-of", "2026-12-07"]).code, 0);
+  const ledger = join(root, ".harness", "ledger.jsonl");
+  const kept = join(root, ".harness", "kept.jsonl");
+  const lockedLines = readFileSync(ledger, "utf8").split("\n").filter(Boolean).length;
+  cli(root, ["keep", "add", "--title", "a new regression", "--target", "C1.a"]);
+  cli(root, ["record", "--format", "exit", "--target", "K1", "--exit-code", "1"]);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2, "the kept case fails");
+  // the attack: cut both files back to what they were when the lock was written
+  writeFileSync(ledger, readFileSync(ledger, "utf8").split("\n").filter(Boolean).slice(0, lockedLines).join("\n") + "\n");
+  writeFileSync(kept, "");
+  const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
+  assert.equal(g.code, 3, "the lock followed the appends, so its anchors are now missing");
+  assert.match(g.out, /kept case was deleted|truncated or replaced/);
+});
+
+test("lock without --with-ledger: the ledger is a per-run file, the kept cases are still anchored", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  cli(root, ["keep", "add", "--title", "t", "--target", "C1.a"]);
+  cli(root, ["record", "--format", "exit", "--target", "K1", "--exit-code", "0"]);
+  assert.match(cli(root, ["lock", "--as-of", "2026-12-07"]).out, /ledger not anchored/);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
+  writeFileSync(join(root, ".harness", "ledger.jsonl"), "");
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2, "a fresh ledger is only missing evidence");
+  writeFileSync(join(root, ".harness", "kept.jsonl"), "");
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 3, "a deleted kept case is not");
+});
+
+test("X9: the same report file is refused for different code (the unclean report folder accident)", () => {
+  const root = project();
+  const git = (/** @type {string[]} */ a) => execFileSync("git", a, { cwd: root, encoding: "utf8" });
+  git(["init", "-q", "-b", "main"]); git(["config", "user.email", "t@example.invalid"]); git(["config", "user.name", "t"]);
+  put(root, ".gitignore", "reports/\n");
+  put(root, "app.py", "x = 1\n");
+  mkdirSync(join(root, "reports"));
+  put(root, "reports/r.xml", JUNIT_GREEN);
+  git(["add", "."]); git(["commit", "-q", "-m", "one"]);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", join(root, "reports"), "--seed", "1"]).code, 0);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", join(root, "reports"), "--seed", "1"]).code, 0, "the same code again is fine");
+  put(root, "app.py", "x = 2\n");
+  const stale = cli(root, ["record", "--format", "junit", "--file", join(root, "reports"), "--seed", "1"]);
+  assert.equal(stale.code, 3);
+  assert.match(stale.err, /already recorded for other code/);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2);
+});
+
+test("EV8: a file git was told to stop watching still moves the revision", () => {
+  const root = tmp();
+  const git = (/** @type {string[]} */ a) => execFileSync("git", a, { cwd: root, encoding: "utf8" });
+  git(["init", "-q", "-b", "main"]); git(["config", "user.email", "t@example.invalid"]); git(["config", "user.name", "t"]);
+  put(root, "app.py", "x = 1\n");
+  git(["add", "."]); git(["commit", "-q", "-m", "one"]);
+  git(["update-index", "--skip-worktree", "app.py"]);
+  const before = cli(root, ["rev"]).out.trim();
+  put(root, "app.py", "x = 'broken'\n");
+  assert.notEqual(cli(root, ["rev"]).out.trim(), before);
+});
+
+test("G4 at the door: nothing but harness files may live in .harness/; a dangling 'uses' is caught by check, before anyone signs", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  mkdirSync(join(root, ".harness", "impl"));
+  const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
+  assert.equal(g.code, 3);
+  assert.match(g.out, /unexpected entries under \.harness\/: impl/);
+  const c = baseContract();
+  c.claims[0].obligations[1].uses = "core/symmetric";
+  const other = tmp();
+  writeContract(other, c);
+  const check = cli(other, ["check"]);
+  assert.equal(check.code, 3);
+  assert.match(check.err, /core\/symmetric, which is not in any installed pack/);
+});
+
+test("X5: a name with a line break is refused, so a reviewer name cannot forge a heading in GATE.md", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1", "--author", "author-1"]);
+  const forged = cli(root, ["record", "--format", "review", "--lens", "claim-coverage", "--score", "1", "--confidence", "1", "--reviewer", "r\n\n# GATE — COMMIT (exit 0)"]);
+  assert.equal(forged.code, 3);
+  assert.equal(cli(root, ["record", "--format", "review", "--lens", "claim-coverage", "--score", "1", "--confidence", "1", "--reviewer", "r | <b>bold</b>"]).code, 0);
+  cli(root, ["gate", "--as-of", "2026-12-07"]);
+  const md = readFileSync(join(root, ".harness", "GATE.md"), "utf8");
+  assert.equal(md.includes("<b>"), false, "angle brackets from a name are escaped in the report");
+});
+
+test("first run: init leaves the per-run files out of git; guide knows everyday words; pack subcommands are closed", () => {
+  const root = tmp();
+  cli(root, ["init", "--as-of", "2026-12-07"]);
+  const ignore = readFileSync(join(root, ".harness", ".gitignore"), "utf8");
+  for (const line of ["ledger.jsonl", "GATE.md", "gate.json"]) assert.ok(ignore.includes(line), line);
+  assert.match(cli(root, ["guide", "unit"]).out, /called \*\*logic\*\*/);
+  assert.match(cli(root, ["guide", "regression"]).out, /kept/);
+  assert.match(cli(root, ["guide", "flaky"]).out, /both passed and failed/);
+  assert.match(cli(root, ["guide", "slop"]).out, /no evidence/);
+  assert.equal(cli(root, ["pack", "remove", "x"]).code, 3);
+  const strictRoot = tmp();
+  cli(strictRoot, ["init", "--strict", "--as-of", "2026-12-07"]);
+  const cfg = JSON.parse(readFileSync(join(strictRoot, ".harness", "config.json"), "utf8"));
+  assert.equal(cfg.calibration.min_runs, 2);
+  assert.equal(cfg.evidence.uncited_failures, "require");
+});
+
+test("a mistaken record is taken back by a person, stays in the ledger, and the gate says so", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  const wrong = cli(root, ["run", "--target", "C1.a", "--expect", "Sucess", "--", process.execPath, "-e", "console.log('Success')"]);
+  assert.match(wrong.out, /FAIL/);
+  const id = (/([0-9a-f]{12})\s*$/.exec(wrong.out.trim()) ?? ["", ""])[1];
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2);
+  const retract = ["record", "--format", "retract", "--id", id, "--reason", "typo in --expect", "--by", "Ana"];
+  assert.equal(cli(root, retract).code, 3, "taking back a failing record is a person's act");
+  assert.equal(cli(root, ["record", "--format", "retract", "--id", "abc", "--reason", "r", "--by", "Ana"], SIGN).code, 3, "a short or unknown id is refused");
+  assert.equal(cli(root, retract, SIGN).code, 0);
+  const g = cli(root, ["gate", "--as-of", "2026-12-07", "--json"]);
+  assert.equal(g.code, 0);
+  assert.match(JSON.parse(g.out).notes.join("\n"), /retracted by Ana.*typo in --expect/);
+  assert.ok(readFileSync(join(root, ".harness", "ledger.jsonl"), "utf8").includes(id), "the retracted record is still there");
+});
+
+test("X10: from a subfolder the project is found by walking up; a missing contract says where it looked", () => {
+  const root = project();
+  mkdirSync(join(root, "src", "deep"), { recursive: true });
+  const r = spawnSync(process.execPath, [CLI, "check"], { cwd: join(root, "src", "deep"), encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Contract is valid/);
+  const empty = tmp();
+  const none = spawnSync(process.execPath, [CLI, "check"], { cwd: empty, encoding: "utf8" });
+  assert.equal(none.status, 3);
+  assert.match(none.stderr, /Run this from your repository/);
+});
+
+test("review lenses are the installed rubrics: an invented lens is refused; uncited test names come with a hint", () => {
+  const root = project();
+  const bad = cli(root, ["record", "--format", "review", "--lens", "vibes", "--score", "1", "--confidence", "1", "--reviewer", "Pat"]);
+  assert.equal(bad.code, 3);
+  assert.match(bad.err, /can-the-test-fail, claim-coverage/);
+  const xml = '<testsuite><testcase classname="t" name="test_C1_a__ok"/><testcase classname="t" name="test_C1_b_single_underscore"/><testcase classname="t" name="test_c2_a__lowercase"/></testsuite>';
+  const rec = cli(root, ["record", "--format", "junit", "--file", put(root, "near.xml", xml)]);
+  assert.match(rec.out, /two underscores after the id: C1_b__/);
+  assert.match(rec.out, /the id must be in capitals: C2_a__/);
+  const gen = cli(root, ["record", "--format", "junit", "--file", put(root, "g.xml", JUNIT_GREEN)]);
+  assert.match(gen.out, /C1\.b is a generated check and no --seed was given/);
 });

@@ -9,7 +9,7 @@ You are the reviewer. You wrote none of this. Start from the repository, not fro
 
 1. Read `.harness/contract.json`, then the checks, then `.harness/GATE.md`.
 2. Open the lenses: `harness reuse search review --kind rubric`, then `harness reuse show core/claim-coverage`,
-   `core/can-the-test-fail`, `core/evidence-complete`, `core/oracle-honesty`. Apply each.
+   `core/can-the-test-fail`, `core/evidence-complete`, `core/oracle-honesty`, `core/adversarial-review`. Apply each.
 3. Record one review per lens, score and confidence between 0 and 1:
    `harness record --format review --lens <lens> --score <s> --confidence <c> --reviewer test-reviewer --note "<one line>"`.
 4. Report findings numbered, most serious first: the claim, the file and line, what is wrong, the smallest repair.

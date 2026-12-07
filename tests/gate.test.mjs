@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { canon } from "../skills/test-harness/scripts/lib/canon.mjs";
 import { statementHash } from "../skills/test-harness/scripts/lib/contract.mjs";
 import { decide, hasFlakeEvidence } from "../skills/test-harness/scripts/lib/gate.mjs";
-import { REV, baseContract, chainOf, gateInput, greenLedger, result, rng, shuffled, signed, strict } from "./helpers.mjs";
+import { REV, baseContract, chainOf, gateInput, greenLedger, lenient, result, rng, shuffled, signed, strict } from "./helpers.mjs";
 
 /** @param {import("../skills/test-harness/scripts/lib/gate.mjs").Report} r @param {string} id */
 const ob = (r, id) => r.obligations.find((o) => o.id === id);
@@ -38,7 +38,7 @@ test("G2: no amount of glowing review outvotes a failure", () => {
 test("G3 evidence or hole: missing evidence fails", () => {
   const r = decide(gateInput({ bodies: [result("C1.a"), result("C1.b", "pass", { seed: "1" })] }));
   assert.equal(r.decision, "reject");
-  assert.match(ob(r, "C2.a")?.detail ?? "", /no evidence at this revision/);
+  assert.match(ob(r, "C2.a")?.detail ?? "", /no evidence for this code/);
 });
 
 test("G3: evidence from another revision does not count (stale green), and the report says where it was last seen", () => {
@@ -46,7 +46,7 @@ test("G3: evidence from another revision does not count (stale green), and the r
   const r = decide(gateInput({ bodies }));
   assert.equal(r.decision, "reject");
   assert.equal(r.failures.length, 3);
-  assert.match(ob(r, "C1.a")?.detail ?? "", /last recorded at bbbbbbbbbbbb/);
+  assert.match(ob(r, "C1.a")?.detail ?? "", /last recorded for bbbbbbbbbbbb/);
 });
 
 test("G3: skipped, errored and timed-out results are not passes", () => {
@@ -241,7 +241,7 @@ test("strict profile: calibration, review and reuse become gates", () => {
   assert.ok(bare.failures.some((f) => f.includes("fail-first")));
   assert.ok(bare.failures.some((f) => f.includes("reviewer")));
   const full = [
-    ...greenLedger(),
+    ...greenLedger().map((b) => ({ ...b, author: "author-1" })),
     ...["C1.a", "C1.b", "C2.a"].map((target) => ({ kind: "failfirst", rev: REV, target, base_rev: "base", verdict: "fail" })),
     { kind: "mutation", rev: REV, totals: { killed: 8, survived: 1, timeout: 0, no_coverage: 1 }, kills_by_target: { "C1.a": 3, "C1.b": 3, "C2.a": 2 } },
     { kind: "review", rev: REV, lens: "claim-coverage", score: 0.9, confidence: 0.9, reviewer: "reviewer-1" },
@@ -251,6 +251,8 @@ test("strict profile: calibration, review and reuse become gates", () => {
   assert.equal(decide(gateInput({ config: cfg, bodies: weak })).decision, "reject", "timeouts and uncovered mutants count as not killed");
   const lowReview = full.map((b) => (b.kind === "review" ? { ...b, score: 0.5 } : b));
   assert.equal(decide(gateInput({ config: cfg, bodies: lowReview })).decision, "reject");
+  const anonymous = full.map((b) => (b.kind === "result" ? { ...b, author: "" } : b));
+  assert.equal(decide(gateInput({ config: cfg, bodies: anonymous })).decision, "reject", "G4: independence cannot be shown when results do not say who wrote the checks");
   const noConfidence = full.map((b) => (b.kind === "review" ? { ...b, confidence: 0 } : b));
   assert.equal(decide(gateInput({ config: cfg, bodies: noConfidence })).decision, "reject", "a review with no confidence is no evidence");
 });
@@ -305,4 +307,64 @@ test("G6: what weakens the result is said out loud: settings, missing lock, swit
   assert.equal(decide(gateInput({ bodies, config: cfg })).decision, "reject", "in the strict profile an uncited failure fails the gate");
   const later = [...bodies, { kind: "uncited", rev: REV, source_key: "pytest:r.xml", total: 3, failed: 0, names: [] }];
   assert.equal(decide(gateInput({ bodies: later, config: cfg })).decision, "commit", "the latest report from the same source replaces the earlier count");
+});
+
+test("G3 determinism: a service or product check that ran once is named; with min_runs 2 it does not count until it has run twice and agreed", () => {
+  const c = baseContract();
+  c.claims[1].obligations[0].scope = "service";
+  const s = signed(c);
+  const once = decide(gateInput({ contract: s }));
+  assert.equal(once.decision, "commit");
+  assert.ok(once.notes.some((n) => n.startsWith("Run once only: C2.a")));
+  const cfg = lenient();
+  cfg.calibration.min_runs = 2;
+  assert.equal(decide(gateInput({ contract: s, config: cfg })).decision, "reject");
+  assert.equal(decide(gateInput({ contract: s, config: cfg, bodies: [...greenLedger(), result("C2.a")] })).decision, "commit");
+  assert.equal(decide(gateInput({ contract: s, config: cfg, bodies: [...greenLedger(), result("C2.a", "fail")] })).decision, "reject", "two runs that disagree are a flake");
+});
+
+test("G6: results recorded outside CI, and records made with an explicit --rev, are said out loud; an invented revision is not flake evidence", () => {
+  const r = decide(gateInput({ bodies: [...greenLedger(), result("C2.a", "pass", { rev_override: true })] }));
+  assert.ok(r.notes.some((n) => n.includes("recorded outside CI")));
+  assert.ok(r.notes.some((n) => n.includes("explicit --rev")));
+  const ci = decide(gateInput({ bodies: greenLedger().map((b) => ({ ...b, recorded_in_ci: true })) }));
+  assert.equal(ci.notes.some((n) => n.includes("recorded outside CI")), false);
+  const junk = [result("C2.a", "pass", { rev: "junk", rev_override: true }), result("C2.a", "fail", { rev: "junk", rev_override: true })];
+  assert.equal(hasFlakeEvidence(chainOf(junk), "C2.a"), false);
+  assert.equal(decide(gateInput({ bodies: [...greenLedger().slice(0, 2), result("C2.a", "fail"), ...junk], quarantine: [{ target: "C2.a", reason: "r", owner: "o", expires: "2026-12-31" }] })).decision, "reject");
+});
+
+test("proof: an engine with no assumption scan passes only with that said in the detail", () => {
+  const p = proven({ ...goodProof, scanned: 0 });
+  assert.match(ob(p, "C1.p")?.detail ?? "", /NO assumption scan/);
+  assert.match(ob(proven({ ...goodProof, scanned: 9 }), "C1.p")?.detail ?? "", /scan clean/);
+});
+
+test("a flake is the SAME case passing and failing; two different tests of one obligation, one red, are a failure and cannot be quarantined", () => {
+  const sure = result("C2.a", "pass", { cases: [{ name: "SlotsTest › C2_a__unit", status: "pass" }] });
+  const fail = result("C2.a", "fail", { cases: [{ name: "SlotsIT › C2_a__integration", status: "fail" }] });
+  const bodies = [...greenLedger().slice(0, 2), sure, fail];
+  const r = decide(gateInput({ bodies }));
+  assert.match(ob(r, "C2.a")?.detail ?? "", /a failure, not a flake/);
+  assert.equal(hasFlakeEvidence(chainOf(bodies), "C2.a"), false);
+  assert.equal(decide(gateInput({ bodies, quarantine: [{ target: "C2.a", reason: "r", owner: "o", expires: "2026-12-31" }] })).decision, "reject");
+  const same = [...greenLedger().slice(0, 2), sure, result("C2.a", "fail", { cases: [{ name: "SlotsTest › C2_a__unit", status: "fail" }] })];
+  assert.equal(hasFlakeEvidence(chainOf(same), "C2.a"), true);
+});
+
+test("calibration: a check has shown it can fail when it failed first OR killed a planted bug; a retracted record is ignored and named", () => {
+  const cfg = strict();
+  cfg.review.required = false;
+  cfg.calibration.mutation.required = false;
+  const kills = { kind: "mutation", rev: REV, totals: { killed: 3, survived: 0, timeout: 0, no_coverage: 0 }, kills_by_target: { "C1.a": 1, "C1.b": 1 } };
+  const ff = { kind: "failfirst", rev: REV, target: "C2.a", base_rev: "base", verdict: "fail" };
+  assert.equal(decide(gateInput({ config: cfg, bodies: [...greenLedger(), kills] })).decision, "reject", "C2.a has neither");
+  assert.equal(decide(gateInput({ config: cfg, bodies: [...greenLedger(), kills, ff] })).decision, "commit");
+  const ledger = chainOf([...greenLedger(), result("C1.a", "fail")]);
+  const bad = ledger[ledger.length - 1];
+  const input = gateInput();
+  const withRetract = chainOf([...greenLedger(), result("C1.a", "fail"), { kind: "retract", rev: REV, retracts: bad.id, reason: "wrong flag", by: "Ana" }]);
+  const r = decide({ ...input, ledger: withRetract });
+  assert.equal(r.decision, "commit");
+  assert.ok(r.notes.some((n) => n.includes("retracted by Ana")));
 });

@@ -1,0 +1,39 @@
+# Copy to .pre-commit-config.yaml in your repository, then:
+#   pre-commit autoupdate      # pins each hook to its current release (the revs below are placeholders)
+#   pre-commit install
+# Delete the language you do not use. See the pack item core/static-analyzers-pre-commit.
+repos:
+  # --- Python: lint, format, types ---
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.0.0
+    hooks:
+      - id: ruff
+      - id: ruff-format
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v0.0.0
+    hooks:
+      - id: mypy
+
+  # --- Java: let the build run the compiler warnings, Error Prone and SpotBugs you have configured ---
+  - repo: local
+    hooks:
+      - id: java-analyzers
+        name: Java analyzers (compile with warnings as errors)
+        entry: mvn -q -DskipTests compile
+        language: system
+        files: \.java$
+        pass_filenames: false
+
+  # --- The harness: the contract is valid, and nothing anchored by the lock has drifted ---
+  - repo: local
+    hooks:
+      - id: harness-check
+        name: harness check
+        entry: node .github/skills/test-harness/scripts/harness.mjs check
+        language: system
+        pass_filenames: false
+      - id: harness-lock-check
+        name: harness lock --check
+        entry: node .github/skills/test-harness/scripts/harness.mjs lock --check
+        language: system
+        pass_filenames: false

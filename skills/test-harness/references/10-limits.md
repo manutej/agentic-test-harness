@@ -13,18 +13,22 @@ Stated plainly, so nobody discovers them in production.
    done through it is marked, and the gate report says so.
 3. **The gate settings are not signed.** Anyone can relax `.harness/config.json`. Every gate report prints the
    settings in force, and `harness lock --check` reports a change since the lock. It is not refused.
-4. **The ledger is tamper-evident, not tamper-proof.** Editing a line, or deleting one from the middle, breaks the
-   chain. Deleting lines from the end does not, unless `lock.json` anchors them; and the lock anchors only what
-   existed when it was written (the gate says when newer records are not anchored yet). Rewriting the whole chain
-   consistently is caught only by `lock.json` committed in Git and checked in CI.
+4. **The chains are tamper-evident, not tamper-proof.** Editing a line, or deleting one from the middle, breaks the
+   chain. Once a lock exists it follows every `keep` (and every `record`, with `--with-ledger`), so deleting lines
+   from the end leaves the lock pointing at a record that is gone. Someone who rewrites the chain *and* `lock.json`
+   consistently is caught only by Git: the lock is committed, and its diff is reviewed. By default the ledger is a
+   per-run file and is not anchored at all; what makes it trustworthy is that CI writes it.
 5. **A commit means "nothing recorded contradicts the signed claims".** It does not mean the claims are the right
    ones, or that the checks are good. Calibration and review narrow that gap; they do not close it.
 6. **The proof scan is a text search**, and "the statement's text is in the proof file" is a text check too.
    See `06-proof-lanes.md`.
 7. **`--as-of` and `--rev` are trusted inputs.** They exist so reports can be reproduced. In CI, do not pass them.
-8. **Any file Git does not ignore is part of the revision.** A report, an export or a scratch file written into
-   the repository after recording makes the evidence stale. Ignore build and report folders, or write them outside
-   the repository. `.harness/` itself never counts.
+8. **The revision is the content Git tracks or would track, outside `.harness/`.** A report or a scratch file
+   written into the repository after recording makes the evidence stale: ignore build and report folders. And the
+   other way round, what Git ignores is outside the evidence: a file matched by `.gitignore` or
+   `.git/info/exclude`, and the target of a symbolic link that points outside the repository, can change without
+   the revision moving. Files marked skip-worktree or assume-unchanged are hashed anyway. CI on a clean checkout is
+   the real defence.
 9. **Outside Git there is no revision.** The latest recorded run of each check is the one judged, and the report
    says the evidence is not bound to the code.
 
@@ -37,9 +41,10 @@ Stated plainly, so nobody discovers them in production.
 3. **Mutation-testing-elements** (Stryker family) input is tested against a hand-written document.
 4. **The tnh export** was run through the tnh binary by hand (one committing and one rejecting example agree). It is not exercised in CI.
 5. **Copilot and Claude packaging** follows their published folder conventions; it has not been exercised inside a
-   live Copilot or Claude session.
+   live Copilot or Claude session. In a Claude plugin install, the role agents are told to load the skill and use
+   its folder; whether a plugin-relative path variable is substituted in agent files was not verified.
 6. **No law of the gate is machine-proven.** The gate's laws are held by example and seeded generated tests
-   (`docs/ONTOLOGY.md` lists each law, its tier and its test). A Lean or Bend model of `decide` is an open hole.
+   (`docs/ONTOLOGY.md` in the agentic-test-harness repository lists each law, its tier and its test). A Lean or Bend model of `decide` is an open hole.
 7. **The JUnit reader is a tokenizer, not an XML parser.** It handles the layouts above, comments and CDATA, and
    refuses a file when it cannot account for every `testcase` element. Exotic XML (DTD entities, namespaces on
    `testcase`) is refused, not guessed at.

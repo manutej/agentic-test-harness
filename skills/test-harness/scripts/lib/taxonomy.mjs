@@ -31,9 +31,9 @@ export const DEPTH_ALIASES = /** @type {Record<string, string>} */ ({ property: 
  * @type {Record<string, { forbid: string[], patterns: Array<[string, string]>, note: string }>}
  */
 export const ENGINES = {
-  lean4: { forbid: ["sorry", "admit", "native_decide", "sorryAx", "mkSorry"], patterns: [["axiom", "\\baxiom\\s"], ["unsafe", "\\bunsafe\\s"], ["implemented_by", "implemented_by"]], note: "Any `axiom` declaration is also reported. Check `#print axioms` for the theorem." },
+  lean4: { forbid: ["sorry", "admit", "native_decide", "sorryAx", "mkSorry"], patterns: [["axiom", "\\baxiom\\s"], ["unsafe", "\\bunsafe\\s"], ["implemented_by", "implemented_by"], ["decide +native", "decide\\s*\\+native"]], note: "Any `axiom` declaration is also reported. Check `#print axioms` for the theorem." },
   verus: { forbid: ["external_body", "verifier::external", "assume_specification"], patterns: [["assume(", "\\bassume\\s*\\("], ["admit(", "\\badmit\\s*\\("]], note: "SMT-backed: the solver is part of the trusted base." },
-  bend: { forbid: ["@unsafe"], patterns: [], note: "Record the `--verdict` run (Lean-formalised kernel), not the default checker. The built-in scan list for Bend is short: add your own under proof.forbid in config.json." },
+  bend: { forbid: [], patterns: [], note: "Record the `--verdict` run (Lean-formalised kernel), not the default checker. There is no built-in assumption scan for Bend: add your own markers under proof.forbid in config.json, and use --expect on the checker's summary line." },
   dafny: { forbid: ["{:axiom}"], patterns: [["assume", "\\bassume\\b"], ["{:verify false}", "\\{:verify\\s+false\\}"], ["{:extern}", "\\{:extern"]], note: "SMT-backed." },
   kani: { forbid: [], patterns: [["assume(", "\\bassume\\s*\\("]], note: "Bounded model checking: state the unwind bound in `bounds`." },
   tla: { forbid: [], patterns: [], note: "Model checking is exhaustive only within the stated bounds. `subject` is always `model`." },
@@ -80,6 +80,33 @@ export const GUIDE = {
     resilience: { is: "It degrades and recovers under faults.", pass: "", blind: "" },
   },
 };
+
+GUIDE.idea = {
+  claim: { is: "One sentence that could be shown false. \"No two confirmed bookings of one room overlap.\"", pass: "", blind: "" },
+  obligation: { is: "One place and strength at which a claim is checked: an id such as C1.b, a scope and a depth.", pass: "", blind: "" },
+  contract: { is: "The story, its claims and their obligations, in .harness/contract.json. A person signs it.", pass: "", blind: "" },
+  evidence: { is: "A recorded result for an obligation at one exact revision of the code.", pass: "", blind: "" },
+  flake: { is: "A check that both passed and failed at one revision, on record. Not an opinion.", pass: "", blind: "" },
+  quarantine: { is: "A flake set aside by a person, with an owner and an expiry of at most 90 days. It stays listed as open.", pass: "", blind: "" },
+  candidate: { is: "A claim an agent proposed and no person has accepted. Not gated, not signed.", pass: "", blind: "" },
+  pack: { is: "A folder of reusable parts: patterns, relations, generators, operators, rubrics, adapters, lessons.", pass: "", blind: "" },
+  gate: { is: "The decision: commit, reject, invalid or halt, computed from recorded facts only.", pass: "", blind: "" },
+  seed: { is: "The number a generated test starts from. Record it, and the same inputs can be generated again.", pass: "", blind: "" },
+  ledger: { is: "The append-only list of recorded results, .harness/ledger.jsonl. Each line carries the hash of the one before.", pass: "", blind: "" },
+  lock: { is: "An anchor of the contract, the settings, the kept cases and the packs, in .harness/lock.json. Commit it; CI checks it.", pass: "", blind: "" },
+  revision: { is: "A fingerprint of the code's content outside .harness/. Evidence counts only for the exact content it was recorded against.", pass: "", blind: "" },
+  signature: { is: "A person's name and the hash of the story and active claims, written by `harness sign`.", pass: "", blind: "" },
+  tau: { is: "The review score a change must reach when review is required (0 to 1).", pass: "", blind: "" },
+  grid: { is: "The picture of the layers: scope (where) by depth (how strongly), with the kept and calibration rails beside every cell. The design plates draw it as a solid.", pass: "", blind: "" },
+  slop: { is: "Output that looks like work and carries no evidence: code nobody verified, a test that cannot fail, a green nobody can replay.", pass: "", blind: "" },
+};
+
+/** Everyday words mapped to the entry that defines them. */
+export const GUIDE_ALIASES = /** @type {Record<string, string>} */ ({
+  ...SCOPE_ALIASES, ...DEPTH_ALIASES,
+  unit: "logic", regression: "kept", regressions: "kept", mutation: "calibration", mutant: "calibration", "fail-first": "calibration", flaky: "flake", flakes: "flake",
+  solid: "grid", map: "grid", golden: "recorded", snapshot: "recorded", baseline: "recorded", differential: "reference", metamorphic: "relational", exploratory: "policy", proof: "proven", claims: "claim", obligations: "obligation", packs: "pack",
+});
 
 /**
  * @param {string} v

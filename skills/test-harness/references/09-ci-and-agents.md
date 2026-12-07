@@ -11,9 +11,11 @@ open Agent Skills format, so the same folder works wherever skills are read.
 | Claude Code and Claude | `.claude/skills/test-harness/`, or install the plugin | `~/.claude/skills/test-harness/` |
 | Codex and other Agent Skills readers | `.agents/skills/test-harness/` | `~/.agents/skills/test-harness/` |
 
+From a clone of the agentic-test-harness repository:
+
 ```bash
 node tools/install.mjs --target copilot --dest /path/to/your/repo     # also copies the Copilot agents and prompts
-node tools/install.mjs --target claude  --dest /path/to/your/repo
+node tools/install.mjs --target claude  --dest /path/to/your/repo     # also copies the role agents to .claude/agents/
 node tools/install.mjs --target all     --dest /path/to/your/repo
 node tools/install.mjs --target copilot --scope user                  # your home folder
 ```
@@ -37,7 +39,7 @@ The Copilot cloud agent needs Node 18+ on its runner to use the CLI; the default
 
 ```
 /plugin marketplace add manutej/agentic-test-harness
-/plugin install agentic-test-harness
+/plugin install agentic-test-harness@agentic-test-harness
 ```
 
 The plugin carries the same skill plus five subagents: `test-planner`, `test-author`, `test-prover`,
@@ -52,11 +54,26 @@ The gate is one process with an exit code. `assets/ci-github-actions.yml` is a s
 3. `harness lock --check`, then `harness gate`;
 4. upload `.harness/GATE.md` and add it to the job summary.
 
-Decide who records. Two workable set-ups:
+**CI records, CI gates.** This is the set-up to use. The CI job checks out the code, empties its report folder,
+runs the tests, fails if the test tool wrote no report, records that report, and gates. The ledger is not
+committed; each run makes its own. Agents and developers record locally to see where they stand, and the report
+says so: "recorded outside CI". Every way of getting an undeserved green that an independent red-team found
+needs write access to the working tree; none of them survives a gate that CI runs from its own test run on a clean
+checkout, with a committed lock and review of `.harness/`.
 
-1. **CI records, CI gates.** The ledger entries that count are written by the CI job from its own test run. Agents
-   and developers may record locally to see where they stand; CI does not trust those. This is the stronger set-up.
-2. **Developers record, CI gates.** CI only runs `lock --check` and `gate`. Simpler; it trusts whoever can push.
+The weaker alternative, for a team that cannot run tests in CI: commit the ledger (remove it from
+`.harness/.gitignore`), anchor it with `harness lock --with-ledger`, and have CI run only `lock --check` and
+`gate`. Evidence is tied to the content of the code, so a clean checkout of the same content finds it. This trusts
+whoever can push.
+
+In CI, never pass `--rev` or `--as-of` to the gating command.
+
+## Before the commit: analyzers and the contract
+
+`assets/pre-commit-config.yaml` runs the language analyzers (ruff and mypy for Python; the compiler, Error Prone
+and SpotBugs through the build for Java), then `harness check` and `harness lock --check`. See
+`core/static-analyzers-pre-commit`. A hook can be skipped, so the analyzers are also `static` obligations the
+gate holds.
 
 Protect the files that weaken the gate when edited. In `CODEOWNERS`:
 

@@ -16,6 +16,9 @@ def test_reserve(record_property):
     record_property("claim", "C1.a")
 ```
 
+(pytest prints a warning that `record_property` does not fit its default report family. It still writes the
+property; a suite run with warnings as errors should name the test instead.)
+
 Class-based and parametrised tests work the same way; every generated case of a parametrised test is evidence for
 the id in its name.
 
@@ -23,7 +26,7 @@ the id in its name.
 
 ```bash
 pytest --junitxml=reports/pytest.xml --hypothesis-seed=20261207
-harness record --format junit --file reports/pytest.xml --seed 20261207 --tool pytest
+harness record --format junit --file reports/pytest.xml --seed 20261207 --tool pytest --author "test-author"
 ```
 
 1. Fix the seed in CI (`--hypothesis-seed`) and pass the same value to `--seed`. A generated obligation without a
@@ -45,8 +48,8 @@ def test_C1_b__overlap_is_symmetric(a, b):
     assert overlaps(a, b) == overlaps(b, a)
 ```
 
-1. Build valid values directly (`flatmap`, `builds`) instead of filtering invalid ones away. If Hypothesis reports
-   that it rejected most draws, the property ran on far fewer cases than it says.
+1. Build valid values directly (`flatmap`, `builds`) instead of filtering invalid ones away. Filtering is slow,
+   skews which values get generated, and past a point Hypothesis gives up with a health-check failure.
 2. Start from the relation catalogue: `harness reuse search --kind relation property`.
 3. When Hypothesis finds a counterexample, add it as an explicit `@example(...)` and `harness keep add` it. The
    shrunk case is the most valuable test you will write that week.
@@ -67,11 +70,24 @@ def test_C1_b__overlap_is_symmetric(a, b):
 Selenium or Playwright for Python, driven by pytest, one test per acceptance line. See `07-ui-and-service.md`.
 Record with the same `--junitxml` report.
 
+```python
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.ui import WebDriverWait
+
+def test_C1_e__second_member_sees_a_clear_refusal(driver, booked_room):
+    driver.get(f"{BASE_URL}/rooms/{booked_room.id}")
+    driver.find_element(By.ID, "start").send_keys("09:30")
+    driver.find_element(By.ID, "end").send_keys("10:30")
+    driver.find_element(By.CSS_SELECTOR, "button[type=submit]").click()
+    alert = WebDriverWait(driver, 10).until(EC.visibility_of_element_located((By.CSS_SELECTOR, "[role=alert]")))
+    assert "already booked" in alert.text          # the words come from the acceptance line
+```
+
 ## Calibration
 
 ```bash
-mutmut run
-mutmut results                      # read the counts
+mutmut run                          # the totals are in its summary; `mutmut results` lists the survivors
 harness record --format mutation-summary --killed 41 --survived 6 --timeout 1 --no-coverage 2 --tool mutmut --scope "booking/"
 ```
 

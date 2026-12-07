@@ -6,14 +6,28 @@
 |---|---|---|
 | `contract.json` | The story, its claims and their obligations. Signed. | A person and the planner; signed by a person |
 | `config.json` | How strict the gate is. | A person |
-| `ledger.jsonl` | Every recorded result. A hash chain: each line names the one before. | `harness record`, `harness run` only |
+| `ledger.jsonl` | Every recorded result of this run. A hash chain: each line names the one before. | `harness record`, `harness run` only |
 | `kept.jsonl` | Kept (regression) cases. A hash chain. | `harness keep` only |
-| `quarantine.json` | Flaky checks set aside, each with an owner and an expiry. | `harness quarantine` only |
-| `lock.json` | An anchor: the contract hash and the heads of both chains. Commit it. | `harness lock` |
+| `quarantine.json` | Flaky checks a person set aside, each with an owner and an expiry. | `harness quarantine add` and `lift` only |
+| `lock.json` | An anchor: the contract, the settings, the kept cases and the packs. | `harness lock`; it then follows every `keep` |
 | `GATE.md`, `gate.json`, `MAP.md`, `INDEX.md` | Generated reports. | the CLI |
 | `packs/` | Reusable pieces captured in or added to this repository. | `harness capture`, `harness pack add` |
 
-Commit all of `.harness/`. The reports are small, and reviewers read them in pull requests.
+Put nothing else in `.harness/`: the gate refuses a folder with strangers in it, because that folder is outside the
+code's revision.
+
+### What to commit
+
+| Commit | Do not commit (`harness init` writes a `.gitignore` for these) |
+|---|---|
+| `contract.json`, `config.json`, `kept.jsonl`, `quarantine.json`, `lock.json`, `packs/`, `MAP.md`, `INDEX.md` | `ledger.jsonl`, `GATE.md`, `gate.json`, `tnh/` |
+
+The ledger is a per-run file. Two branches that both committed it would conflict on the first merge, and what
+counts is the run CI makes anyway. Kept cases are committed: if two branches each add one, Git reports a conflict
+in `kept.jsonl`; rebase, add yours again with `harness keep add`, and run `harness lock`.
+
+A team that wants the ledger in Git (one long-lived branch, or an audit trail) removes it from
+`.harness/.gitignore` and runs `harness lock --with-ledger`, which anchors it too.
 
 ## 1. Frame the story
 
@@ -89,14 +103,17 @@ is how an agent finds out it is not the one who signs. The signature covers the 
 ```bash
 # Python
 pytest --junitxml=reports/pytest.xml --hypothesis-seed=20261207
-harness record --format junit --file reports/pytest.xml --seed 20261207 --tool pytest
+harness record --format junit --file reports/pytest.xml --seed 20261207 --tool pytest --author "test-author"
 
 # Java (Maven; for Gradle use build/test-results/test)
-mvn -q test
-harness record --format junit --file target/surefire-reports --seed 20261207 --tool maven-surefire
+mvn -q clean test
+harness record --format junit --file target/surefire-reports --seed 20261207 --tool maven-surefire --author "test-author"
 ```
 
-`--file` takes a report or a directory of `.xml` reports, and may be repeated. Each test case is evidence for the
+`--file` takes a report or a directory of `.xml` reports, and may be repeated: record all reports of one run in
+**one** command, or a failure in one report and a pass in another will read as two runs that disagree. `--author`
+says who wrote the checks; without it the gate cannot tell a review from a self-review. The same report file is
+refused for different code, so start each run from an empty report folder (`mvn clean test`). Each test case is evidence for the
 obligations its name cites. The command refuses a report with no cases, a report where nothing cites an obligation,
 a report it cannot read completely, and a leading `[X9.a]` citation of an id that is not in the contract.
 
@@ -115,7 +132,7 @@ harness record --format exit --target C3.a --exit-code 0 --output-file mypy.txt 
 # a proof (see 06-proof-lanes.md)
 harness record --format proof --target C1.p --engine lean4 --exit-code 0 --proof-file proofs/NoOverlap.lean
 
-# a person's judgement, for a policy obligation
+# a person's judgement, for a policy obligation (needs a terminal: an agent cannot record it)
 harness record --format judgement --target C4.a --verdict pass --by "Dana (release manager)" --note "walked the story on Safari"
 ```
 
@@ -129,12 +146,17 @@ harness record --format failfirst --target C1.a --base-rev <base commit> --file 
 
 # mutation
 harness record --format mutation-pit --file target/pit-reports/mutations.xml --tool pitest --scope changed-lines
-harness record --format mutation-summary --killed 41 --survived 6 --timeout 1 --no-coverage 2 --tool mutmut
+harness record --format mutation-summary --killed 41 --survived 6 --timeout 1 --no-coverage 2 --tool mutmut --killing C1.a,C1.b
 harness record --format mutation-elements --file reports/mutation/mutation.json --tool stryker
 ```
 
 A fail-first record is refused when the check passed on the base revision, and when it crashed instead of failing
-an assertion.
+an assertion. A check of behaviour the old code already had can never fail first; it shows it can fail by killing
+a planted bug instead. With `"fail_first": "require"` each obligation needs one or the other: a fail-first record,
+or a mutation report in which a check citing it killed a mutant. PIT and Stryker reports name the killing test.
+A tool that reports counts only (mutmut) does not, so name the obligations yourself with `--killing`, or plant
+one bug by hand in a scratch copy, run the check, and record that failing report with
+`--format failfirst --base-rev "planted: < became <="`.
 
 ## 7. Review
 
@@ -143,8 +165,8 @@ harness record --format review --lens claim-coverage --score 0.85 --confidence 0
 ```
 
 Scores and confidences are between 0 and 1. The gate combines reviews as a confidence-weighted mean, so the order
-they arrive in does not matter. Lenses shipped in the core pack: `claim-coverage`, `can-the-test-fail`,
-`evidence-complete`, `oracle-honesty`.
+they arrive in does not matter. A lens is a rubric item in an installed pack; anything else is refused. The core
+pack ships `claim-coverage`, `can-the-test-fail`, `evidence-complete`, `oracle-honesty` and `adversarial-review`.
 
 ## 8. Gate
 
@@ -160,8 +182,18 @@ harness gate            # add --json for machines, --as-of YYYY-MM-DD to fix the
 | 5 | halt | A `hard_stop` claim failed. Stop the pipeline and tell a person. |
 | 1 | error | The tool itself failed. Treat as not passing. |
 
-Evidence counts only for the exact code it was recorded against: the commit plus a digest of uncommitted changes
-outside `.harness/`. Edit a file and yesterday's green stops counting.
+Evidence counts only for the exact **content** of the code it was recorded against: every file Git tracks or would
+track, outside `.harness/`. Committing, staging, or checking the same content out elsewhere changes nothing. Edit a
+file, add one, or delete one, and the earlier green stops counting: rerun the tests and record again. That
+includes a report or a notes file written into the repository, so keep build and report folders in `.gitignore`.
+
+### Recorded something by mistake?
+
+The ledger is append-only. A person takes a record back, with a reason; it stays in the file and the gate names it:
+
+```bash
+harness record --format retract --id <first 12 characters of the record's id> --reason "typo in --expect" --by "Ana Souza"
+```
 
 ## 9. Keep, quarantine, capture, lock
 
@@ -170,14 +202,15 @@ harness keep add --title "touching slots are not a double booking" --target C1.a
 harness keep list
 harness keep retire --key K1 --reason "feature removed" --by "Ana Souza"
 
-harness quarantine add --target C5.a --reason "depends on wall-clock time" --owner "ana" --expires 2027-01-15   # 90 days at most
+harness quarantine add --target C5.a --reason "depends on wall-clock time" --owner "ana" --expires 2027-01-15   # a person; 90 days at most
+harness quarantine lift --target C5.a        # when the flake is fixed
 
 harness capture --kind lesson --id touching-intervals --title "Touching intervals are not overlaps" \
   --summary "Half-open slots that touch do not overlap; test the boundary." --tags interval,boundary --from notes/touching.md
 harness index
 
 harness lock            # write the anchor; commit it
-harness lock --check    # in CI: fail when the contract or a pack drifted since the lock
+harness lock --check    # in CI: fail when the contract, the settings or a pack drifted since the lock
 ```
 
 ## Strictness
@@ -188,7 +221,7 @@ harness lock --check    # in CI: fail when the contract or a pack drifted since 
 {
   "format": "ath-config/v1",
   "reuse": { "require": "warn" },
-  "calibration": { "fail_first": "warn", "mutation": { "required": false, "min_score": 0.6 } },
+  "calibration": { "fail_first": "warn", "mutation": { "required": false, "min_score": 0.6 }, "min_runs": 1 },
   "review": { "required": false, "min_reviewers": 1, "tau": 0.75, "weights": {} },
   "generated": { "require_seed": true },
   "evidence": { "uncited_failures": "warn" },
@@ -196,6 +229,8 @@ harness lock --check    # in CI: fail when the contract or a pack drifted since 
 }
 ```
 
-`off` says nothing, `warn` lists it under "did not establish", `require` makes it a failure. `harness init --strict`
-starts with everything required. Start lenient on an existing codebase and tighten one line at a time; the report
+`off` says nothing, `warn` lists it under "did not establish", `require` makes it a failure. `min_runs` is how many
+agreeing runs a `service` or `product` check needs on the same code before it counts; 2 is the cheapest test of
+determinism. `harness init --strict` starts with everything required and `min_runs` 2. Every gate report prints the
+settings in force. Start lenient on an existing codebase and tighten one line at a time; the report
 shows what each setting is letting through.

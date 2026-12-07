@@ -113,7 +113,7 @@
  * @typedef {Object} Config
  * @property {"ath-config/v1"} format
  * @property {{ require: "off" | "warn" | "require" }} reuse
- * @property {{ fail_first: "off" | "warn" | "require", mutation: { required: boolean, min_score: number } }} calibration
+ * @property {{ fail_first: "off" | "warn" | "require", mutation: { required: boolean, min_score: number }, min_runs?: number }} calibration  min_runs: agreeing runs a service or product check needs at one revision
  * @property {{ required: boolean, min_reviewers: number, tau: number, weights: Record<string, number> }} review
  * @property {{ require_seed: boolean }} generated
  * @property {{ forbid: Record<string, string[]> }} [proof]  extra source text to report as an unproven assumption, per engine

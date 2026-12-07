@@ -28,6 +28,9 @@ One acceptance line becomes one check. Its assertions are the *then* part, word 
 4. Name it for its obligation: `test_C1_e__second_member_sees_a_clear_refusal`, `C1_e__secondMemberSeesAClearRefusal`.
 5. Keep page objects thin. An assertion hidden inside a page object is an assertion nobody reviews.
 
+With Playwright for Python (`page` and `expect` come from pytest-playwright; `booked_room` is your own fixture
+that creates the Given through the API). Selenium versions in Python and Java are in `04-python.md` and `05-java.md`.
+
 ```python
 def test_C1_e__second_member_sees_a_clear_refusal(page, booked_room):
     page.goto(f"/rooms/{booked_room.id}")
@@ -39,7 +42,8 @@ def test_C1_e__second_member_sees_a_clear_refusal(page, booked_room):
 
 ## When the page changes and a locator breaks
 
-A broken locator is a `test-bug` only if the user-visible behaviour is unchanged.
+A broken locator is a fault in the test (bin `test-bug`, see `03-roles.md`) only if the user-visible behaviour is
+unchanged.
 
 1. The repair touches locators and waits. Assertions stay byte-identical.
 2. The repaired locator must resolve to an element with the same role and accessible name as before.

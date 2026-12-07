@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { addPack, allItems, bumpPatch, capture, loadPacks, search, validatePack } from "../skills/test-harness/scripts/lib/packs.mjs";
+import { addPack, allItems, bumpPatch, capture, exportPack, loadPacks, search, validatePack } from "../skills/test-harness/scripts/lib/packs.mjs";
 import { REPO, tmp } from "./helpers.mjs";
 
 const CORE = join(REPO, "skills", "test-harness", "packs");
@@ -78,4 +78,33 @@ test("PK: adding a pack copies it whole and refuses an invalid one", () => {
   mkdirSync(junk);
   writeFileSync(join(junk, "pack.json"), "{}");
   assert.throws(() => addPack(junk, join(root, "packs")));
+});
+
+test("PK2: search finds near words and looks inside the item, not only at its index line", () => {
+  const items = allItems(loadPacks([CORE]).packs);
+  assert.ok(search(items, "symmetric", undefined).some((i) => i.ref === "core/symmetry"));
+  assert.ok(search(items, "overlapping", undefined).some((i) => i.ref === "core/no-double-allocation"));
+  assert.ok(search(items, "money rounding", undefined).some((i) => i.ref === "core/conservation"), "found through the body text");
+});
+
+test("PK6-PK9: sharing never destroys the receiver's work: 'local' cannot be added, an update cannot drop items, a shipped name cannot be shadowed", () => {
+  const a = tmp();
+  const b = tmp();
+  const note = join(a, "n.md");
+  writeFileSync(note, "# note\n");
+  const cap = (/** @type {string} */ root, /** @type {string} */ id, /** @type {string} */ pack = "local") => capture({ destRoot: join(root, "packs"), pack, kind: "lesson", id, title: id, summary: "s", tags: [], fromFile: note, reviewed: "2026-12-07", reserved: ["core"] });
+  cap(a, "a-lesson");
+  cap(b, "b-lesson");
+  assert.throws(() => addPack(join(a, "packs", "local"), join(b, "packs")), /scratch pack/);
+  assert.throws(() => cap(b, "c-lesson", "core"), /ships with the skill/);
+  const out = exportPack(join(a, "packs", "local"), join(a, "shared"), "payments");
+  assert.equal(JSON.parse(readFileSync(join(out.dir, "pack.json"), "utf8")).name, "payments");
+  assert.throws(() => exportPack(join(a, "packs", "local"), join(a, "shared"), "payments"), /already exists/);
+  const first = addPack(out.dir, join(b, "packs"));
+  assert.equal(first.previous, null);
+  assert.deepEqual(allItems(loadPacks([join(b, "packs")]).packs).map((i) => i.ref).sort(), ["local/b-lesson", "payments/a-lesson"]);
+  // the receiver adds an item to its copy; a later update from upstream that lacks it is refused
+  capture({ destRoot: join(b, "packs"), pack: "payments", kind: "lesson", id: "b-extra", title: "t", summary: "s", tags: [], fromFile: note, reviewed: "2026-12-07" });
+  assert.throws(() => addPack(out.dir, join(b, "packs")), /would drop item\(s\) this repository has: b-extra/);
+  assert.equal(addPack(join(b, "packs", "payments"), join(a, "packs2")).previous, null);
 });

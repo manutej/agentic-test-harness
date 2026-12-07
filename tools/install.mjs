@@ -4,9 +4,10 @@
  * Copy the test-harness skill into the folder an agent scans for skills.
  *   node tools/install.mjs --target copilot|claude|agents|codex|cursor|gemini|all [--scope project|user] [--dest <repo>] [--link] [--skill-only] [--dry-run]
  * project scope installs under --dest (default: current directory); user scope installs under your home folder.
- * For target copilot at project scope it also copies the custom agents and prompt files into .github/ (skip with --skill-only).
+ * For target copilot at project scope it also copies the custom agents and prompt files into .github/, and for target claude
+ * the role agents into .claude/agents/ (skip both with --skill-only).
  */
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,6 +45,8 @@ function parse(argv) {
  */
 export function install(argv) {
   const f = parse(argv);
+  const unknown = Object.keys(f).filter((k) => !["target", "scope", "dest", "link", "skill-only", "dry-run"].includes(k));
+  if (unknown.length) throw new Error(`unknown option --${unknown[0]}. Options: --target, --scope, --dest, --link, --skill-only, --dry-run`);
   const target = typeof f.target === "string" ? f.target : "copilot";
   const scope = f.scope === "user" ? "user" : "project";
   const base = scope === "user" ? homedir() : resolve(typeof f.dest === "string" ? f.dest : ".");
@@ -59,7 +62,8 @@ export function install(argv) {
     if (resolve(dest) === resolve(SRC)) throw new Error("refusing to install the skill onto itself");
     mkdirSync(dirname(dest), { recursive: true });
     if (existsSync(dest)) rmSync(dest, { recursive: true, force: true });
-    if (f.link === true) symlinkSync(SRC, dest, "dir"); else cpSync(SRC, dest, { recursive: true });
+    // a junction needs no elevated rights on Windows; elsewhere the type is ignored
+    if (f.link === true) symlinkSync(SRC, dest, "junction"); else cpSync(SRC, dest, { recursive: true });
   }
   if ((target === "copilot" || target === "all") && scope === "project" && f["skill-only"] !== true) {
     for (const dir of ["agents", "prompts"]) {
@@ -74,15 +78,29 @@ export function install(argv) {
       }
     }
   }
+  // Claude reads role agents from .claude/agents/ in a project
+  if ((target === "claude" || target === "all") && scope === "project" && f["skill-only"] !== true) {
+    const from = join(REPO, "agents");
+    for (const name of readdirSync(from).filter((n) => n.endsWith(".md")).sort()) {
+      const dest = join(base, ".claude", "agents", name);
+      done.push(dest);
+      if (dry) continue;
+      mkdirSync(dirname(dest), { recursive: true });
+      cpSync(join(from, name), dest);
+    }
+  }
   return done;
 }
 
-const isMain = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMain) {
+// compare real paths: a clone under a symlinked folder (macOS /tmp, a linked checkout) must still run
+const isMain = (() => { try { return process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
+if (isMain && (process.argv.includes("--help") || process.argv.includes("-h"))) {
+  process.stdout.write("node tools/install.mjs --target copilot|claude|agents|codex|cursor|gemini|all [--scope project|user] [--dest <repo>] [--link] [--skill-only] [--dry-run]\nCopies the test-harness skill into the folder your agent reads. Default: --target copilot, into the current folder.\n");
+} else if (isMain) {
   try {
     const done = install(process.argv.slice(2));
     for (const d of done) process.stdout.write(`${process.argv.includes("--dry-run") ? "would write" : "wrote"} ${d}\n`);
-    process.stdout.write("Next: open your agent in that repository and ask it to \"start the test harness for this story\".\n");
+    if (!process.argv.includes("--dry-run")) process.stdout.write("Next: open your agent in that repository and ask it to \"start the test harness for this story\".\n");
   } catch (e) {
     process.stderr.write(`install: ${e instanceof Error ? e.message : String(e)}\n`);
     process.exit(1);

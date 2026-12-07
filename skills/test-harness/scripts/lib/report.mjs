@@ -1,10 +1,10 @@
 // @ts-check
 /**
- * Text views: the gate report, the map of a contract onto the solid, the guide and the index an agent reads first.
+ * Text views: the gate report, the map of a contract onto the grid, the guide and the index an agent reads first.
  * Every data string is escaped for Markdown tables. Nothing here decides anything.
  */
-import { activeClaims, needsEvidence, obligationsOf } from "./contract.mjs";
-import { DEPTHS, GUIDE, SCOPES } from "./taxonomy.mjs";
+import { activeClaims, checkSignature, needsEvidence, obligationsOf } from "./contract.mjs";
+import { DEPTHS, GUIDE, GUIDE_ALIASES, QUALITIES, SCOPES } from "./taxonomy.mjs";
 
 /** @typedef {import("./types.mjs").Contract} Contract */
 /** @typedef {import("./gate.mjs").Report} Report */
@@ -19,7 +19,7 @@ export function cell(s) {
 }
 
 /**
- * The contract laid on the solid: scopes down, depths across.
+ * The contract laid on the grid: scopes down, depths across.
  * @param {Contract} contract
  * @returns {string}
  */
@@ -38,16 +38,20 @@ export function renderMap(contract) {
     n++;
     const depths = [...new Set(c.obligations.map((o) => o.depth))];
     const strongest = [...DEPTHS].reverse().find((d) => depths.includes(d)) ?? "hole";
-    lines.push(`${n}. **${cell(c.id)}** ${cell(c.statement)} — strongest depth: ${strongest}${c.hard_stop ? " — hard stop" : ""}`);
+    lines.push(`${n}. **${cell(c.id)}** ${cell(c.statement)} — ${c.quality ?? "functional"} — strongest depth: ${strongest}${c.hard_stop ? " — hard stop" : ""}`);
   }
   const onlyExample = activeClaims(contract).filter((c) => c.obligations.every((o) => o.depth === "example" || o.depth === "hole" || o.depth === "policy")).map((c) => c.id);
-  const noProduct = activeClaims(contract).filter((c) => !c.obligations.some((o) => o.scope === "product")).map((c) => c.id);
+  // a hole at product scope is not a check through the product
+  const noProduct = activeClaims(contract).filter((c) => !c.obligations.some((o) => o.scope === "product" && o.depth !== "hole")).map((c) => c.id);
+  const signedNow = checkSignature(contract).ok;
+  const used = new Set(activeClaims(contract).map((c) => c.quality ?? "functional"));
   lines.push("", "## Worth a look", "");
   lines.push(`1. Claims held only by examples (no generated or proven depth): ${onlyExample.length ? onlyExample.join(", ") : "none"}.`);
   lines.push(`2. Claims never checked through the product: ${noProduct.length ? noProduct.join(", ") : "none"}.`);
-  lines.push(`3. Signed holes: ${obs.filter((o) => o.depth === "hole").map((o) => `${o.id} (until ${o.expires})`).join(", ") || "none"}.`);
+  lines.push(`3. ${signedNow ? "Signed holes" : "Holes (the contract is not signed yet)"}: ${obs.filter((o) => o.depth === "hole").map((o) => `${o.id} (until ${o.expires})`).join(", ") || "none"}.`);
   const cands = contract.claims.filter((c) => c.status === "candidate").map((c) => c.id);
   lines.push(`4. Candidate claims waiting for a signature: ${cands.length ? cands.join(", ") : "none"}.`);
+  lines.push(`5. Kinds of promise with no claim at all: ${QUALITIES.filter((q) => !used.has(q)).join(", ") || "none"}.`);
   return lines.join("\n") + "\n";
 }
 
@@ -60,7 +64,7 @@ export function renderGate(r) {
   L.push(`- revision: \`${cell(r.rev)}\``, `- as of: ${r.as_of}`, `- contract: \`${r.contract_sha256.slice(0, 12)}\`${r.signed_by ? `, signed by ${cell(r.signed_by)}` : ", NOT SIGNED"}`, "");
   if (r.refusals.length) { L.push("## Refused: these inputs cannot be trusted", ""); r.refusals.forEach((x, i) => L.push(`${i + 1}. ${cell(x)}`)); L.push(""); }
   if (r.failures.length) { L.push("## Failed", ""); r.failures.forEach((x, i) => L.push(`${i + 1}. ${cell(x)}`)); L.push(""); }
-  L.push("## The solid", "", `| scope \\ depth | ${DEPTHS.join(" | ")} |`, `|---|${DEPTHS.map(() => "---").join("|")}|`);
+  L.push("## The grid", "", `| scope \\ depth | ${DEPTHS.join(" | ")} |`, `|---|${DEPTHS.map(() => "---").join("|")}|`);
   for (const sc of [...SCOPES].reverse()) {
     const row = DEPTHS.map((d) => {
       const c = r.grid[sc]?.[d] ?? { pass: 0, fail: 0, hole: 0 };
@@ -76,7 +80,7 @@ export function renderGate(r) {
   for (const k of r.kept.filter((x) => x.status === "fail")) L.push(`   - ${cell(k.key)} ${cell(k.title)}: ${cell(k.detail)}`);
   const m = r.calibration.mutation;
   L.push(`2. **Calibration:** ${m ? `mutation score ${m.score.toFixed(2)} (${m.totals.killed ?? 0} killed, ${m.survivors} not killed)` : "no mutation run at this revision"}${r.calibration.fail_first_missing.length ? `; never seen failing first: ${r.calibration.fail_first_missing.join(", ")}` : ""}`);
-  L.push(`3. **Independent review:** ${r.soft.reviews === 0 ? "none recorded" : `${r.soft.reviews} review(s) by ${r.soft.reviewers.join(", ")}, score ${r.soft.score === null ? "n/a" : r.soft.score.toFixed(3)} against tau ${r.soft.tau}`}${r.soft.required ? "" : " (not required by config)"}`);
+  L.push(`3. **Independent review:** ${r.soft.reviews === 0 ? "none recorded" : `${r.soft.reviews} review(s) by ${r.soft.reviewers.map(cell).join(", ")}, score ${r.soft.score === null ? "n/a" : r.soft.score.toFixed(3)} against tau ${r.soft.tau}`}${r.soft.required ? "" : " (not required by config)"}`);
   L.push(`4. **Reuse:** ${r.reuse.uses} obligation(s) reuse a pack item, ${r.reuse.novel} are declared new, ${r.reuse.undeclared.length} undeclared`);
   L.push("", "## What this gate did not establish", "");
   r.notes.forEach((x, i) => L.push(`${i + 1}. ${cell(x)}`));
@@ -89,7 +93,9 @@ export function renderGate(r) {
  */
 export function renderGuide(term) {
   const L = [];
-  const want = term ? term.toLowerCase() : "";
+  const asked = term ? term.toLowerCase() : "";
+  const want = GUIDE_ALIASES[asked] ?? asked;
+  if (want !== asked) L.push(`("${asked}" is called **${want}** here.)`, "");
   for (const [group, entries] of Object.entries(GUIDE)) {
     const picked = Object.entries(entries).filter(([name]) => !want || name === want || group === want);
     if (picked.length === 0) continue;
@@ -102,7 +108,7 @@ export function renderGuide(term) {
       L.push("");
     }
   }
-  if (L.length === 0) return `No guide entry for "${term}". Try: ${Object.keys(GUIDE).join(", ")}, or a value such as generated, service, kept.\n`;
+  if (L.length <= 2 && !L.some((l) => l.startsWith("## "))) return `No guide entry for "${term}". Try a group (${Object.keys(GUIDE).join(", ")}) or a word such as generated, service, kept, claim, flake, unit, regression.\n`;
   return L.join("\n");
 }
 

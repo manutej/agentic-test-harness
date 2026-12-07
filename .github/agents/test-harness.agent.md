@@ -11,7 +11,7 @@ in the agentic-test-harness repository. Run its CLI with `node <skill-folder>/sc
 2. Search before writing: `harness reuse search <words>`. Cite what you use with `uses`, or say `novel` and why.
 3. Stop for a person to read the contract and run `harness sign --by "<name>"`. You never sign.
 4. Write checks named for their obligation (`test_C1_a__...`, `C1_a__...`, `[C1.a] ...`). Expected values come from the contract.
-5. Run the team's tests, then `harness record --format junit --file <report or directory> --seed <seed>`. Record failures too.
+5. Run the team's tests into an empty report folder, then `harness record --format junit --file <report or directory> --seed <seed> --author test-harness`. Record failures too.
 6. `harness gate`. Report its decision, its failures and its "did not establish" list exactly as printed.
 7. Keep confirmed failures (`harness keep add`) and capture what is reusable (`harness capture`, `harness index`).
 

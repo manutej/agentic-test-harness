@@ -7,7 +7,7 @@ Run the gate for this repository, following the test-harness skill. Use `node <s
 
 1. Run the project's own test command so that it writes JUnit XML (pytest `--junitxml`, Maven `target/surefire-reports`,
    Gradle `build/test-results/test`). Use a fixed seed for generated tests.
-2. Record the results, failures included: `harness record --format junit --file <report or directory> --seed <seed>`.
+2. Record the results, failures included: `harness record --format junit --file <report or directory> --seed <seed> --author <who wrote the checks>`.
 3. Run `harness gate`.
 4. Report, in this order and numbered: the decision; each failure with its reason; open holes and quarantines with
    owner and date; the "What this gate did not establish" list. Quote `.harness/GATE.md`.

@@ -22,7 +22,7 @@ holds it. `tests/docs.test.mjs` fails if a law listed here is not named in the t
 ```
 Harness                                   global laws G1-G7
 ├── Contract                              what must be true, and who agreed
-│   ├── validation                        V0-V14
+│   ├── validation                        V0-V15
 │   ├── signature                         SG1-SG3
 │   └── citation                          CT1-CT3
 ├── Evidence                              what the tools printed
@@ -34,9 +34,9 @@ Harness                                   global laws G1-G7
 │   └── revision                          EV8
 ├── Gate                                  the pure decision (holds G1-G7)
 ├── Rails                                 kept · calibration · quarantine (decided inside the gate: G5, G6)
-├── Reuse                                 PK1-PK5
+├── Reuse                                 PK1-PK9
 ├── Export (to tnh)                       TN1-TN4
-└── Command line                          X1-X8, and the interface laws I1-I5
+└── Command line                          X1-X10, LK1, and the interface laws I1-I5
 ```
 
 ## Global laws
@@ -45,10 +45,10 @@ Harness                                   global laws G1-G7
 |---|---|---|---|
 | G1 | Determinism: the same inputs give the same report, byte for byte. | example | `tests/gate.test.mjs` |
 | G2 | Veto dominance: one failed obligation means no commit, whatever else is green. | generated | `tests/gate.test.mjs` |
-| G3 | Evidence or hole: every active obligation is passed by evidence at this revision, or is a signed, unexpired hole. | example | `tests/gate.test.mjs` |
+| G3 | Evidence or hole: every active obligation is passed by evidence for this exact code, or is a signed, unexpired hole. A flake is the same case passing and failing; two different cases, one red, are a failure. A check can be asked to agree with itself more than once (determinism). | example | `tests/gate.test.mjs` |
 | G4 | No silent self-approval: unsigned, edited, rolled-back or unknown inputs are invalid, and an author's review does not count. What only a person may do (sign, retire a kept case, judge a policy) is refused without a terminal; done through the test switch, the report says so. | example | `tests/gate.test.mjs` |
 | G5 | Kept stays kept: every kept case that was not retired passes at this revision. | example | `tests/gate.test.mjs` |
-| G6 | Weaker is louder: holes, quarantines, missing calibration and assumptions are always listed. | example | `tests/gate.test.mjs` |
+| G6 | Weaker is louder: holes, quarantines, missing calibration, the settings in force, a missing lock, results recorded outside CI, retractions and anything done through the test switch are always listed. | example | `tests/gate.test.mjs` |
 | G7 | Order: the order of unrelated ledger records never changes the decision. | generated | `tests/gate.test.mjs` |
 
 ## Interface laws
@@ -80,6 +80,7 @@ Harness                                   global laws G1-G7
 | V12 | A proven obligation names engine, subject and statement; a model checker proves a model. | example | `tests/contract.test.mjs` |
 | V13 | A proof about a model has a bridge that runs real code. | example | `tests/contract.test.mjs` |
 | V14 | A signature block has a signer and a 64-character hash. | example | `tests/contract.test.mjs` |
+| V15 | At least one claim is active: a contract of candidates gates nothing and is refused. | example | `tests/contract.test.mjs` |
 | SG1 | An unsigned contract is not accepted. | example | `tests/contract.test.mjs` |
 | SG2 | Any change to the story or an active claim voids the signature. | example | `tests/contract.test.mjs` |
 | SG3 | A candidate claim is outside the signature; promoting it voids the signature. | example | `tests/contract.test.mjs` |
@@ -119,7 +120,7 @@ Harness                                   global laws G1-G7
 | EV5 | Only a killed mutant is a kill; timeouts and uncovered mutants count against the score. | example | `tests/ledger.test.mjs` |
 | EV6 | A proof source that skips the work is caught, per engine. | example | `tests/ledger.test.mjs` |
 | EV7 | A leading bracket citation is always deliberate; any other spelling counts only when its claim exists, so parameter ids and ordinary names are left alone. A retired kept key is dropped quietly. | example | `tests/ledger.test.mjs` |
-| EV8 | The revision changes when tracked or untracked content anywhere outside `.harness/` changes; not when `.harness/` changes or a file is merely staged; a git failure is an error, never a clean tree. | example | `tests/ledger.test.mjs` |
+| EV8 | The revision is a fingerprint of content, not history: it moves when a file outside `.harness/` is edited, added or deleted (also one Git was told to stop watching); it does not move on staging, committing, or a clean checkout of the same content; a Git failure is an error, never a clean tree. | example | `tests/ledger.test.mjs` |
 | EV9 | A proof record is tied to its statement only when the statement's text is in the proof source. | example | `tests/ledger.test.mjs` |
 
 ## Reuse
@@ -131,6 +132,10 @@ Harness                                   global laws G1-G7
 | PK3 | A repository pack is found next to the shipped one and overrides it by name. | example | `tests/packs.test.mjs` |
 | PK4 | Capture never overwrites an item. | example | `tests/packs.test.mjs` |
 | PK5 | Capture updates the index and the version in the same step. | example | `tests/packs.test.mjs` |
+| PK6 | A pack named `local` cannot be added to another repository: it would overwrite the receiver's captures. | example | `tests/packs.test.mjs` |
+| PK7 | Updating a pack never silently drops an item the receiver has. | example | `tests/packs.test.mjs` |
+| PK8 | A pack is shared by exporting it under a team name. | example | `tests/packs.test.mjs` |
+| PK9 | A shipped pack cannot be shadowed by capturing into its name. | example | `tests/packs.test.mjs` |
 
 ## Export
 
@@ -153,6 +158,9 @@ Harness                                   global laws G1-G7
 | X6 | Run through a symbolic link, the CLI still runs. | example | `tests/cli.test.mjs` |
 | X7 | A report the reader cannot fully account for is refused whole. | example | `tests/cli.test.mjs` |
 | X8 | A command that could not be started is refused, not recorded as evidence. | example | `tests/cli.test.mjs` |
+| X9 | The same report file is refused for different code. | example | `tests/cli.test.mjs` |
+| X10 | From any folder inside the project, a command finds it by walking up to the nearest `.harness/`. | example | `tests/cli.test.mjs` |
+| LK1 | Once a lock exists, every append moves its anchor: removing records afterwards leaves the lock pointing at a record that is gone. | example | `tests/cli.test.mjs` |
 
 ## Holes
 
@@ -167,5 +175,7 @@ Stated the way the harness asks its users to state them.
 | HOLE-SIGN | The CLI cannot prove a person signed, retired a kept case or recorded a judgement: it refuses without a terminal, but whoever can write `.harness/` can write those records by hand. Mitigation is review of `.harness/` (CODEOWNERS) and `harness lock --check` in CI. | by design | — |
 | HOLE-CONFIG | `config.json` is not signed. Relaxing it is reported by `lock --check` and in every gate report ("Gate settings"), not refused. | by design | — |
 | HOLE-WINDOWS | Not run on Windows. `harness run` starts commands through a shell there; this path is untested. | maintainers | first CI run |
-| HOLE-RECORD | A report is recorded as given; the CLI cannot know it came from a real run. Mitigation is recording in CI. | by design | — |
+| HOLE-RECORD | A report is recorded as given; the CLI cannot know it came from a real run. Mitigation is recording in CI from an emptied report folder, as the shipped workflow does. | by design | — |
+| HOLE-BOUNDARY | What Git ignores is outside the revision: files matched by `.gitignore` or `.git/info/exclude`, and the targets of links that point outside the repository. Mitigation is CI on a clean checkout. | by design | — |
+| HOLE-OVERRIDE | `--rev` and `--as-of` are accepted from whoever runs the command. Records made with `--rev` are marked and reported; CI must not pass either flag. | by design | — |
 | HOLE-LIVE | The Copilot and Claude packaging was not exercised in a live agent session. | maintainers | first team use |

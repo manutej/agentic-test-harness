@@ -55,6 +55,28 @@ scan; role fences; flakiness decided by recorded disagreement; fail-first record
 **Left out on purpose:** an autonomous repair loop that edits assertions; automatic formalisation of stories into
 proofs; a metamorphic-pattern engine (a small hand-written relation catalogue ships instead).
 
+## 9. Evidence is tied to content, not to commits
+
+The first build bound evidence to the commit id plus a digest of uncommitted changes. A cold-start test showed
+what that does to a newcomer: the gate goes green, they commit, and it goes red. The revision is now a fingerprint
+of the content of every file Git tracks or would track outside `.harness/`. Committing changes nothing; a clean
+checkout of the same content agrees; editing a file does not.
+
+## 10. The ledger is a per-run file; CI is the recorder that counts
+
+Four independent reviewers attacked the build. Every undeserved green they found needed write access to the
+working tree, and none survived a gate that CI runs from its own test run on a clean checkout. So that is the
+default: the ledger is ignored by Git, each run makes its own, and the report says which results were recorded
+outside CI. The lock anchors what is committed: the contract, the settings, the kept cases, the packs.
+
+## 11. The philosophy: engineer away the slop
+
+When producing code costs almost nothing, verification is the scarce thing (Geoffrey Huntley, "engineer away the
+slop", https://ghuntley.com/slop/). The harness takes that literally: nothing is done without recorded evidence
+for a stated claim; deterministic checks, seeds and reruns are first-class; adversarial review is a role; analyzers
+run before the commit; and the specialist knowledge lives in packs so that using it does not require being a
+specialist. `references/00-why.md` maps each idea to a mechanism.
+
 ## Who checked what
 
 | Check | By | Result |
@@ -62,6 +84,8 @@ proofs; a metamorphic-pattern engine (a small hand-written relation catalogue sh
 | Frontier survey (L1) | independent agent | reported; recommendations in section 8 |
 | Completeness of the taxonomy (L3) | independent agent | reported; changed the model (section 2) |
 | Copilot integration, tooling formats, craft, ontology (L2, L4, L5, L6) | independent agents | **did not report**; Copilot folder conventions were instead checked against GitHub's documentation by the author |
-| Code review of the core (V1) | independent agent | see `docs/REVIEW.md` |
-| Fail-open hunt on the gate (V2) | independent agent | see `docs/REVIEW.md` |
-| Cold-start usability (V3), packaging (V4) | independent agents | see `docs/REVIEW.md` |
+| Code review of the core (V1) | independent agent | 5 P1, 10 P2 findings; see `docs/REVIEW.md` |
+| Fail-open hunt on the gate (V2) | independent agent | 2 silent and 4 visible fail-open paths; see `docs/REVIEW.md` |
+| Cold-start usability (V3) | independent agent | 2 blockers, 10 major findings; see `docs/REVIEW.md` |
+| Packaging, content and honesty (V4) | independent agent | 4 P1, 8 P2 findings; see `docs/REVIEW.md` |
+| The fixes for V1 to V4 | the author, with tests | **not re-reviewed independently** |

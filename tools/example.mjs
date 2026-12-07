@@ -47,10 +47,10 @@ const versioned = git(["init", "-q", "-b", "main"]).status === 0 && git(["add", 
 if (!versioned) process.stdout.write("git not available: evidence will not be bound to a revision (the gate says so).\n");
 
 harness("1. the contract is valid", 0, ["check"]);
-harness("2. lay the claims on the solid", 0, ["map"]);
+harness("2. lay the claims on the grid", 0, ["map"]);
 harness("3. reuse before writing: search the shared pack", 0, ["reuse", "search", "overlap", "booking"]);
 harness("4. keep a past failure as a permanent case", 0, ["keep", "add", "--title", "back-to-back slots are not a double booking", "--target", "C1.a"]);
-harness("5. record what the test tool printed", 0, ["record", "--format", "junit", "--file", runTests(), "--seed", SEED, "--tool", "pytest"]);
+harness("5. record what the test tool printed", 0, ["record", "--format", "junit", "--file", runTests(), "--seed", SEED, "--tool", "pytest", "--author", "example-author"]);
 harness("6. unsigned contract: the gate refuses", 3, ["gate", "--as-of", AS_OF]);
 harness("7. a person signs (demo fixture signature; the CLI refuses this without a terminal unless told it is a test)", 0, ["sign", "--by", "Example Owner (demo fixture, not a real signature)", "--as-of", AS_OF], { HARNESS_SIGN_NONINTERACTIVE: "1" });
 harness("8. signed, evidence at this revision, holes listed: commit", 0, ["gate", "--as-of", AS_OF]);
@@ -65,7 +65,7 @@ writeFileSync(file, broken);
 process.stdout.write("\n# planted a bug: `<` became `<=` in booking/slots.py\n");
 if (versioned) harness("10. the code changed: yesterday's green is not evidence for today's code", 2, ["gate", "--as-of", AS_OF]);
 if (py) {
-  harness("11. record the rerun", 0, ["record", "--format", "junit", "--file", runTests(), "--seed", SEED, "--tool", "pytest"]);
+  harness("11. record the rerun", 0, ["record", "--format", "junit", "--file", runTests(), "--seed", SEED, "--tool", "pytest", "--author", "example-author"]);
   const r = harness("12. the kept case catches the bug: reject", 2, ["gate", "--as-of", AS_OF, "--json"], {}, true);
   const names = (() => { try { return JSON.parse(r.stdout).failures.join(" | "); } catch { return ""; } })();
   process.stdout.write(`  failures: ${names}\n`);

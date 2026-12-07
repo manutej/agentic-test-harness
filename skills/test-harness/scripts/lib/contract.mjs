@@ -97,6 +97,8 @@ export function validateContract(doc) {
     out.push({ law: "V3", where: "claims", message: "at least one claim is required" });
     return out;
   }
+  // V15: a contract of candidates only would gate nothing, and "0 of 0 obligations pass" must never read as a commit
+  if (!doc.claims.some((c) => isObj(c) && c.status !== "candidate")) out.push({ law: "V15", where: "claims", message: "at least one claim must be active: candidate claims are not gated, so a contract of candidates checks nothing" });
   const claimIds = new Set();
   const obligationIds = new Set();
   doc.claims.forEach((c, i) => {
@@ -151,7 +153,7 @@ export function validateContract(doc) {
         if (!isObj(o.proof)) { out.push({ law: "V12", where: `${oat}.proof`, message: "a proven obligation needs proof: { engine, subject, statement }" }); return; }
         const p = o.proof;
         denyUnknown(p, PROOF_KEYS, `${oat}.proof`, out);
-        if (!(typeof p.engine === "string" && p.engine in ENGINES)) out.push({ law: "V12", where: `${oat}.proof.engine`, message: `engine must be one of ${Object.keys(ENGINES).join(", ")}` });
+        if (!(typeof p.engine === "string" && Object.hasOwn(ENGINES, p.engine))) out.push({ law: "V12", where: `${oat}.proof.engine`, message: `engine must be one of ${Object.keys(ENGINES).join(", ")}` });
         if (!isOneOf(PROOF_SUBJECTS, p.subject)) out.push({ law: "V12", where: `${oat}.proof.subject`, message: 'subject must be "code" or "model": say what was proven' });
         if (!nonEmpty(p.statement)) out.push({ law: "V12", where: `${oat}.proof.statement`, message: "the statement being proven is required; it is locked so nobody can weaken it later" });
         if (p.engine === "tla" && p.subject !== "model") out.push({ law: "V12", where: `${oat}.proof.subject`, message: "a model checker proves a model, not the code" });

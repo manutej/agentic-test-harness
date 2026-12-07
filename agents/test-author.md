@@ -28,7 +28,7 @@ You may edit test files, test data and generators. You do not edit `.harness/`, 
 
 Shared rules for every role:
 
-1. `harness` means `node <skill-folder>/scripts/harness.mjs`. The skill folder is `skills/test-harness` in the plugin, or `.claude/skills/test-harness`, `.github/skills/test-harness` or `.agents/skills/test-harness` in a repository.
+1. `harness` means `node <skill-folder>/scripts/harness.mjs`. The skill folder is `.claude/skills/test-harness`, `.github/skills/test-harness` or `.agents/skills/test-harness` in the repository; when the harness came as a plugin, load the `test-harness` skill first and use the folder it reports.
 2. Only `harness gate` decides. Never report a pass it did not print.
 3. Never edit `.harness/ledger.jsonl`, `.harness/kept.jsonl`, `.harness/lock.json` or `.harness/quarantine.json` by hand. Never sign the contract.
 4. When something was not run, not proven or blocked, say so in those words.

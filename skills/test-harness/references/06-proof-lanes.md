@@ -46,9 +46,9 @@ Pass every source file the proof depends on with repeated `--proof-file`. The ha
 
 | Engine | Subject it usually proves | Reported as an unproven assumption | Notes |
 |---|---|---|---|
-| Lean 4 | model | `sorry`, `admit`, `native_decide`, `sorryAx`, any `axiom` or `unsafe` declaration, `implemented_by` | Also run `#print axioms <theorem>` and read the list. |
+| Lean 4 | model | `sorry`, `admit`, `native_decide`, `decide +native`, `sorryAx`, any `axiom` or `unsafe` declaration, `implemented_by` | Also run `#print axioms <theorem>` and read the list. |
 | Verus | code (Rust) | `assume(...)`, `admit(...)`, `external_body`, `verifier::external`, `assume_specification` | SMT-backed: the solver is part of what you trust. |
-| Bend | model | `@unsafe` | Record the `--verdict` run. The built-in list for Bend is short: add your own markers (below). |
+| Bend | model | nothing built in | Record the `--verdict` run and pass `--expect` with the checker's success line. Add your own markers (below); until you do, the gate report says no assumption scan exists. |
 | Dafny | code or model | `assume`, `{:axiom}`, `{:verify false}`, `{:extern}` | SMT-backed. |
 | Kani | code (Rust), bounded | `assume(...)` | State the unwind bound. |
 | TLA+ / TLC | model, bounded | none scanned | Always `subject: model`; exhaustive only within the model size. |
@@ -63,6 +63,10 @@ A team can add markers per engine in `.harness/config.json`; the built-in list c
 The scan is a text search. It catches the honest mistake and the lazy shortcut. It does not catch a determined
 attempt to hide an assumption, and it can flag the word inside a comment. Treat a clean scan as necessary, not
 sufficient.
+
+None of these engines checks Java or Python source. For a Java or Python codebase, `proven` therefore means
+`subject: "model"`: you prove the rule on a model written in the prover's language, and a `generated` obligation
+on the real code is the bridge.
 
 ## Which lane for which claim
 

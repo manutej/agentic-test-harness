@@ -1,40 +1,40 @@
 # Agentic Test Harness
 
-A skill and a small command-line gate that let AI agents write tests without being the ones who decide the tests
-passed.
+Writing code is cheap now. Verifying it is the work.
 
-Agents write claims, checks, proofs and planted bugs. Your test tools run them. One zero-dependency CLI **records
-what the tools printed** and **decides**: commit, reject, invalid, or halt. It calls no model and opens no network
-connection.
+This is a skill, and a small command-line gate, that let AI agents write tests **without being the ones who decide
+the tests passed**. Agents write claims, checks, proofs and planted bugs. Your test tools run them. One
+zero-dependency CLI records what the tools printed and decides: commit, reject, invalid input, or halt. It calls no
+model and opens no network connection.
 
 Built first for **Java** (JUnit 5, jqwik, PIT, Selenium, REST Assured) and **Python** (pytest, Hypothesis, mutmut,
-Selenium/Playwright). Any runner that writes JUnit XML works. It installs as an Agent Skill for **GitHub Copilot**,
-**Claude** and other agents.
+Selenium, Playwright). Any runner that writes JUnit XML works. It installs as an Agent Skill for **GitHub
+Copilot**, **Claude** and other agents.
+
+The philosophy is Geoffrey Huntley's ["engineer away the slop"](https://ghuntley.com/slop/): when producing code
+costs almost nothing, the engineering is in making it reliable. How each idea lands here:
+[`references/00-why.md`](skills/test-harness/references/00-why.md).
 
 ## The idea in one picture
 
 Every test answers two questions. Most confusion about "the testing pyramid" comes from mixing them.
 
-```
-                 how strong is the evidence?  (depth)
-                 hole     policy    example    generated         proven
-                 signed   a person  one case   many generated    checked for
-                 gap      judged    in, out    inputs, seeded    all inputs
-where is it      ───────────────────────────────────────────────────────────
-checked?         product   the whole system through the UI      (UI, UX, end-to-end)
-(scope)          service   one deployable with its real database (backend, API, integration)
-                 logic     one function or module               (unit)
-                 static    nothing runs                         (types, lints, scans)
+| where it is checked ↓ / how strong the evidence → | `example`: one case in, one result out | `generated`: a rule on many generated inputs, seed recorded | `proven`: checked for all inputs |
+|---|---|---|---|
+| **`product`** the whole system through the UI | Selenium or Playwright test of a user story | crawl every reachable page | — |
+| **`service`** one deployable with its real database | API or integration test | schema-driven and stateful tests | model check of the protocol |
+| **`logic`** one function or module | unit test | property-based and metamorphic test | proof in Lean 4, Verus, Bend |
+| **`static`** nothing runs | type check, lint, scan | — | — |
 
-two rails run beside every cell:
-  kept         every confirmed failure is kept and rerun forever     (regression)
-  calibration  new checks must fail first; planted bugs must be caught (mutation)
-```
+Two more columns hold what is *not* machine evidence: `hole` (a gap someone signed for, with an owner and a date)
+and `policy` (a named person's judgement). And two rails run beside every cell:
 
-Regression is not a layer. It is a rule that applies to every layer. Property-based and metamorphic tests are a
-*depth*, not a scope. Formal verification is the deepest depth, and it is only as good as the statement proven.
-[`references/01-layers.md`](skills/test-harness/references/01-layers.md) explains each cell, what a pass means there,
-and what it cannot see.
+1. **kept**: every confirmed failure is kept and rerun for ever. This is regression testing. It is not a layer; it
+   applies to all of them.
+2. **calibration**: the checks must be able to fail. New checks fail first, and planted bugs get caught (mutation).
+
+[`references/01-layers.md`](skills/test-harness/references/01-layers.md) explains each cell: what a pass means
+there, and what it cannot see.
 
 ## Five minutes, with Python
 
@@ -43,49 +43,62 @@ git clone https://github.com/manutej/agentic-test-harness && cd agentic-test-har
 npm run example        # needs Node 18+; uses pytest + Hypothesis if installed, a recorded sample report if not
 ```
 
-The example runs the whole loop on a ten-line booking service and prints each step:
+The example runs the loop on a ten-line booking service and prints each command. What to watch for:
 
-1. The contract is checked and laid on the map.
-2. The shared pack is searched before anything is written.
-3. A past failure is kept as a permanent case.
-4. The test report is recorded.
-5. The gate **refuses**: nobody has signed the contract.
-6. A person signs. The gate **commits**, and lists two open holes and what it did not establish.
-7. A classic bug is planted (`<` becomes `<=`). The gate **rejects** at once: yesterday's green is not evidence for
-   today's code.
-8. The tests are rerun. Only the kept case catches the bug.
+1. The gate **refuses** while nobody has signed the contract.
+2. Signed, it **commits**, and lists two open holes and everything it did not establish.
+3. A classic bug is planted (`<` becomes `<=`). The gate **rejects** before any test is rerun: the evidence was for
+   different code.
+4. The tests are rerun. Three of four checks still pass. Only the kept case catches the bug.
 
 ## Use it in your repository
 
 ```bash
-# 1. install the skill where your agent looks for it
+# from a clone of this repository: install the skill where your agent looks for it
 node tools/install.mjs --target copilot --dest /path/to/your/repo      # GitHub Copilot: .github/skills + agents + prompts
-node tools/install.mjs --target claude  --dest /path/to/your/repo      # Claude: .claude/skills
+node tools/install.mjs --target claude  --dest /path/to/your/repo      # Claude: .claude/skills + .claude/agents
 node tools/install.mjs --target all     --dest /path/to/your/repo      # every agent
 ```
 
-Then, in your repository, either ask your agent *"start the test harness for this story"*, or do it by hand:
+Then ask your agent *"start the test harness for this story"*, or do it by hand from anywhere in your repository:
 
 ```bash
-alias harness='node .github/skills/test-harness/scripts/harness.mjs'
+alias harness='node "$(git rev-parse --show-toplevel)/.github/skills/test-harness/scripts/harness.mjs"'
 
 harness init                         # 1. creates .harness/ with a starter contract
-#                                      2. write your story and claims in .harness/contract.json
+```
+
+2. Write your story and claims in `.harness/contract.json`. A claim is one sentence that could be shown false; an
+   obligation says where and how strongly it is checked:
+
+```json
+{ "id": "C1", "statement": "No two confirmed bookings of one room overlap.",
+  "obligations": [
+    { "id": "C1.a", "scope": "logic", "depth": "example",   "oracle": "specified",  "uses": "core/no-double-allocation" },
+    { "id": "C1.b", "scope": "logic", "depth": "generated", "oracle": "relational", "uses": "core/symmetry" },
+    { "id": "C1.d", "scope": "service", "depth": "hole", "reason": "No concurrency check yet.", "owner": "booking-team", "expires": "2027-03-31" } ] }
+```
+
+```bash
 harness check && harness map         # 3. validate; see where each claim is checked and how strongly
 harness reuse search <words>         # 4. find a pattern, relation or recipe before writing a new one
 harness sign --by "Your Name"        # 5. a person reads and signs (an agent cannot)
 
-# 6. name tests for what they check, run them, record the report
+# 6. name tests for what they check; run them into a folder git ignores; record the report
 pytest --junitxml=reports/pytest.xml --hypothesis-seed=20261207          # def test_C1_a__overlap_is_rejected(): ...
-harness record --format junit --file reports/pytest.xml --seed 20261207
+harness record --format junit --file reports/pytest.xml --seed 20261207 --author "who wrote the checks"
 
-mvn -q test                                                              # void C1_a__overlapIsRejected() { ... }
-harness record --format junit --file target/surefire-reports --seed 20261207
+mvn -q clean test                                                        # void C1_a__overlapIsRejected() { ... }
+harness record --format junit --file target/surefire-reports --seed 20261207 --author "who wrote the checks"
 
-harness gate                         # 7. exit 0 commit · 2 reject · 3 invalid · 5 halt; report in .harness/GATE.md
+harness gate                         # 7. exit 0 commit · 2 reject · 3 invalid input · 5 halt; report in .harness/GATE.md
 harness keep add --title "..."       # 8. a confirmed bug becomes a kept (regression) case
 harness capture --kind lesson ...    # 9. what you learned becomes a reusable pack item
 ```
+
+Add `reports/`, `target/` and `build/` to `.gitignore`. Evidence counts for the exact content of your code: any
+file git does not ignore is part of it. Committing does not disturb it; editing, adding or deleting a file does.
+The full walk-through, with every command, is [`references/02-the-run.md`](skills/test-harness/references/02-the-run.md).
 
 With Claude, the plugin adds five role agents (planner, author, prover, breaker, reviewer):
 
@@ -94,61 +107,72 @@ With Claude, the plugin adds five role agents (planner, author, prover, breaker,
 /plugin install agentic-test-harness@agentic-test-harness
 ```
 
+**The gate to trust is the one CI runs**, on a clean checkout, from its own test run
+([`assets/ci-github-actions.yml`](skills/test-harness/assets/ci-github-actions.yml)). A gate run on a laptop or by
+an agent tells you where you stand; the report says which kind it was.
+
 ## What the gate will not let through
 
 | Attempt | Result |
 |---|---|
-| Zero tests ran, or every test was skipped | refused or rejected: not a pass |
-| Green results from before the last code change | rejected: evidence is bound to the exact revision |
+| Zero tests ran, every test was skipped, or the report could not be read completely | refused or rejected: not a pass |
+| Green results recorded for different code | rejected: evidence is tied to the content of the code |
+| Yesterday's report file recorded again after the code changed | refused: that exact file was recorded for other code |
 | Editing the contract after it was signed (drop a claim, lower a depth, extend a hole) | invalid |
-| Editing or deleting a line of the ledger | invalid |
-| Deleting a kept regression case | invalid, once the lock is committed |
-| Calling a failing test "flaky" | refused unless it both passed and failed at one revision, on record |
-| A proof with `sorry`, `assume` or a new axiom | rejected: that is a hole |
-| A proof of a weaker statement than the contract's | rejected |
-| An agent reviewing its own tests | rejected |
+| Editing a line of the ledger, or deleting a kept regression case once the lock exists | invalid |
+| Calling a failing test "flaky" | refused unless the same test both passed and failed on the same code, on record; and only a person may set it aside |
+| A proof with `sorry`, `assume` or a new axiom; a proof of some other statement | rejected |
+| A review by whoever wrote the checks (when results say who wrote them, with `--author`) | rejected |
+| Review required, and results that do not say who wrote the checks | rejected |
 | A snapshot or golden nobody approved | the contract is refused |
+| A typo in an option, or a test command that could not start | refused: nothing is recorded |
 
 What it cannot do is written down too: [`references/10-limits.md`](skills/test-harness/references/10-limits.md).
+The short version: the CLI records what a report says and cannot prove who typed a command, so the defences that
+matter are CI recording from its own run, a committed lock, and review of `.harness/` (CODEOWNERS).
 
 ## Reuse is built in
 
 Nobody should rediscover the metamorphic relation that fits intervals, or why a snapshot test lied. Reusable parts
 live in **packs**: versioned folders of patterns, relations, generators, mutant operators, review lenses, tool
-recipes and lessons, in Java and Python side by side.
+recipes and lessons.
 
 1. **Search before you write.** `harness reuse search booking overlap`
 2. **Cite what you use.** Each obligation says `"uses": "core/symmetry"`, or `"novel": "<why nothing fit>"`.
 3. **Capture what you learn.** `harness capture ...` adds an item to your repository's pack and updates the index.
-4. **Share.** A pack is a folder: keep a team packs repository and `harness pack add` from it, or send useful items
-   upstream to `packs/core`.
+4. **Share.** `harness pack export --as payments --to ../team-test-packs`, and another repository takes it with
+   `harness pack add`. An update never silently drops items the receiver has.
 
-The starter pack has 30 items. [`references/08-reuse-and-packs.md`](skills/test-harness/references/08-reuse-and-packs.md).
+The starter pack has 35 items. Every relation has a worked example in Python and in Java.
+[`references/08-reuse-and-packs.md`](skills/test-harness/references/08-reuse-and-packs.md).
 
 ## What is in the box
 
 | Path | What |
 |---|---|
-| [`skills/test-harness/SKILL.md`](skills/test-harness/SKILL.md) | The instructions an agent follows: nine numbered steps. |
+| [`skills/test-harness/SKILL.md`](skills/test-harness/SKILL.md) | The instructions an agent follows: nine numbered steps and ten rules. |
 | `skills/test-harness/scripts/` | The CLI and its library. Node 18+, no dependencies. |
-| `skills/test-harness/references/` | Layers, the run, roles, Python, Java, proof lanes, UI and API, reuse, CI, limits, glossary. |
+| `skills/test-harness/references/` | Why, layers, the run, roles, Python, Java, proof lanes, UI and API, reuse, CI and agents, limits, glossary. |
 | `skills/test-harness/packs/core/` | The starter pack. |
-| `skills/test-harness/schemas/` | JSON Schemas for the contract, config, pack, ledger record and gate report. |
+| `skills/test-harness/schemas/` | JSON Schemas for the contract, settings, pack, ledger record and gate report. |
+| `skills/test-harness/assets/` | To copy into your repository: CI workflow, pre-commit hooks, AGENTS.md block. |
 | `agents/`, `.claude-plugin/` | Claude plugin with five role agents. |
 | `.github/agents/`, `.github/prompts/` | GitHub Copilot custom agents and prompt files. |
 | `examples/booking-python/`, `examples/booking-java/` | The same story and contract in both languages. |
 | [`docs/ONTOLOGY.md`](docs/ONTOLOGY.md) | Every law of the harness, as a tree, with its test. |
-| [`docs/DESIGN.md`](docs/DESIGN.md) | Why it is built this way, and who checked what. |
+| [`docs/REVIEW.md`](docs/REVIEW.md) | What four independent reviewers found, and what was done about each finding. |
+| [`docs/DESIGN.md`](docs/DESIGN.md) | Why it is built this way. |
 
 ## Honest status (v0.1.0)
 
-1. **Tested here:** the library and CLI (`npm test`), types (`npm run typecheck`), and the Python example end to
-   end with real pytest and Hypothesis output (`npm run example`).
-2. **Not run here:** the Java example and Java report readers (tested on hand-written Surefire, Gradle and PIT
-   fixtures; the CI job `java-example` is their first real run) and the packaging inside a live Copilot or Claude
-   session. The Triple Noether Harness export was checked by hand against the tnh binary, not in CI.
-3. **By design:** the CLI records what a report says and cannot prove who signed. Record in CI and protect
-   `.harness/contract.json` with CODEOWNERS.
+1. **Tested here:** the library and CLI (`npm test`), types (`npm run typecheck`), the Python example end to end
+   with real pytest and Hypothesis output (`npm run example`), and the Triple Noether Harness export against the
+   tnh binary (by hand).
+2. **Not run here:** the Java example and the Java report readers (tested on hand-written Surefire, Gradle and PIT
+   fixtures; the CI job `java-example` is their first real run), anything on Windows or macOS, and the packaging
+   inside a live Copilot or Claude session.
+3. **By design:** the CLI records what a report says and cannot prove who signed. Record in CI, commit the lock,
+   and protect `.harness/` with CODEOWNERS.
 4. **Not proven:** no law of the gate is machine-checked yet. They are held by example and seeded generated tests.
 
 ## Develop

@@ -1,4 +1,4 @@
-# The layers: one solid, two rails
+# The layers: one grid, two rails
 
 A team usually meets testing as a list: unit, integration, UI, regression, property-based, formal. The list mixes
 two different questions, which is why people argue about where a test "belongs". Separate them and each test has
@@ -38,6 +38,11 @@ network cannot be `proven`; a claim about an interval rule should not stop at `e
 
 Property-based, metamorphic and fuzz testing are all `generated`. They differ in the *oracle*.
 
+A generated check is only worth its seed. If the same seed can give a different run, because the code reads the
+real clock, real randomness or real thread timing, a failure cannot be replayed and a pass means less than it
+says. *Deterministic simulation* takes this to its end: the whole system runs in a simulated world driven by one
+seed (`core/deterministic-simulation`).
+
 ## Oracle: where the expected answer comes from
 
 | Oracle | The expected result is | Risk |
@@ -59,6 +64,8 @@ Property-based, metamorphic and fuzz testing are all `generated`. They differ in
       not test the change.
    2. *Mutation:* when a small bug is planted, does some check fail? Only a mutant killed by a failing assertion
       counts. Timeouts and mutants no test reaches count against the score.
+   3. *Determinism:* does the check give the same answer twice on the same code? The same test passing and failing
+      is a flake on record. `calibration.min_runs` can require two agreeing runs of service and product checks.
 
 Without calibration a green gate says "nothing failed". With it, a green gate says "nothing failed, and these
 tests are able to fail". The gate prints `UNCALIBRATED` when the first is all it has.
@@ -66,8 +73,9 @@ tests are able to fail". The gate prints `UNCALIBRATED` when the first is all it
 ## Quality: what kind of promise
 
 Every claim carries a `quality` tag: `functional` (default), `performance`, `security`, `accessibility`,
-`compatibility`, `resilience`. It does not change how the gate decides. It lets the map show that, say, no claim
-about accessibility exists at all.
+`compatibility`, `resilience`. It does not change how the gate decides. `harness map` prints it beside each claim
+and lists the kinds of promise that have no claim at all, so "nobody has claimed anything about accessibility"
+is visible.
 
 ## How the classic names map
 

@@ -2,7 +2,7 @@
 
 Zero dependencies, Node 18+, ES modules with JSDoc types checked by `tsc --strict`.
 
-| File | Element | Laws (see `docs/ONTOLOGY.md`) |
+| File | Element | Laws (see `docs/ONTOLOGY.md` in the agentic-test-harness repository) |
 |---|---|---|
 | `harness.mjs` | The CLI: parses arguments, reads and writes `.harness/`, calls the library. | exit codes; refusals never crash |
 | `lib/taxonomy.mjs` | The closed vocabularies, aliases, proof-engine scan lists, plain-language guide. | |
