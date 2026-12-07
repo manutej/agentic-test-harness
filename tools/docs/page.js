@@ -60,7 +60,11 @@
         if (!e.isIntersecting) continue;
         links.forEach((a) => a.removeAttribute("aria-current"));
         const a = byId.get(e.target.id);
-        if (a) { a.setAttribute("aria-current", "true"); a.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+        if (!a) continue;
+        a.setAttribute("aria-current", "true");
+        // keep the current link visible by moving the strip sideways only; never scroll the page from here
+        const strip = a.closest("ul"), r = a.getBoundingClientRect(), box = strip.getBoundingClientRect();
+        if (r.left < box.left || r.right > box.right) strip.scrollLeft += r.left - box.left - 16;
       }
     }, { rootMargin: "-15% 0px -75% 0px" });
     for (const id of byId.keys()) { const s = document.getElementById(id); if (s) io.observe(s); }

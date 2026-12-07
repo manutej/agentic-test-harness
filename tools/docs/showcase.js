@@ -34,8 +34,6 @@
     document.querySelectorAll(".case").forEach((b, i) => { b.setAttribute("aria-selected", String(i === sc)); b.tabIndex = i === sc ? 0 : -1; });
     $("blurb").textContent = C.blurb;
     $("steplist").innerHTML = C.steps.map((x, i) => `<li tabindex="0" data-i="${i}" class="${i === st ? "on" : i < st ? "done" : ""}"><div><h3>${x.code === null ? esc(x.cmd) : esc(x.cmd.split(" ").slice(0, 3).join(" "))}<span class="who ${WHO[x.who][0]}">${WHO[x.who][1]}</span></h3>${i === st ? `<p>${esc(x.say)}</p>` : ""}</div></li>`).join("");
-    const cur = $("steplist").querySelector(".on");
-    if (cur && animate) cur.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" });
     const pre = $("term"), body = S.out.split("\n").map(colour).join("\n");
     const prompt = S.code === null ? "#" : "$";
     clearInterval(typing);
