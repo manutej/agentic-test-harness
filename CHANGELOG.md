@@ -11,6 +11,8 @@ Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **form
   A quarantine sets aside those cases only; the gate re-checks the 90-day cap (Q1, Q2).
 - **format** `lock.json`: new field `quarantine_sha256`. A lock written before it counts as anchoring an empty
   quarantine, so an existing quarantine needs `harness lock` once, after a person reads it (LK2).
+- **format** `lock.json`: new field `config`, the settings as locked, so `lock --check` and the gate name each changed
+  key. A lock without it still reports a change, without the keys (W-5).
 
 ## 0.1.0 — 2026-12-07
 

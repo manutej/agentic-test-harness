@@ -138,6 +138,7 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | C9 | Outside Git, a failed run and a later passing run counted as two agreeing runs | P2 | fixed (G3: only the trailing passing runs count) |
 | C10 | Oracle `judged` needed no person; the other oracles are labels the gate never reads | P2 | fixed (V10, decision 3: `judged` needs `approved_by`; the others are stated as descriptive) |
 | C11 | The schema and the validator disagreed in both directions on 24 of 31 shapes and 242 of 4000 random obligations | P2 | fixed (V16, V11, PK1; schema tightened). Re-run of the reviewer's differential: 0 of 4000 random obligations differ; 4 hand cases still differ by design (a cross-reference or a date when formats are not asserted), named in the schema's description |
+| W-5 | Relaxing `generated.require_seed` (and three other settings) left no trace; a changed setting was never named | P2 | fixed (G6: every setting printed; the lock records the settings and names each changed key) |
 
 ## What no reviewer could check
 

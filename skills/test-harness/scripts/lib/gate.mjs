@@ -476,7 +476,10 @@ export function decide(input) {
     else if (s.status === "fail") cell.fail++;
     else cell.hole++;
   }
-  notes.push(`Gate settings: reuse ${config.reuse.require} · fail-first ${config.calibration.fail_first} · mutation ${config.calibration.mutation.required ? `required, min ${config.calibration.mutation.min_score}` : "not required"} · review ${config.review.required ? `required, tau ${config.review.tau}` : "not required"} · uncited failures ${uncitedMode} · runs needed for service and product checks ${minRuns}.`);
+  // G6: every setting is printed, so relaxing any one of them shows in the report (W-5)
+  const weights = Object.entries(config.review.weights).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k} ${v}`).join(", ");
+  const forbid = Object.entries(config.proof?.forbid ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}: ${v.join(", ")}`).join("; ");
+  notes.push(`Gate settings: reuse ${config.reuse.require} · fail-first ${config.calibration.fail_first} · mutation ${config.calibration.mutation.required ? "required" : "not required"}, min score ${config.calibration.mutation.min_score} · review ${config.review.required ? "required" : "not required"}, ${config.review.min_reviewers} reviewer(s), tau ${config.review.tau}, weights ${weights || "all 1"} · seeds for generated checks ${config.generated.require_seed ? "required" : "NOT required"} · uncited failures ${uncitedMode} · runs needed for service and product checks ${minRuns} · extra proof markers ${forbid || "none"}.`);
   if (onceOnly.length) notes.push(`Run once only: ${onceOnly.join(", ")}. One run cannot show a service or product check is deterministic; record a second run.`);
   const local = results.filter((r) => r.recorded_in_ci !== true).length;
   if (local > 0) notes.push(`${local} of ${results.length} result(s) at this revision were recorded outside CI: they are as trustworthy as whoever ran them. The gate that counts is the one CI runs from its own test run.`);

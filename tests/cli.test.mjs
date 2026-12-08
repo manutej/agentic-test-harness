@@ -451,6 +451,21 @@ test("lock: relaxing the gate settings or editing a cited pack item is reported;
   assert.match(cli(root, ["lock", "--check", "--as-of", "2026-12-07"]).out, /pack core changed/);
 });
 
+test("G6 (W-5): a settings change since the lock is named key by key, in lock --check and in the gate report", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", generated: { require_seed: true } }));
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"]).code, 0);
+  writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", generated: { require_seed: false }, review: { min_reviewers: 2 } }));
+  const drift = cli(root, ["lock", "--check", "--as-of", "2026-12-07"]);
+  assert.equal(drift.code, 2);
+  assert.match(drift.out, /config\.generated\.require_seed true -> false/);
+  assert.match(drift.out, /config\.review\.min_reviewers 1 -> 2/);
+  const notes = JSON.parse(cli(root, ["gate", "--as-of", "2026-12-07", "--json"]).out).notes.join("\n");
+  assert.match(notes, /config\.generated\.require_seed true -> false/);
+  assert.match(notes, /seeds for generated checks NOT required/);
+});
+
 test("CH8: twelve records written at once all land, in one chain that verifies", async () => {
   const root = project();
   const one = () => new Promise((res) => { const c = spawn(process.execPath, [CLI, "record", "--root", root, "--format", "exit", "--target", "C1.a", "--exit-code", "0"], { stdio: "ignore" }); c.on("close", res); });

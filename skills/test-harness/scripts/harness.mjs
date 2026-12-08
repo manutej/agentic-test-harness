@@ -134,6 +134,33 @@ export const CONFIG_SHAPE = {
   proof: { forbid: "map" },
 };
 
+/**
+ * W-5: the settings as "path = value" lines, so a change can be named key by key.
+ * @param {unknown} v
+ * @param {string} [where]
+ * @returns {Map<string, string>}
+ */
+function flatSettings(v, where = "config") {
+  /** @type {Map<string, string>} */
+  const out = new Map();
+  if (v !== null && typeof v === "object" && !Array.isArray(v)) for (const [k, x] of Object.entries(v)) for (const [p, s] of flatSettings(x, `${where}.${k}`)) out.set(p, s);
+  else out.set(where, JSON.stringify(v));
+  return out;
+}
+
+/**
+ * The settings that differ between a locked config and the current one, named, or null when the lock cannot say.
+ * @param {unknown} locked
+ * @param {Config} now
+ * @returns {string[] | null}
+ */
+function changedSettings(locked, now) {
+  if (locked === null || typeof locked !== "object") return null;
+  const a = flatSettings(locked);
+  const b = flatSettings(now);
+  return [...new Set([...a.keys(), ...b.keys()])].sort().filter((k) => a.get(k) !== b.get(k)).map((k) => `${k} ${a.get(k) ?? "(unset)"} -> ${b.get(k) ?? "(unset)"}`);
+}
+
 /** @param {string} root @returns {Config} */
 function loadConfig(root) {
   const p = paths(root);
@@ -327,7 +354,10 @@ function loadAll(root, flags) {
       if (typeof lock.ledger_head === "string") {
         if (lock.ledger_head !== headOf(ledger) || Number(lock.ledger_len ?? 0) !== ledger.length) refusals.push(containsHead(ledger, lock.ledger_head) ? "the ledger changed without the lock following: records were added or removed outside `harness record`" : "the ledger no longer contains the record the lock anchored: it was truncated or replaced");
       } else notes.push("The lock does not anchor the ledger (it is treated as a per-run file). Evidence counts when CI records it from its own test run.");
-      if (typeof lock.config_sha256 === "string" && lock.config_sha256 !== hashOf(config)) notes.push("The gate settings (config.json) changed since the last `harness lock`.");
+      if (typeof lock.config_sha256 === "string" && lock.config_sha256 !== hashOf(config)) {
+        const keys = changedSettings(lock.config, config);
+        notes.push(`The gate settings (config.json) changed since the last \`harness lock\`${keys ? `: ${keys.join("; ")}` : " (this lock does not record the settings, so the keys cannot be named: run `harness lock` once a person agrees)"}.`);
+      }
       // LK2: quarantine.json moves the lock only through `harness quarantine`; a lock written before it was anchored counts as an empty list
       if (String(lock.quarantine_sha256 ?? hashOf([])) !== hashOf(qList)) refusals.push("quarantine.json changed without the lock following: it was edited outside `harness quarantine` (once a person has read the diff, run `harness lock` again)");
     }
@@ -883,6 +913,7 @@ function cmdLock(root, flags) {
     ...(flags["with-ledger"] === true || anchorsLedger ? { ledger_head: headOf(a.ledger), ledger_len: a.ledger.length } : {}),
     kept_head: headOf(a.kept), kept_len: a.kept.length,
     config_sha256: hashOf(a.config),
+    config: a.config,
     quarantine_sha256: hashOf(readQuarantine(a.p.quarantine)),
     // the digest covers each item's file, not only the index: editing a cited pattern is a change
     packs: Object.fromEntries(a.packs.map((p) => [p.name, `${p.version}:${hashOf(p.items.map((it) => [it, (() => { try { return sha256(readFileSync(join(p.dir, it.file))); } catch { return "missing"; } })()])).slice(0, 16)}`])),
@@ -909,7 +940,10 @@ function cmdLock(root, flags) {
     oldObs.delete(o.id);
   }
   for (const id of oldObs.keys()) drift.push(`${id} was removed`);
-  if (typeof old.config_sha256 === "string" && old.config_sha256 !== now.config_sha256) drift.push("the gate settings (config.json) changed since the lock");
+  if (typeof old.config_sha256 === "string" && old.config_sha256 !== now.config_sha256) {
+    const keys = changedSettings(old.config, a.config);
+    drift.push(`the gate settings (config.json) changed since the lock${keys ? `: ${keys.join("; ")}` : " (this lock does not record the settings, so the keys cannot be named)"}`);
+  }
   if (String(old.quarantine_sha256 ?? hashOf([])) !== now.quarantine_sha256) drift.push("quarantine.json changed since the lock");
   for (const [name, v] of Object.entries(now.packs)) if ((old.packs ?? {})[name] !== v) drift.push(`pack ${name} changed`);
   for (const name of Object.keys(old.packs ?? {})) if (!(name in now.packs)) drift.push(`pack ${name} was removed`);

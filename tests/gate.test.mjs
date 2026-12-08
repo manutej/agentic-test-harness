@@ -470,3 +470,32 @@ test("G3 outside git (C9): min_runs counts only the agreeing runs at the end, no
   const twoPasses = decide(gateInput({ contract: signed(c), config: cfg, rev: "unversioned", bodies: u([...greenLedger().slice(0, 2), result("C2.a", "fail"), result("C2.a"), result("C2.a")]) }));
   assert.equal(twoPasses.decision, "commit");
 });
+
+test("G6 (W-5): every setting is printed: changing any one of them from its default changes the settings line", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { defaultConfig } = await import("../skills/test-harness/scripts/harness.mjs");
+  const schema = JSON.parse(readFileSync(new URL("../skills/test-harness/schemas/config.schema.json", import.meta.url), "utf8"));
+  const line = (/** @type {any} */ cfg) => decide(gateInput({ config: cfg })).notes.find((n) => n.startsWith("Gate settings:")) ?? "";
+  const base = line(defaultConfig(false));
+  /** @type {string[]} */
+  const seen = [];
+  /** @param {any} node @param {string[]} path */
+  const leaves = (node, path) => {
+    for (const [k, v] of Object.entries(node.properties ?? {})) {
+      const here = [...path, k];
+      if (k === "format") continue;
+      if (/** @type {any} */ (v).properties) { leaves(v, here); continue; }
+      const cfg = defaultConfig(false);
+      /** @type {any} */
+      let at = cfg;
+      for (const p of here.slice(0, -1)) at = at[p];
+      const now = at[k];
+      const sv = /** @type {any} */ (v);
+      at[k] = sv.enum ? sv.enum.find((/** @type {unknown} */ e) => e !== now) : sv.type === "boolean" ? !now : sv.type === "integer" ? now + 1 : sv.type === "number" ? 0.5 : k === "forbid" ? { lean4: ["native_decide"] } : { "claim-coverage": 2 };
+      assert.notEqual(line(cfg), base, `changing config.${here.join(".")} must show in the report`);
+      seen.push(here.join("."));
+    }
+  };
+  leaves(schema, []);
+  assert.ok(seen.length >= 11, seen.join(", "));
+});
