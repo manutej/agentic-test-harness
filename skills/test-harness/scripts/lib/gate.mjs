@@ -645,6 +645,10 @@ export function decide(input) {
     else cell.hole++;
   }
   // G6: every setting is printed, so relaxing any one of them shows in the report (W-5)
+  // G6 (VA-16): a weight for a lens no review at this revision uses is named: a misspelt lens would keep weight 1
+  const lensesHere = new Set(at(ledger, "review", rev).map((r) => String(r.lens ?? "")));
+  const unusedWeights = Object.keys(config.review.weights).filter((k) => !lensesHere.has(k)).sort();
+  if (unusedWeights.length) notes.push(`review.weights names ${unusedWeights.join(", ")}, which no review at this revision uses${lensesHere.size ? ` (reviews here use: ${[...lensesHere].sort().join(", ")})` : ""}. A misspelt lens keeps weight 1.`);
   const weights = Object.entries(config.review.weights).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k} ${v}`).join(", ");
   // CF3: an engine the settings declare is printed whole: its markers, its success line, what it proves
   const declared = Object.entries(config.proof?.engines ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k} (markers ${[...(v.forbid ?? []), ...(v.patterns ?? []).map((/** @type {[string, string]} */ x) => `${x[0]}=/${x[1]}/`)].join(", ")}; exit 0 means proved: ${v.exit_means_proved ? "yes" : "no"}; success line ${v.expect_all !== undefined ? `every line ${JSON.stringify(v.expect_all)}` : v.expect !== undefined ? JSON.stringify(v.expect) : "none"}; bounded: ${v.bounded ? "yes" : "no"}; subjects ${(v.subjects ?? []).join("/")}; files ${(v.extensions ?? []).join(" ")}; checkers ${(Array.isArray(v.checkers) ? v.checkers : []).join(", ") || "none"})`).join("; ");

@@ -7,6 +7,7 @@
   "additionalProperties": false,
   "required": ["format"],
   "properties": {
+    "$schema": { "type": "string", "description": "VA-16: where an editor finds this schema. The gate reads nothing from it." },
     "format": { "const": "ath-config/v1" },
     "reuse": { "type": "object", "additionalProperties": false, "properties": { "require": { "enum": ["off", "warn", "require"], "default": "warn" } } },
     "calibration": {

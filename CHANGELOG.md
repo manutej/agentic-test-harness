@@ -93,6 +93,8 @@ an older revision no longer strands the ledger (VA-5).
   or kept case fails with "exit code TYPED IN" (it committed before). A typed fail still fails. What to do: record
   with `harness run --target <id> -- <command>`, which runs the command; or a person sets `evidence.require_run` to
   false, which every report then prints with the targets typed in. The shipped CI templates never typed an exit code.
+- `config.json` (fix round E2, VA-16, laws CF1 and G6): a top-level `$schema` (text) is accepted, so an editor can
+  check the file; every report names a `review.weights` key that no review at this revision uses.
 - Maps hooks (fix round E2, VB-12): new `tools/hooks/pre-merge-commit` runs the same check for a merge that needs no
   conflict resolution (Git runs no `pre-commit` then). Repositories that copied `tools/hooks/` copy it too. MAPS.md's
   recipe now shows a complete map; the pages say CI checks on every pull request and every push to main.

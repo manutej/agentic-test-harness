@@ -35,6 +35,18 @@ test("X14 (VB-8): CI_VARS is every variable ciHost reads, and the showcase recor
   for (const k of CI_VARS) assert.equal(/** @type {Record<string, string>} */ (OUTSIDE_CI)[k], "");
 });
 
+test("CF1 (VA-16): config.json may point an editor at its schema with $schema; anything else unknown is still refused", () => {
+  const root = project();
+  const cfgFile = join(root, ".harness", "config.json");
+  writeFileSync(cfgFile, JSON.stringify({ $schema: "../skills/test-harness/schemas/config.schema.json", format: "ath-config/v1" }));
+  const ok = cli(root, ["check"]);
+  assert.equal(ok.code, 0, ok.out + ok.err);
+  writeFileSync(cfgFile, JSON.stringify({ $schema: 5, format: "ath-config/v1" }));
+  assert.equal(cli(root, ["check"]).code, 3, "$schema is text");
+  writeFileSync(cfgFile, JSON.stringify({ "//": "note", format: "ath-config/v1" }));
+  assert.equal(cli(root, ["check"]).code, 3);
+});
+
 test("X1: help lists every command and exits 0; an unknown command is refused with exit 3", () => {
   const root = tmp();
   const h = cli(root, ["help"]);

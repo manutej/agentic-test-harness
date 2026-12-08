@@ -584,7 +584,7 @@ test("G6 (W-5): every setting is printed: changing any one of them from its defa
   const leaves = (node, path) => {
     for (const [k, v] of Object.entries(node.properties ?? {})) {
       const here = [...path, k];
-      if (k === "format") continue;
+      if (k === "format" || k === "$schema") continue; // not settings: the format tag and an editor's schema pointer
       if (/** @type {any} */ (v).properties) { leaves(v, here); continue; }
       const cfg = defaultConfig(false);
       /** @type {any} */
@@ -599,6 +599,12 @@ test("G6 (W-5): every setting is printed: changing any one of them from its defa
   };
   leaves(schema, []);
   assert.ok(seen.length >= 11, seen.join(", "));
+});
+
+test("G6 (VA-16): a review weight for a lens no review at this revision uses is named, so a misspelt lens is seen", () => {
+  const cfg = lenient(); cfg.review = { ...cfg.review, weights: { "self-asessment": 0 } };
+  const r = decide(gateInput({ config: cfg, bodies: [...greenLedger(), { kind: "review", rev: REV, lens: "self-assessment", score: 0.9, confidence: 0.9, reviewer: "r" }] }));
+  assert.ok(r.notes.some((n) => /review\.weights names self-asessment/.test(n) && /self-assessment/.test(n)), r.notes.join(" | "));
 });
 
 test("G5, G6 (W-7): a retired kept case stays in the report, with who retired it and why", async () => {

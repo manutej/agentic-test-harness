@@ -127,6 +127,8 @@ export function defaultConfig(strict) {
  * @type {Record<string, any>}
  */
 export const CONFIG_SHAPE = {
+  // VA-16: an editor may be pointed at the schema; the gate reads nothing from it
+  $schema: "leaf",
   format: "leaf",
   reuse: { require: "leaf" },
   calibration: { fail_first: "leaf", min_runs: "leaf", mutation: { required: "leaf", min_score: "leaf" } },
@@ -221,6 +223,7 @@ function loadConfig(root) {
   // PF8 (VP-4): true (the default) unless a person relaxes it; every report prints it
   if (raw.proof?.require_run !== undefined && typeof raw.proof.require_run !== "boolean") bad.push("config.proof.require_run must be true or false");
   if (raw.evidence?.require_run !== undefined && typeof raw.evidence.require_run !== "boolean") bad.push("config.evidence.require_run must be true or false");
+  if (raw.$schema !== undefined && typeof raw.$schema !== "string") bad.push("config.$schema must be text (a path or URL of the schema, for an editor)");
   // PF10 (D4): list (the default) or refuse a proof nothing asked the checker about
   if (raw.proof?.unpinned !== undefined && !["list", "refuse"].includes(raw.proof.unpinned)) bad.push('config.proof.unpinned must be "list" or "refuse"');
   const ENGINES = enginesOf(engineIssues.length ? undefined : c);
