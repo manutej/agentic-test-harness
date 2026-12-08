@@ -14,6 +14,8 @@ permissions:
   contents: read
 
 env:
+  # Where the CLI is. This is the path for the copilot install target (the default). Installed with another --target
+  # or with --scope user? Use its folder: .claude/skills/..., .agents/skills/..., or a copy committed to the repository.
   HARNESS: node .github/skills/test-harness/scripts/harness.mjs
   SEED: "20261207"
 
@@ -28,7 +30,7 @@ jobs:
       # --- Python ---
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -r requirements-dev.txt
+      - run: pip install pytest hypothesis   # or: pip install -r <your requirements file>
       - name: Start from an empty report folder
         run: rm -rf "$RUNNER_TEMP/reports" && mkdir -p "$RUNNER_TEMP/reports"
       - name: Run tests (failures are recorded, not hidden)
@@ -47,12 +49,13 @@ jobs:
       # - run: $HARNESS record --format mutation-pit --file target/pit-reports/mutations.xml --tool pitest
 
       - name: Contract, settings, kept cases or packs drifted since the lock?
+        # needs .harness/lock.json: run `harness lock` once and commit it (SKILL.md, step 9)
         run: $HARNESS lock --check
       - name: Gate (never pass --rev or --as-of here)
         run: $HARNESS gate
       - name: Publish the gate report
         if: always()
-        run: cat .harness/GATE.md >> "$GITHUB_STEP_SUMMARY"
+        run: cat .harness/GATE.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "No gate report: an earlier step failed." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

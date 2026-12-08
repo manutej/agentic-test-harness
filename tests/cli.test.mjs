@@ -864,3 +864,38 @@ test("X12: run prints the end of a failing command's output, and help names ever
   const body = src.slice(src.indexOf("function cmdRun("), src.indexOf("function cmdKeep("));
   for (const m of body.matchAll(/opt\(flags, "([a-z-]+)"\)|req\(flags, "([a-z-]+)"\)/g)) assert.ok(help.includes(`--${m[1] ?? m[2]}`), `--${m[1] ?? m[2]} in: ${help}`);
 });
+
+test("X13: the shipped CI job, run on a repository that followed SKILL.md's loop, reaches the gate and publishes a summary (W-3)", () => {
+  const wf = readFileSync(join(REPO, "skills", "test-harness", "assets", "ci-github-actions.yml"), "utf8");
+  const skill = readFileSync(join(REPO, "skills", "test-harness", "SKILL.md"), "utf8");
+  const loop = skill.slice(skill.indexOf("## The loop"), skill.indexOf("## Rules that are easy to break"));
+  assert.match(loop, /harness lock/, "the loop says to lock before CI checks the lock");
+  // every file a step installs from is one the starting guide tells the reader to create
+  assert.doesNotMatch(wf, /^\s*- run: pip install -r /m, "no requirements file the guides never create");
+  assert.match(wf, /GATE\.md[^\n]*\|\|/, "the summary step survives a job that stopped before the gate");
+  assert.match(wf, /--target/, "the file says where the CLI is for other install targets");
+  // the loop, done as SKILL.md says: init, contract, sign, record, lock; then the job's own harness steps, in order
+  const root = tmp();
+  const git = (/** @type {string[]} */ a) => execFileSync("git", a, { cwd: root, encoding: "utf8" });
+  git(["init", "-q"]); git(["config", "user.email", "t@x"]); git(["config", "user.name", "T"]);
+  assert.equal(cli(root, ["init", "--as-of", "2026-12-07"]).code, 0);
+  writeContract(root, baseContract());
+  assert.equal(cli(root, ["sign", "--by", "Ana", "--as-of", "2026-12-07"], SIGN).code, 0);
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"]).code, 0);
+  git(["add", "-A"]); git(["commit", "-qm", "harness"]);
+  const runner = tmp();
+  mkdirSync(join(runner, "reports"));
+  writeFileSync(join(runner, "reports", "pytest.xml"), JUNIT_GREEN);
+  const steps = wf.split("\n").filter((l) => /^\s*(- )?run: \$HARNESS /.test(l)).map((l) => l.replace(/^\s*(- )?run: \$HARNESS /, ""));
+  assert.ok(steps.length >= 3, steps.join("\n"));
+  const env = { RUNNER_TEMP: runner, SEED: "20261207", GITHUB_ACTOR: "ci-bot", GITHUB_ACTIONS: "true" };
+  /** @param {string} s */
+  const words = (s) => [...s.replace(/\$\{?([A-Z_]+)\}?/g, (_, v) => env[/** @type {keyof typeof env} */ (v)] ?? "").matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
+  let last = { code: -1, out: "", err: "" };
+  for (const s of steps) {
+    last = cli(root, words(s), env);
+    assert.ok(last.code === 0 || s.startsWith("gate"), `${s}: ${last.code} ${last.err}`);
+  }
+  assert.ok(steps[steps.length - 1].startsWith("gate"));
+  assert.ok(last.code === 0 || last.code === 2, `the gate ran and decided, not invalid: ${last.code} ${last.err}`);
+});
