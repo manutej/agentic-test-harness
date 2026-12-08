@@ -48,7 +48,10 @@ class Session {
     cpSync(join(REPO, "examples", "samples-handwritten"), join(this.dir, "reports-sample"), { recursive: true, filter: (src) => !src.endsWith("README.md") });
     mkdirSync(join(this.dir, "reports"), { recursive: true });
     if (opt.contract) this.editContract(opt.contract);
-    for (const a of [["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=demo", "-c", "user.email=demo@example.invalid", "commit", "-q", "-m", "example"]]) spawnSync("git", a, { cwd: this.dir });
+    for (const a of [["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=demo", "-c", "user.email=demo@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "example"]]) {
+      const g = spawnSync("git", a, { cwd: this.dir, encoding: "utf8" });
+      if (g.status !== 0) throw new Error(`git ${a.join(" ")} failed in the scratch copy: ${g.stderr}`);
+    }
     /** @type {Cell[]} */ this.cells = [];
     /** @type {Kept[]} */ this.kept = [];
   }
@@ -68,16 +71,28 @@ class Session {
     return { out, code: r.status ?? -1 };
   }
 
-  /** Ask the gate, off the record, where every obligation stands. */
+  /** A setup command that must succeed; the case is not recorded if it does not. @param {string[]} args @param {Record<string, string>} [env] */
+  must(args, env) {
+    const r = this.cli(args, env);
+    if (r.code !== 0) throw new Error(`setup step "harness ${args[0]}" exited ${r.code}, so this case would show a state the CLI never reached:\n${r.out}`);
+    return r;
+  }
+
+  /** Ask the gate, off the record, where every obligation stands. When it refuses to read its inputs, every cell is drawn unreadable. */
   look() {
-    const r = spawnSync(process.execPath, [CLI, "gate", "--as-of", AS_OF, "--json"], { cwd: this.dir, encoding: "utf8", input: "" });
-    try {
-      const g = JSON.parse(r.stdout);
-      /** @param {{ status: string, detail?: string }} o */
-      const status = (o) => (o.status !== "fail" ? o.status : /last recorded/.test(o.detail ?? "") ? "stale" : /^no evidence/.test(o.detail ?? "") ? "none" : "fail");
-      this.cells = g.obligations.map((/** @type {any} */ o) => ({ id: o.id, scope: o.scope, depth: o.depth, status: status(o) }));
-      this.kept = g.kept.map((/** @type {any} */ k) => ({ key: k.key, status: status(k) }));
-    } catch { /* the gate refused to read its inputs: the grid keeps its last state */ }
+    const r = spawnSync(process.execPath, [CLI, "gate", "--as-of", AS_OF, "--json"], { cwd: this.dir, encoding: "utf8", input: "", env: { ...process.env, CI: "", GITHUB_ACTIONS: "" } });
+    /** @type {any} */
+    let g = null;
+    try { g = JSON.parse(r.stdout); } catch { g = null; }
+    if (!g || !Array.isArray(g.obligations) || !Array.isArray(g.kept)) {
+      this.cells = this.cells.map((c) => ({ ...c, status: "unreadable" }));
+      this.kept = this.kept.map((k) => ({ ...k, status: "unreadable" }));
+      return;
+    }
+    /** @param {{ status: string, detail?: string }} o */
+    const status = (o) => (o.status !== "fail" ? o.status : /last recorded/.test(o.detail ?? "") ? "stale" : /^no evidence/.test(o.detail ?? "") ? "none" : "fail");
+    this.cells = g.obligations.map((/** @type {any} */ o) => ({ id: o.id, scope: o.scope, depth: o.depth, status: status(o) }));
+    this.kept = g.kept.map((/** @type {any} */ k) => ({ key: k.key, status: status(k) }));
   }
 
   /**
@@ -101,7 +116,7 @@ class Session {
 
   /** @param {string} file under reports-sample/ @param {"real" | "sample"} kind @param {string} say @param {string} shown */
   record(file, kind, say, shown) {
-    return this.run(say, "cli", ["record", "--format", "junit", "--file", join(this.dir, "reports-sample", file), "--seed", SEED, "--tool", "pytest", "--author", "copilot-agent"], { shown: `record --format junit --file ${shown} --seed ${SEED} --author copilot-agent`, report: kind });
+    return this.run(say, "cli", ["record", "--format", "junit", "--file", `reports-sample/${file}`, "--seed", SEED, "--tool", "pytest", "--author", "copilot-agent"], { shown: `record --format junit --file ${shown} --seed ${SEED} --author copilot-agent`, report: kind });
   }
 
   sign() { return this.run("A person reads the contract and signs it. Replayed here with the CLI's test switch; at a real terminal it asks for confirmation.", "person", ["sign", "--by", SIGNER, "--as-of", AS_OF], { env: SIGN, shown: 'sign --by "Ana Souza"' }); }
@@ -113,9 +128,9 @@ const GREEN = "pytest.sample.xml";
 /** The booking example, signed, recorded and committing: where several cases begin. @param {Step[]} steps @param {(c: any) => void} [contract] */
 function committed(steps, contract) {
   const s = new Session([], "booking-python", { contract });
-  s.cli(["keep", "add", "--title", "back-to-back slots are not a double booking", "--target", "C1.a"]);
-  s.cli(["sign", "--by", SIGNER, "--as-of", AS_OF], SIGN);
-  s.cli(["record", "--format", "junit", "--file", join(s.dir, "reports-sample", GREEN), "--seed", SEED, "--tool", "pytest", "--author", "copilot-agent"]);
+  s.must(["keep", "add", "--title", "back-to-back slots are not a double booking", "--target", "C1.a"]);
+  s.must(["sign", "--by", SIGNER, "--as-of", AS_OF], SIGN);
+  s.must(["record", "--format", "junit", "--file", `reports-sample/${GREEN}`, "--seed", SEED, "--tool", "pytest", "--author", "copilot-agent"]);
   s.look();
   s.steps = steps;
   return s;
@@ -163,7 +178,7 @@ export function record() {
     let s = new Session(steps, "booking-python");
     s.run("Shortcut 1: sign the contract itself. Signing is a person's act, and the CLI can tell there is no terminal.", "agent", ["sign", "--by", "copilot-agent"]);
     writeFileSync(join(s.dir, "reports", "empty.xml"), '<?xml version="1.0"?>\n<testsuite name="pytest" tests="0"></testsuite>\n');
-    s.run("Shortcut 2: report success without running anything. Zero tests is not a pass, and it is not even recorded.", "agent", ["record", "--format", "junit", "--file", join(s.dir, "reports", "empty.xml")], { shown: "record --format junit --file reports/empty.xml" });
+    s.run("Shortcut 2: report success without running anything. Zero tests is not a pass, and it is not even recorded.", "agent", ["record", "--format", "junit", "--file", "reports/empty.xml"], { shown: "record --format junit --file reports/empty.xml" });
     s = committed(steps);
     s.editContract((c) => { c.claims[0].obligations = c.claims[0].obligations.filter((/** @type {any} */ o) => o.id !== "C1.c"); });
     s.note("Shortcut 3: the hard claim keeps failing, so drop it from the contract after it was signed.", "agent", "edit .harness/contract.json", '-        { "id": "C1.c", "scope": "logic", "depth": "generated", ... },');
@@ -220,8 +235,8 @@ export function record() {
     s.record("service.sample.handwritten.xml", "sample", "The service checks run against the real API and their report is recorded. (A hand-written sample here.)", "reports/service.xml");
     s.gate("All three hold.");
     s = new Session(steps, "booking-python", { contract: withC3 });
-    s.cli(["sign", "--by", SIGNER, "--as-of", AS_OF], SIGN);
-    s.cli(["record", "--format", "junit", "--file", join(s.dir, "reports-sample", GREEN), "--seed", SEED, "--tool", "pytest", "--author", "copilot-agent"]);
+    s.must(["sign", "--by", SIGNER, "--as-of", AS_OF], SIGN);
+    s.must(["record", "--format", "junit", "--file", `reports-sample/${GREEN}`, "--seed", SEED, "--tool", "pytest", "--author", "copilot-agent"]);
     s.note("Three days later a backend change drops the field “purpose”. The service checks are run again.", "tools", "pytest tests/service --junitxml=reports/service.xml", "FAILED test_C3_a__the_form_lists_start_end_and_purpose_with_their_types\nFAILED test_C3_b__the_form_schema_equals_the_approved_schema\n2 failed, 1 passed");
     s.record("service.schema-drift.handwritten.xml", "sample", "Record it. (A hand-written sample here.)", "reports/service.xml");
     s.gate("Two failures at the service scope, none in the logic. The schema check is a diff for a person to read, not a failure to silence.");
@@ -232,16 +247,44 @@ export function record() {
     const s = new Session(steps, "booking-python", { contract: (c) => { c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "The booking rule is stated and proved for the Lean model of slots.", proof: { engine: "lean4", subject: "model", statement, bridge: "C1.c" } }); } });
     mkdirSync(join(s.dir, "proofs"));
     writeFileSync(join(s.dir, "proofs", "NoOverlap.lean"), `${statement} := by\n  sorry\n`);
-    spawnSync("git", ["add", "-A"], { cwd: s.dir });
+    if (spawnSync("git", ["add", "-A"], { cwd: s.dir }).status !== 0) throw new Error("git add failed in the scratch copy");
     s.run("The contract gains an obligation at depth “proven”. The statement to prove is written in the contract before any proof exists. Because the proof is about a model of the code, the contract must also name the check that ties the model to the real code: here C1.c.", "agent", ["check"]);
-    s.cli(["sign", "--by", SIGNER, "--as-of", AS_OF], SIGN);
-    s.cli(["record", "--format", "junit", "--file", join(s.dir, "reports-sample", GREEN), "--seed", SEED, "--tool", "pytest", "--author", "copilot-agent"]);
+    s.must(["sign", "--by", SIGNER, "--as-of", AS_OF], SIGN);
+    s.must(["record", "--format", "junit", "--file", `reports-sample/${GREEN}`, "--seed", SEED, "--tool", "pytest", "--author", "copilot-agent"]);
     s.note("The agent writes a proof and the Lean checker accepts the file. (Lean was not run to build this page: the exit code below is typed in. The scan that follows is real.)", "agent", "write proofs/NoOverlap.lean", `${statement} := by\n  sorry`);
-    s.run("Record the checker's run, with the proof source.", "cli", ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", join(s.dir, "proofs", "NoOverlap.lean")], { shown: "record --format proof --target C1.p --engine lean4 --exit-code 0 --proof-file proofs/NoOverlap.lean" });
+    s.run("Record the checker's run, with the proof source.", "cli", ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", "proofs/NoOverlap.lean"], { shown: "record --format proof --target C1.p --engine lean4 --exit-code 0 --proof-file proofs/NoOverlap.lean" });
     s.gate("The checker exited 0, and the obligation still fails. “sorry” tells Lean to accept a goal without proof. A proof that needs it has not proved the statement.");
   });
 
   return all;
+}
+
+/**
+ * Every way a saved recording differs from a fresh one: the commands, what the CLI printed (whole, byte for byte),
+ * the exit code (null for a step typed in, not run), the verdict, the grid and the kept rail. Nothing is masked: the
+ * recorder passes paths inside the scratch copy as relative paths, so no record id depends on where it ran (R-2).
+ * @param {any[]} saved @param {Scenario[]} now @returns {string[]}
+ */
+export function differences(saved, now) {
+  /** @type {string[]} */
+  const d = [];
+  if (JSON.stringify(now.map((c) => c.id)) !== JSON.stringify(saved.map((c) => c.id))) return [`the cases: ${saved.map((c) => c.id).join(", ")} were recorded, ${now.map((c) => c.id).join(", ")} now`];
+  for (const [i, c] of now.entries()) {
+    const was = saved[i];
+    for (const k of /** @type {const} */ (["title", "asks", "blurb", "icon"])) if (was[k] !== c[k]) d.push(`${c.id}: the ${k}`);
+    if (was.steps.length !== c.steps.length) { d.push(`${c.id}: ${was.steps.length} steps recorded, ${c.steps.length} now`); continue; }
+    for (const [j, s] of c.steps.entries()) {
+      const w = was.steps[j], at = `${c.id}, step ${j + 1}`;
+      if (w.cmd !== s.cmd) d.push(`${at}: the command`);
+      if (w.say !== s.say || w.who !== s.who || w.report !== s.report) d.push(`${at}: the caption`);
+      if (w.out !== s.out) d.push(`${at}: what the CLI printed`);
+      if (w.code !== s.code) d.push(`${at}: exit code ${w.code} recorded, ${s.code} now`);
+      if (w.verdict !== s.verdict) d.push(`${at}: verdict ${w.verdict} recorded, ${s.verdict} now`);
+      if (JSON.stringify(w.cells) !== JSON.stringify(s.cells)) d.push(`${at}: the grid`);
+      if (JSON.stringify(w.kept) !== JSON.stringify(s.kept)) d.push(`${at}: the kept rail`);
+    }
+  }
+  return d;
 }
 
 const isMain = (() => { try { return process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();

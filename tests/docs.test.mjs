@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { normaliseContract, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
 import { allItems, loadPacks } from "../skills/test-harness/scripts/lib/packs.mjs";
 import { DEPTHS, DEPTH_ALIASES, ENGINES, EXIT as EXIT_BY_DECISION, ORACLES, PACK_KINDS, QUALITIES, SCOPES, SCOPE_ALIASES, VERDICTS } from "../skills/test-harness/scripts/lib/taxonomy.mjs";
-import { record } from "../tools/build-demo.mjs";
+import { differences, record } from "../tools/build-demo.mjs";
 import { build } from "../tools/build-docs.mjs";
 import { install } from "../tools/install.mjs";
 import { CONFIG_SHAPE } from "../skills/test-harness/scripts/harness.mjs";
@@ -306,21 +306,22 @@ test("X4: the guide and its drawings are built from the repository, are not stal
   for (const m of read("README.md").matchAll(/(?:src|\]\()="?(docs\/assets\/[a-z-]+\.svg)/g)) assert.ok(existsSync(join(REPO, m[1])), m[1]);
 });
 
-test("X4: the showcase replays only what the CLI really does: every recorded case, re-run now, ends each step with the same exit code and verdict", () => {
+test("X4 (R-2): the showcase replays only what the CLI really does: every recorded case, re-run now, prints the same output, exit code, verdict, grid and kept rail", () => {
   const saved = json("tools", "docs", "scenarios.json").scenarios;
   const now = record();
-  assert.deepEqual(now.map((c) => c.id), saved.map((/** @type {any} */ c) => c.id));
-  for (const [i, c] of now.entries()) {
-    assert.equal(c.steps.length, saved[i].steps.length, c.id);
-    for (const [j, s] of c.steps.entries()) {
-      const was = saved[i].steps[j];
-      assert.deepEqual([s.cmd, s.code, s.verdict], [was.cmd, was.code, was.verdict], `${c.id}, step ${j + 1}: run npm run demo`);
-      assert.deepEqual(s.cells.map((x) => `${x.id}:${x.status}`), was.cells.map((/** @type {any} */ x) => `${x.id}:${x.status}`), `${c.id}, step ${j + 1}: the grid`);
-    }
-  }
+  assert.deepEqual(differences(saved, now), [], "run npm run demo");
+  // the recorder is reproducible: nothing in a step is left to vary, so the comparison is exact
   const verdicts = new Set(now.flatMap((c) => c.steps.map((s) => s.verdict)).filter(Boolean));
   for (const v of ["COMMIT", "REJECT", "INVALID"]) assert.ok(verdicts.has(v), `the cases show a ${v}`);
   assert.ok(now.some((c) => c.steps.some((s) => s.report === "sample")) && now.some((c) => c.steps.some((s) => s.report === "real")), "real and hand-written reports are told apart");
+  // a transcript edited by hand is caught: the reviewer's forgery, a kept rail turned green, a typed note swapped for a CLI step
+  /** @param {(c: any[]) => void} edit */
+  const forged = (edit) => { const c = structuredClone(saved); edit(c); return differences(c, now); };
+  const cheat = saved.findIndex((/** @type {any} */ c) => c.id === "cheat"), bug = saved.findIndex((/** @type {any} */ c) => c.id === "bug");
+  assert.ok(forged((c) => { c[cheat].steps[0].out = "Signed by copilot-agent. Contract accepted."; }).some((d) => /cheat, step 1: what the CLI printed/.test(d)));
+  assert.ok(forged((c) => { const st = c[bug].steps.at(-1); st.kept = st.kept.map((/** @type {any} */ k) => ({ ...k, status: "pass" })); }).some((d) => /bug, step \d+: the kept rail/.test(d)));
+  assert.ok(forged((c) => { const st = c[bug].steps.find((/** @type {any} */ s) => s.code === null); st.code = 0; }).some((d) => /bug, step \d+: exit code/.test(d)));
+  assert.ok(forged((c) => { c[bug].steps.at(-1).out += "\n"; }).length > 0, "even one added line break");
 });
 
 test("X4: 02-the-run.md says to record with retries off, for each runner whose report can hide a retry", () => {

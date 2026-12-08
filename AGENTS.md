@@ -37,4 +37,5 @@ and other agents use it. Read `skills/test-harness/SKILL.md` to use the skill; r
    refused, re-read the map named, edit it or confirm it (`node tools/maps.mjs confirm <name> --by "<you>"`), then
    `npm run docs`. Never edit a drawing or the README's Maps section by hand.
 10. The showcase shows only what the CLI really prints. After a change that alters a verdict or a message, run
-   `npm run demo`. A test re-runs every recorded case and compares exit codes, verdicts and the grid.
+   `npm run demo`. A test re-runs every recorded case and compares, byte for byte, what the CLI printed,
+   the exit codes, the verdicts, the grid and the kept rail. Never edit `tools/docs/scenarios.json` by hand.

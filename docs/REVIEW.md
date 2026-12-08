@@ -208,3 +208,4 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | Id | Finding | Severity | Status |
 |---|---|---|---|
 | R-1 | A watched section ended at the first `#` line, code blocks included, and the first copy of a heading won | P1 | fixed (MP8: fences and HTML comments are not headings; a heading found twice is refused; the docs build reads the loop with the same function) |
+| R-2 | The recorded-cases test never compared what the CLI printed or the kept rail, so a transcript edited by hand passed | P1 | fixed (X4: the recorder passes relative paths, so a recording is reproducible and the test compares every step byte for byte, kept rail included; it also catches the reviewer's forgery; setup steps that fail stop the recorder; a refused gate draws the grid "unreadable") |

@@ -196,7 +196,7 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 | X1 | Bad input is a named refusal with exit 3, never a stack trace and never exit 0 (an unknown `guide` word too; the words the gate and the refusals use have entries). | example | `tests/cli.test.mjs` |
 | X2 | `sign` refuses when there is no terminal; every person-only refusal gives the exact command for a person to run in a terminal. | example | `tests/cli.test.mjs` |
 | X3 | A report with no cases, no citations or an unknown deliberate citation writes nothing to the ledger. | example | `tests/cli.test.mjs` |
-| X4 | The documentation, the schemas and the vocabulary in code do not drift apart. | example | `tests/docs.test.mjs` |
+| X4 | The documentation, the schemas and the vocabulary in code do not drift apart. The showcase replays only what the CLI printed: every recorded case is run again and must match byte for byte (output, exit code, verdict, grid, kept rail); the recorder is reproducible, so nothing is masked (R-2). | example | `tests/docs.test.mjs` |
 | X5 | Options are never dropped silently: an unknown option or a missing value is refused; `help` names every option each command reads; the installer refuses an unknown `--scope`, and `--dest` with `--scope user`. | example | `tests/cli.test.mjs` |
 | X6 | Run through a symbolic link, the CLI still runs. | example | `tests/cli.test.mjs` |
 | X7 | A report the reader cannot fully account for is refused whole. | example | `tests/cli.test.mjs` |

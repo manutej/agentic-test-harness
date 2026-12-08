@@ -96,7 +96,7 @@ ${g.cases.map((c) => `    <button class="case" role="tab" type="button" aria-sel
       <div class="board" aria-label="Where each obligation stands">
         <div class="gridb" id="gridb"></div>
         <div class="rail"><span>Kept cases (regression):</span><span id="kept"></span><div class="verdict" id="verdict" aria-live="polite"></div></div>
-        <div class="legend"><span class="ob pass">held</span><span class="ob fail">failed</span><span class="ob hole">signed hole</span><span class="ob stale">green, but for other code</span><span class="ob none">no evidence yet</span></div>
+        <div class="legend"><span class="ob pass">held</span><span class="ob fail">failed</span><span class="ob hole">signed hole</span><span class="ob stale">green, but for other code</span><span class="ob none">no evidence yet</span><span class="ob unreadable">the gate refused to read its inputs</span></div>
       </div>
     </div>
   </div>
