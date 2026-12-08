@@ -56,7 +56,7 @@ ${drawingCss(TOKENS, PAGE_FONTS)}
 <body>
 <nav class="nav" aria-label="Sections"><div class="nav-in">
   <a class="brand" href="#top">${markSvg(false, "mark-nav").replace('class="dw"', 'class="dw" width="26" height="26"')}Test Harness</a>
-  <ul>${nav.map(([id, t]) => `<li><a href="#${id}">${t}</a></li>`).join("")}<li><a href="guide.html">Field guide →</a></li></ul>
+  <ul>${nav.map(([id, t]) => `<li><a href="#${id}">${t}</a></li>`).join("")}<li><a href="maps.html">Maps</a></li><li><a href="guide.html">Field guide →</a></li></ul>
 </div></nav>
 
 <main class="page" id="top">

@@ -1,0 +1,131 @@
+{
+  "format": "ath-map/v1",
+  "name": "repo-ci",
+  "kind": "pipeline",
+  "title": "This repository's own CI",
+  "question": "What has to hold before a change to the harness itself is green?",
+  "covers": [
+    {
+      "file": ".github/workflows/ci.yml"
+    }
+  ],
+  "seen": {
+    "digest": "1096cc493b51bf7b",
+    "by": "Claude Fable 5.2 (author of the map; not yet read by a person)"
+  },
+  "start": "setup",
+  "nodes": [
+    {
+      "name": "setup",
+      "label": "Set up nine runners",
+      "who": "ci",
+      "does": "Three systems by Node 18, 20 and 22. A separate job builds the Java example and is allowed to fail."
+    },
+    {
+      "name": "typecheck",
+      "label": "Check the types",
+      "who": "tools",
+      "does": "tsc --strict over the CLI and the tools. The types are the contracts between the modules."
+    },
+    {
+      "name": "tests",
+      "label": "Run the tests",
+      "who": "tools",
+      "does": "node:test. Every law has a test, including the maps and every recorded case of the showcase."
+    },
+    {
+      "name": "example",
+      "label": "Run the worked example",
+      "who": "tools",
+      "does": "The booking story end to end. Thirteen steps must each end as documented."
+    },
+    {
+      "name": "maps",
+      "label": "Show the maps touched",
+      "who": "ci",
+      "does": "The drawings of every map this change touches are put in the job summary, for the reviewer."
+    }
+  ],
+  "edges": [
+    {
+      "from": "setup",
+      "to": "typecheck",
+      "when": "always"
+    },
+    {
+      "from": "typecheck",
+      "to": "tests",
+      "when": "types_hold"
+    },
+    {
+      "from": "typecheck",
+      "to": "END",
+      "when": "type_error",
+      "stop": "ci_red_types"
+    },
+    {
+      "from": "tests",
+      "to": "example",
+      "when": "tests_pass"
+    },
+    {
+      "from": "tests",
+      "to": "END",
+      "when": "test_failed",
+      "stop": "ci_red_tests"
+    },
+    {
+      "from": "example",
+      "to": "maps",
+      "when": "example_ok"
+    },
+    {
+      "from": "example",
+      "to": "END",
+      "when": "example_broke",
+      "stop": "ci_red_example"
+    },
+    {
+      "from": "maps",
+      "to": "END",
+      "when": "always",
+      "stop": "ci_green",
+      "tone": "ok"
+    }
+  ],
+  "walks": [
+    {
+      "name": "A green change",
+      "takes": [
+        "types_hold",
+        "tests_pass",
+        "example_ok"
+      ],
+      "ends": "ci_green"
+    },
+    {
+      "name": "A type no longer fits",
+      "takes": [
+        "type_error"
+      ],
+      "ends": "ci_red_types"
+    },
+    {
+      "name": "A law is broken",
+      "takes": [
+        "types_hold",
+        "test_failed"
+      ],
+      "ends": "ci_red_tests"
+    },
+    {
+      "name": "The example ends differently",
+      "takes": [
+        "types_hold",
+        "tests_pass",
+        "example_broke"
+      ],
+      "ends": "ci_red_example"
+    }
+  ]
+}

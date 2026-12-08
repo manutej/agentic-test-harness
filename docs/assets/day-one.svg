@@ -45,6 +45,21 @@
 .dw .s-in{color:#8F5508}
 .dw .s-ha{color:#1B2E72}
 .dw .wm{fill:#1B2E72;stroke:none}
+.dw .ds{font:400 12.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#1B2E72}
+.dw .me path{fill:none;stroke-width:1.75}
+.dw .me .lb{font:600 11.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+.dw .me .pl{fill:#EEF2F8;stroke:none}
+.dw .e-go path{stroke:#1B2E72}
+.dw .e-go .lb{fill:#1B2E72}
+.dw .e-ok path{stroke:#1E6B4C}
+.dw .e-ok .lb{fill:#1E6B4C}
+.dw .e-x path{stroke:#BE381E}
+.dw .e-x .lb{fill:#BE381E}
+.dw .aho{fill:#1E6B4C;stroke:none}
+.dw .ahr{fill:#BE381E;stroke:none}
+.dw .endp{fill:#1B2E72;stroke:none}
+.dw .endt{font:600 11px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#EEF2F8}
+.dw .tok{fill:#8F5508;stroke:#EEF2F8;stroke-width:2.5;opacity:0}
 @media (prefers-color-scheme:dark){
 .dw{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
 .dw .sheet{fill:#0A2152;stroke:#E7EFFF;stroke-width:1.5}
@@ -93,4 +108,19 @@
 .dw .s-in{color:#F3BD58}
 .dw .s-ha{color:#E7EFFF}
 .dw .wm{fill:#E7EFFF;stroke:none}
+.dw .ds{font:400 12.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#E7EFFF}
+.dw .me path{fill:none;stroke-width:1.75}
+.dw .me .lb{font:600 11.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+.dw .me .pl{fill:#0A2152;stroke:none}
+.dw .e-go path{stroke:#E7EFFF}
+.dw .e-go .lb{fill:#E7EFFF}
+.dw .e-ok path{stroke:#86DDB0}
+.dw .e-ok .lb{fill:#86DDB0}
+.dw .e-x path{stroke:#FF977C}
+.dw .e-x .lb{fill:#FF977C}
+.dw .aho{fill:#86DDB0;stroke:none}
+.dw .ahr{fill:#FF977C;stroke:none}
+.dw .endp{fill:#E7EFFF;stroke:none}
+.dw .endt{font:600 11px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#0A2152}
+.dw .tok{fill:#F3BD58;stroke:#0A2152;stroke-width:2.5;opacity:0}
 }</style><defs><marker id="fig-zero-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="ah" d="M0 1.2L10 5L0 8.8z"/></marker><marker id="fig-zero-ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ahb" d="M0 1.2L10 5L0 8.8z"/></marker><pattern id="fig-zero-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hl" x1="0" y1="0" x2="0" y2="7"/></pattern></defs><rect class="sheet" x="1" y="1" width="758" height="484" rx="4"/><rect class="sheet2" x="6" y="6" width="748" height="474" rx="2"/><text class="m" x="20" y="26">AN EXAMPLE · AN INVOICING MODULE ON ITS FIRST DAY</text><text class="m" x="189" y="74" text-anchor="middle">HOLE</text><text class="m" x="307" y="74" text-anchor="middle">POLICY</text><text class="m" x="425" y="74" text-anchor="middle">EXAMPLE</text><text class="m" x="543" y="74" text-anchor="middle">GENERATED</text><text class="m" x="661" y="74" text-anchor="middle">PROVEN</text><text class="mk" x="118" y="123" text-anchor="end">product</text><rect class="th" x="130" y="88" width="118" height="62"/><rect class="th" x="248" y="88" width="118" height="62"/><rect class="th" x="366" y="88" width="118" height="62"/><rect class="th" x="484" y="88" width="118" height="62"/><rect class="th" x="602" y="88" width="118" height="62"/><text class="mk" x="118" y="185" text-anchor="end">service</text><rect class="th" x="130" y="150" width="118" height="62"/><rect class="th" x="248" y="150" width="118" height="62"/><rect class="th" x="366" y="150" width="118" height="62"/><rect class="th" x="484" y="150" width="118" height="62"/><rect class="th" x="602" y="150" width="118" height="62"/><text class="mk" x="118" y="247" text-anchor="end">logic</text><rect class="th" x="130" y="212" width="118" height="62"/><rect class="th" x="248" y="212" width="118" height="62"/><rect class="th" x="366" y="212" width="118" height="62"/><rect class="th" x="484" y="212" width="118" height="62"/><rect class="th" x="602" y="212" width="118" height="62"/><text class="mk" x="118" y="309" text-anchor="end">static</text><rect class="th" x="130" y="274" width="118" height="62"/><rect class="th" x="248" y="274" width="118" height="62"/><rect class="th" x="366" y="274" width="118" height="62"/><rect class="th" x="484" y="274" width="118" height="62"/><rect class="th" x="602" y="274" width="118" height="62"/><g data-k="z-holes z-claims"><rect class="pa" x="144" y="103" width="90" height="32"/><rect x="144" y="103" width="90" height="32" fill="url(#fig-zero-hatch)"/><rect class="pa" x="160" y="109" width="58" height="20" style="stroke-width:0"/><text class="mk" x="189" y="124" text-anchor="middle">C1.h</text><rect class="pa" x="144" y="165" width="90" height="32"/><rect x="144" y="165" width="90" height="32" fill="url(#fig-zero-hatch)"/><rect class="pa" x="160" y="171" width="58" height="20" style="stroke-width:0"/><text class="mk" x="189" y="186" text-anchor="middle">C2.h</text><rect class="pa" x="144" y="289" width="90" height="32"/><rect x="144" y="289" width="90" height="32" fill="url(#fig-zero-hatch)"/><rect class="pa" x="160" y="295" width="58" height="20" style="stroke-width:0"/><text class="mk" x="189" y="310" text-anchor="middle">C3.h</text></g><g data-k="z-checks z-claims"><rect class="bp" x="380" y="227" width="90" height="32"/><text class="mk" x="392" y="248">C1.a</text><path class="br" d="M442 244l5 5 10-12"/><rect class="bp" x="498" y="227" width="90" height="32"/><text class="mk" x="510" y="248">C1.b</text><path class="br" d="M560 244l5 5 10-12"/></g><path class="da" d="M189 336V358"/><text class="hd" x="130" y="376">the list of holes is the plan</text><path class="da" d="M425 264v124"/><text class="hd" x="435" y="402">start here: one example, one rule</text><g data-k="z-sign"><path class="br" d="M130 440h230"/><g class="ic" transform="translate(366 418) scale(0.9)"><path d="M12 2.5l4.5 8.5L12 19l-4.5-8z"/><path d="M12 11.5V19M5 22h14"/><circle cx="12" cy="9.8" r="1.2"/></g><text class="ts" x="130" y="456">a person reads the contract and signs</text></g><g data-k="z-gate"><g class="stamp s-ok" transform="translate(612 432) rotate(-4) scale(0.6)"><rect class="so" x="-92" y="-34" width="184" height="68" rx="6"/><rect class="si" x="-85" y="-27" width="170" height="54" rx="3"/><text class="ss" y="-13">HARNESS GATE</text><text class="sw" y="9">COMMIT</text><text class="ss" y="23">EXIT 0</text></g><text class="ts" x="612" y="472" text-anchor="middle">and lists what it did not establish</text></g></svg>

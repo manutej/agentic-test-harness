@@ -1,0 +1,209 @@
+{
+  "format": "ath-map/v1",
+  "name": "the-loop",
+  "kind": "skill",
+  "title": "The loop: one story, nine steps",
+  "question": "What does an agent do, in what order, and where does it have to stop?",
+  "covers": [
+    {
+      "file": "skills/test-harness/SKILL.md",
+      "section": "## The loop"
+    }
+  ],
+  "seen": {
+    "digest": "86ff58236a07bfb4",
+    "by": "Claude Fable 5.2 (author of the map; not yet read by a person)"
+  },
+  "start": "frame",
+  "nodes": [
+    {
+      "name": "frame",
+      "label": "Frame",
+      "who": "agent",
+      "does": "Write the story and its claims in .harness/contract.json. One claim per promise, each with obligations."
+    },
+    {
+      "name": "search",
+      "label": "Search before you write",
+      "who": "agent",
+      "does": "Look in the pack for a pattern, relation or generator that exists. Cite it, or say novel and why."
+    },
+    {
+      "name": "sign",
+      "label": "Stop for a person",
+      "who": "person",
+      "does": "A person reads the contract and signs it. The agent does not sign and does not look for a way around it."
+    },
+    {
+      "name": "write",
+      "label": "Write the checks",
+      "who": "agent",
+      "does": "Name each test for the obligation it holds. Expected values come from the contract."
+    },
+    {
+      "name": "run",
+      "label": "Run and record",
+      "who": "tools",
+      "does": "Your own test command runs into an empty folder. The CLI records what it printed, failures too."
+    },
+    {
+      "name": "calibrate",
+      "label": "Calibrate",
+      "who": "tools",
+      "does": "Show the checks can fail: a fail-first run for a new check, or a mutation report."
+    },
+    {
+      "name": "review",
+      "label": "Review, by someone else",
+      "who": "agent",
+      "does": "A different agent or person, started fresh, scores the work. Whoever wrote the checks does not count."
+    },
+    {
+      "name": "gate",
+      "label": "Gate",
+      "who": "cli",
+      "does": "A pure function of the contract, the ledger and the settings. It prints one of four verdicts.",
+      "gate": true
+    },
+    {
+      "name": "capture",
+      "label": "Capture",
+      "who": "agent",
+      "does": "A confirmed failure becomes a kept case. A lesson becomes a pack item the next story finds at step 2.",
+      "effect": true
+    }
+  ],
+  "edges": [
+    {
+      "from": "frame",
+      "to": "search",
+      "when": "always"
+    },
+    {
+      "from": "search",
+      "to": "sign",
+      "when": "always"
+    },
+    {
+      "from": "sign",
+      "to": "write",
+      "when": "signed"
+    },
+    {
+      "from": "sign",
+      "to": "frame",
+      "when": "changes_asked"
+    },
+    {
+      "from": "sign",
+      "to": "END",
+      "when": "waiting",
+      "stop": "awaiting_signature"
+    },
+    {
+      "from": "write",
+      "to": "run",
+      "when": "always"
+    },
+    {
+      "from": "run",
+      "to": "calibrate",
+      "when": "always"
+    },
+    {
+      "from": "calibrate",
+      "to": "review",
+      "when": "checks_can_fail"
+    },
+    {
+      "from": "calibrate",
+      "to": "write",
+      "when": "a_check_cannot_fail"
+    },
+    {
+      "from": "review",
+      "to": "gate",
+      "when": "always"
+    },
+    {
+      "from": "gate",
+      "to": "capture",
+      "when": "commit"
+    },
+    {
+      "from": "gate",
+      "to": "write",
+      "when": "reject"
+    },
+    {
+      "from": "gate",
+      "to": "sign",
+      "when": "invalid"
+    },
+    {
+      "from": "gate",
+      "to": "END",
+      "when": "halt",
+      "stop": "halted_hard_stop"
+    },
+    {
+      "from": "capture",
+      "to": "END",
+      "when": "always",
+      "stop": "story_done",
+      "tone": "ok"
+    }
+  ],
+  "walks": [
+    {
+      "name": "A clean story",
+      "takes": [
+        "signed",
+        "checks_can_fail",
+        "commit"
+      ],
+      "ends": "story_done"
+    },
+    {
+      "name": "Nobody signs",
+      "takes": [
+        "waiting"
+      ],
+      "ends": "awaiting_signature"
+    },
+    {
+      "name": "Changes asked, a weak check, one reject",
+      "takes": [
+        "changes_asked",
+        "signed",
+        "a_check_cannot_fail",
+        "checks_can_fail",
+        "reject",
+        "checks_can_fail",
+        "commit"
+      ],
+      "ends": "story_done"
+    },
+    {
+      "name": "The contract was edited after signing",
+      "takes": [
+        "signed",
+        "checks_can_fail",
+        "invalid",
+        "signed",
+        "checks_can_fail",
+        "commit"
+      ],
+      "ends": "story_done"
+    },
+    {
+      "name": "A hard-stop claim fails",
+      "takes": [
+        "signed",
+        "checks_can_fail",
+        "halt"
+      ],
+      "ends": "halted_hard_stop"
+    }
+  ]
+}

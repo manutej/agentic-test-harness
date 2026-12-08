@@ -1,0 +1,18 @@
+{
+  "format": "ath-maps/v1",
+  "key": [
+    "skills/*/SKILL.md",
+    ".github/workflows/*.yml",
+    "skills/*/assets/*.yml"
+  ],
+  "exempt": [
+    {
+      "file": ".github/workflows/copilot-setup-steps.yml",
+      "reason": "A list of install steps with no branch and no decision: there is nothing to walk."
+    },
+    {
+      "file": "skills/test-harness/assets/copilot-setup-steps.yml",
+      "reason": "A list of install steps with no branch and no decision: there is nothing to walk."
+    }
+  ]
+}

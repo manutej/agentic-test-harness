@@ -17,6 +17,7 @@ and other agents use it. Read `skills/test-harness/SKILL.md` to use the skill; r
 | `.github/agents/`, `.github/prompts/` | GitHub Copilot custom agents and prompt files. |
 | `examples/` | The booking story in Python (run for real) and Java (not run here). |
 | `tests/` | `node:test` suites, one per element, titled by law id. |
+| `maps/` | One map per key skill, workflow and pipeline, as data. Drawn by `npm run docs`; protocol in `docs/MAPS.md`. |
 | `docs/ONTOLOGY.md` | The laws: global, then per element, each with its test and its tier. |
 | `docs/index.html`, `docs/guide.html`, `docs/assets/` | The showcase, the guide and their drawings. Generated: edit `tools/docs/`, then `npm run docs`. The showcase's cases are recorded from the real CLI by `npm run demo`. |
 
@@ -32,5 +33,8 @@ and other agents use it. Read `skills/test-harness/SKILL.md` to use the skill; r
 7. Code is reviewed by someone other than its author, human or agent.
 8. The guide is built from the repository. After changing the loop in `SKILL.md`, the CLI help, the scopes and
    depths, or the core pack, run `npm run docs`. A test fails while `docs/` is stale.
-9. The showcase shows only what the CLI really prints. After a change that alters a verdict or a message, run
+9. If it has steps, it has a map, and if it changed, so did the map. Run `npm run hooks` once. When a commit is
+   refused, re-read the map named, edit it or confirm it (`node tools/maps.mjs confirm <name> --by "<you>"`), then
+   `npm run docs`. Never edit a drawing or the README's Maps section by hand.
+10. The showcase shows only what the CLI really prints. After a change that alters a verdict or a message, run
    `npm run demo`. A test re-runs every recorded case and compares exit codes, verdicts and the grid.

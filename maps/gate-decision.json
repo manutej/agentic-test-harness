@@ -1,0 +1,128 @@
+{
+  "format": "ath-map/v1",
+  "name": "gate-decision",
+  "kind": "workflow",
+  "title": "How the gate decides",
+  "question": "What does harness gate look at, and in what order do the four verdicts win?",
+  "covers": [
+    {
+      "file": "skills/test-harness/scripts/lib/gate.mjs"
+    }
+  ],
+  "seen": {
+    "digest": "dfbea3fa4e16d10f",
+    "by": "Claude Fable 5.2 (author of the map; not yet read by a person)"
+  },
+  "start": "read",
+  "nodes": [
+    {
+      "name": "read",
+      "label": "Read the inputs",
+      "who": "cli",
+      "does": "Contract, ledger, kept cases, quarantine, settings and lock are read and checked. Anything wrong is a refusal."
+    },
+    {
+      "name": "bind",
+      "label": "Evidence for this code",
+      "who": "cli",
+      "does": "Only records made for the exact content of the code now count. Retracted records are dropped."
+    },
+    {
+      "name": "judge",
+      "label": "Judge every obligation",
+      "who": "cli",
+      "does": "Each obligation and kept case is pass, fail, hole or quarantined. A hole past its date fails."
+    },
+    {
+      "name": "decide",
+      "label": "Decide",
+      "who": "cli",
+      "does": "A refusal makes it invalid. Else a failed hard-stop claim halts. Else any failure rejects. Else it commits.",
+      "gate": true
+    },
+    {
+      "name": "report",
+      "label": "Write the report",
+      "who": "cli",
+      "does": "GATE.md and gate.json: the verdict, what failed, what is open, and what was not established.",
+      "effect": true
+    }
+  ],
+  "edges": [
+    {
+      "from": "read",
+      "to": "bind",
+      "when": "always"
+    },
+    {
+      "from": "bind",
+      "to": "judge",
+      "when": "always"
+    },
+    {
+      "from": "judge",
+      "to": "decide",
+      "when": "always"
+    },
+    {
+      "from": "decide",
+      "to": "report",
+      "when": "always"
+    },
+    {
+      "from": "report",
+      "to": "END",
+      "when": "invalid",
+      "stop": "exit_3_invalid"
+    },
+    {
+      "from": "report",
+      "to": "END",
+      "when": "halt",
+      "stop": "exit_5_halt"
+    },
+    {
+      "from": "report",
+      "to": "END",
+      "when": "reject",
+      "stop": "exit_2_reject"
+    },
+    {
+      "from": "report",
+      "to": "END",
+      "when": "commit",
+      "stop": "exit_0_commit",
+      "tone": "ok"
+    }
+  ],
+  "walks": [
+    {
+      "name": "Nothing recorded contradicts the claims",
+      "takes": [
+        "commit"
+      ],
+      "ends": "exit_0_commit"
+    },
+    {
+      "name": "A check failed, or has no evidence for this code",
+      "takes": [
+        "reject"
+      ],
+      "ends": "exit_2_reject"
+    },
+    {
+      "name": "Unsigned, edited or unreadable input",
+      "takes": [
+        "invalid"
+      ],
+      "ends": "exit_3_invalid"
+    },
+    {
+      "name": "A hard-stop claim failed",
+      "takes": [
+        "halt"
+      ],
+      "ends": "exit_5_halt"
+    }
+  ]
+}

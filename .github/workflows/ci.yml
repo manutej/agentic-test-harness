@@ -17,6 +17,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the maps step compares this change with what came before
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
@@ -29,6 +31,10 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run example
+      - name: Show the reviewer the maps this change touches
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 20
+        shell: bash
+        run: node tools/maps.mjs touched --base "${{ github.event.pull_request.base.sha || github.event.before }}" --summary >> "$GITHUB_STEP_SUMMARY"
 
   java-example:
     # The Java example was never built where this repository was written. This job is the first real run:

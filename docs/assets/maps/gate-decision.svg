@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="744" class="dw" id="map-gate-decision" viewBox="0 0 1080 744" role="img" aria-labelledby="map-gate-decision-t map-gate-decision-d"><title id="map-gate-decision-t">How the gate decides</title><desc id="map-gate-decision-d">Steps: 1 Read the inputs (the CLI); 2 Evidence for this code (the CLI); 3 Judge every obligation (the CLI); 4 Decide (the CLI); 5 Write the report (the CLI). Lines: read to bind; bind to judge; judge to decide; decide to report; report to END when invalid, stop exit_3_invalid; report to END when halt, stop exit_5_halt; report to END when reject, stop exit_2_reject; report to END when commit, stop exit_0_commit.</desc><style>.dw{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
+.dw .sheet{fill:#EEF2F8;stroke:#1B2E72;stroke-width:1.5}
+.dw .sheet2{fill:none;stroke:#1B2E72;stroke-width:.75}
+.dw .ln{fill:none;stroke:#1B2E72;stroke-width:1.5}
+.dw .hv{fill:none;stroke:#1B2E72;stroke-width:3;stroke-linecap:square}
+.dw .th{fill:none;stroke:#B4C2DF;stroke-width:1}
+.dw .da{fill:none;stroke:#5368A2;stroke-width:1;stroke-dasharray:4 4}
+.dw .pa{fill:#EEF2F8;stroke:#1B2E72;stroke-width:1.5}
+.dw .pn{fill:#DFE7F3;stroke:#1B2E72;stroke-width:1.5}
+.dw .sl{fill:#DFE7F3;stroke:#B4C2DF;stroke-width:1}
+.dw .br{fill:none;stroke:#8F5508;stroke-width:1.75}
+.dw .bp{fill:#EEF2F8;stroke:#8F5508;stroke-width:1.75}
+.dw .bd{fill:none;stroke:#8F5508;stroke-width:1.5;stroke-dasharray:6 5}
+.dw .brf{fill:#8F5508;stroke:none}
+.dw .inkf{fill:#1B2E72;stroke:none}
+.dw .hl{stroke:#5368A2;stroke-width:1}
+.dw .ah{fill:#1B2E72;stroke:none}
+.dw .ahb{fill:#8F5508;stroke:none}
+.dw text{stroke:none}
+.dw .t{font:400 13px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#1B2E72}
+.dw .ts{font:400 11.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#5368A2}
+.dw .tb{font:600 13.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#1B2E72}
+.dw .m{font:500 10.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;letter-spacing:.12em;fill:#5368A2}
+.dw .mk{font:600 12.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#1B2E72}
+.dw .lt{font:600 16px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#1B2E72}
+.dw .ls{font:400 13px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#5368A2}
+.dw .d{font:400 28px "Iowan Old Style","Palatino Linotype",Georgia,"Times New Roman",serif;fill:#1B2E72}
+.dw .di{font:italic 400 30px "Iowan Old Style","Palatino Linotype",Georgia,"Times New Roman",serif;fill:#8F5508}
+.dw .lead{font:400 15.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#1B2E72}
+.dw .hd{font:italic 400 15px "Iowan Old Style","Palatino Linotype",Georgia,serif;fill:#8F5508}
+.dw .bal circle{fill:#EEF2F8;stroke:#1B2E72;stroke-width:1.5}
+.dw .bal text{font:600 11px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#1B2E72;text-anchor:middle}
+.dw .ic{fill:none;stroke:#1B2E72;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.dw .ic .f{fill:#1B2E72;stroke:none}
+.dw .sta{fill:#EEF2F8;stroke:#1B2E72;stroke-width:1.5}
+.dw .stc{fill:#DFE7F3;stroke:#1B2E72;stroke-width:3}
+.dw .stamp rect{fill:none;stroke:currentColor}
+.dw .stamp .so{stroke-width:3}
+.dw .stamp .si{stroke-width:1}
+.dw .stamp text{fill:currentColor;text-anchor:middle;font-family:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+.dw .stamp .sw{font-weight:700;font-size:25px;letter-spacing:.14em}
+.dw .stamp .ss{font-weight:600;font-size:9.5px;letter-spacing:.2em}
+.dw .s-ok{color:#1E6B4C}
+.dw .s-no{color:#BE381E}
+.dw .s-in{color:#8F5508}
+.dw .s-ha{color:#1B2E72}
+.dw .wm{fill:#1B2E72;stroke:none}
+.dw .ds{font:400 12.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#1B2E72}
+.dw .me path{fill:none;stroke-width:1.75}
+.dw .me .lb{font:600 11.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+.dw .me .pl{fill:#EEF2F8;stroke:none}
+.dw .e-go path{stroke:#1B2E72}
+.dw .e-go .lb{fill:#1B2E72}
+.dw .e-ok path{stroke:#1E6B4C}
+.dw .e-ok .lb{fill:#1E6B4C}
+.dw .e-x path{stroke:#BE381E}
+.dw .e-x .lb{fill:#BE381E}
+.dw .aho{fill:#1E6B4C;stroke:none}
+.dw .ahr{fill:#BE381E;stroke:none}
+.dw .endp{fill:#1B2E72;stroke:none}
+.dw .endt{font:600 11px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#EEF2F8}
+.dw .tok{fill:#8F5508;stroke:#EEF2F8;stroke-width:2.5;opacity:0}
+@media (prefers-color-scheme:dark){
+.dw{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
+.dw .sheet{fill:#0A2152;stroke:#E7EFFF;stroke-width:1.5}
+.dw .sheet2{fill:none;stroke:#E7EFFF;stroke-width:.75}
+.dw .ln{fill:none;stroke:#E7EFFF;stroke-width:1.5}
+.dw .hv{fill:none;stroke:#E7EFFF;stroke-width:3;stroke-linecap:square}
+.dw .th{fill:none;stroke:#31508F;stroke-width:1}
+.dw .da{fill:none;stroke:#A4B9E8;stroke-width:1;stroke-dasharray:4 4}
+.dw .pa{fill:#0A2152;stroke:#E7EFFF;stroke-width:1.5}
+.dw .pn{fill:#112E6B;stroke:#E7EFFF;stroke-width:1.5}
+.dw .sl{fill:#112E6B;stroke:#31508F;stroke-width:1}
+.dw .br{fill:none;stroke:#F3BD58;stroke-width:1.75}
+.dw .bp{fill:#0A2152;stroke:#F3BD58;stroke-width:1.75}
+.dw .bd{fill:none;stroke:#F3BD58;stroke-width:1.5;stroke-dasharray:6 5}
+.dw .brf{fill:#F3BD58;stroke:none}
+.dw .inkf{fill:#E7EFFF;stroke:none}
+.dw .hl{stroke:#A4B9E8;stroke-width:1}
+.dw .ah{fill:#E7EFFF;stroke:none}
+.dw .ahb{fill:#F3BD58;stroke:none}
+.dw text{stroke:none}
+.dw .t{font:400 13px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#E7EFFF}
+.dw .ts{font:400 11.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#A4B9E8}
+.dw .tb{font:600 13.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#E7EFFF}
+.dw .m{font:500 10.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;letter-spacing:.12em;fill:#A4B9E8}
+.dw .mk{font:600 12.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#E7EFFF}
+.dw .lt{font:600 16px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#E7EFFF}
+.dw .ls{font:400 13px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#A4B9E8}
+.dw .d{font:400 28px "Iowan Old Style","Palatino Linotype",Georgia,"Times New Roman",serif;fill:#E7EFFF}
+.dw .di{font:italic 400 30px "Iowan Old Style","Palatino Linotype",Georgia,"Times New Roman",serif;fill:#F3BD58}
+.dw .lead{font:400 15.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#E7EFFF}
+.dw .hd{font:italic 400 15px "Iowan Old Style","Palatino Linotype",Georgia,serif;fill:#F3BD58}
+.dw .bal circle{fill:#0A2152;stroke:#E7EFFF;stroke-width:1.5}
+.dw .bal text{font:600 11px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#E7EFFF;text-anchor:middle}
+.dw .ic{fill:none;stroke:#E7EFFF;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.dw .ic .f{fill:#E7EFFF;stroke:none}
+.dw .sta{fill:#0A2152;stroke:#E7EFFF;stroke-width:1.5}
+.dw .stc{fill:#112E6B;stroke:#E7EFFF;stroke-width:3}
+.dw .stamp rect{fill:none;stroke:currentColor}
+.dw .stamp .so{stroke-width:3}
+.dw .stamp .si{stroke-width:1}
+.dw .stamp text{fill:currentColor;text-anchor:middle;font-family:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+.dw .stamp .sw{font-weight:700;font-size:25px;letter-spacing:.14em}
+.dw .stamp .ss{font-weight:600;font-size:9.5px;letter-spacing:.2em}
+.dw .s-ok{color:#86DDB0}
+.dw .s-no{color:#FF977C}
+.dw .s-in{color:#F3BD58}
+.dw .s-ha{color:#E7EFFF}
+.dw .wm{fill:#E7EFFF;stroke:none}
+.dw .ds{font:400 12.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#E7EFFF}
+.dw .me path{fill:none;stroke-width:1.75}
+.dw .me .lb{font:600 11.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+.dw .me .pl{fill:#0A2152;stroke:none}
+.dw .e-go path{stroke:#E7EFFF}
+.dw .e-go .lb{fill:#E7EFFF}
+.dw .e-ok path{stroke:#86DDB0}
+.dw .e-ok .lb{fill:#86DDB0}
+.dw .e-x path{stroke:#FF977C}
+.dw .e-x .lb{fill:#FF977C}
+.dw .aho{fill:#86DDB0;stroke:none}
+.dw .ahr{fill:#FF977C;stroke:none}
+.dw .endp{fill:#E7EFFF;stroke:none}
+.dw .endt{font:600 11px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#0A2152}
+.dw .tok{fill:#F3BD58;stroke:#0A2152;stroke-width:2.5;opacity:0}
+}</style><defs><marker id="map-gate-decision-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="ah" d="M0 1.2L10 5L0 8.8z"/></marker><marker id="map-gate-decision-ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ahb" d="M0 1.2L10 5L0 8.8z"/></marker><pattern id="map-gate-decision-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hl" x1="0" y1="0" x2="0" y2="7"/></pattern></defs><rect class="sheet" x="1" y="1" width="1078" height="742" rx="4"/><rect class="sheet2" x="6" y="6" width="1068" height="732" rx="2"/><defs><marker id="map-gate-decision-mgo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ah" d="M0 1.2L10 5L0 8.8z"/></marker><marker id="map-gate-decision-mok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="aho" d="M0 1.2L10 5L0 8.8z"/></marker><marker id="map-gate-decision-mx" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ahr" d="M0 1.2L10 5L0 8.8z"/></marker></defs><text class="m" x="24" y="32">WORKFLOW · MAPS/GATE-DECISION.JSON</text><text class="d" x="24" y="66">How the gate decides</text><text class="hd" x="24" y="92">What does harness gate look at, and in what order do the four verdicts win?</text><text class="hd" x="348" y="114" text-anchor="middle">start</text><g class="me e-go" data-edge="0" data-from="read" data-to="bind" data-when="always" data-tx="348" data-ty="207"><path d="M348 186V228" marker-end="url(#map-gate-decision-mgo)"/></g><g class="me e-go" data-edge="1" data-from="bind" data-to="judge" data-when="always" data-tx="348" data-ty="313"><path d="M348 292V334" marker-end="url(#map-gate-decision-mgo)"/></g><g class="me e-go" data-edge="2" data-from="judge" data-to="decide" data-when="always" data-tx="348" data-ty="419"><path d="M348 398V440" marker-end="url(#map-gate-decision-mgo)"/></g><g class="me e-go" data-edge="3" data-from="decide" data-to="report" data-when="always" data-tx="348" data-ty="525"><path d="M348 504V546" marker-end="url(#map-gate-decision-mgo)"/></g><g class="me e-x" data-edge="4" data-from="report" data-to="END" data-when="invalid" data-tx="656.2499999999999" data-ty="566"><path d="M466 566H569.6999999999999" marker-end="url(#map-gate-decision-mx)"/><rect class="pl" x="476" y="557" width="61.699999999999996" height="18" rx="4"/><text class="lb" x="482" y="570">invalid</text><rect class="endp" x="571.6999999999999" y="555" width="169.1" height="22" rx="11"/><text class="endt" x="581.7" y="570">END · exit_3_invalid</text></g><g class="me e-x" data-edge="5" data-from="report" data-to="END" data-when="halt" data-tx="645.5999999999999" data-ty="596"><path d="M466 596H569.6999999999999" marker-end="url(#map-gate-decision-mx)"/><rect class="pl" x="476" y="587" width="40.4" height="18" rx="4"/><text class="lb" x="482" y="600">halt</text><rect class="endp" x="571.6999999999999" y="585" width="147.8" height="22" rx="11"/><text class="endt" x="581.7" y="600">END · exit_5_halt</text></g><g class="me e-x" data-edge="6" data-from="report" data-to="END" data-when="reject" data-tx="652.6999999999999" data-ty="626"><path d="M466 626H569.6999999999999" marker-end="url(#map-gate-decision-mx)"/><rect class="pl" x="476" y="617" width="54.599999999999994" height="18" rx="4"/><text class="lb" x="482" y="630">reject</text><rect class="endp" x="571.6999999999999" y="615" width="162" height="22" rx="11"/><text class="endt" x="581.7" y="630">END · exit_2_reject</text></g><g class="me e-ok" data-edge="7" data-from="report" data-to="END" data-when="commit" data-tx="652.6999999999999" data-ty="656"><path d="M466 656H569.6999999999999" marker-end="url(#map-gate-decision-mok)"/><rect class="pl" x="476" y="647" width="54.599999999999994" height="18" rx="4"/><text class="lb" x="482" y="660">commit</text><rect class="endp" x="571.6999999999999" y="645" width="162" height="22" rx="11"/><text class="endt" x="581.7" y="660">END · exit_0_commit</text></g><g class="mn" data-node="read" data-tx="348" data-ty="155"><rect class="pn" x="230" y="124" width="236" height="62" rx="6"/><g class="ic" transform="translate(242 139) scale(0.9)"><path d="M5 3v18M19 3v18M5 7h14M5 12h14M5 17h14M9.7 7v10M14.3 7v10"/></g><text class="tb" x="274" y="148">Read the inputs</text><text class="ts" x="274" y="165">the CLI</text><g class="bal"><circle cx="230" cy="124" r="11"/><text x="230" y="124" dy="0.36em">1</text></g><text class="ds" x="760.8" y="144">Contract, ledger, kept cases, quarantine,</text><text class="ds" x="760.8" y="160">settings and lock are read and checked.</text><text class="ds" x="760.8" y="176">Anything wrong is a refusal.</text></g><g class="mn" data-node="bind" data-tx="348" data-ty="261"><rect class="pn" x="230" y="230" width="236" height="62" rx="6"/><g class="ic" transform="translate(242 245) scale(0.9)"><path d="M5 3v18M19 3v18M5 7h14M5 12h14M5 17h14M9.7 7v10M14.3 7v10"/></g><text class="tb" x="274" y="254">Evidence for this code</text><text class="ts" x="274" y="271">the CLI</text><g class="bal"><circle cx="230" cy="230" r="11"/><text x="230" y="230" dy="0.36em">2</text></g><text class="ds" x="760.8" y="250">Only records made for the exact content of</text><text class="ds" x="760.8" y="266">the code now count. Retracted records are</text><text class="ds" x="760.8" y="282">dropped.</text></g><g class="mn" data-node="judge" data-tx="348" data-ty="367"><rect class="pn" x="230" y="336" width="236" height="62" rx="6"/><g class="ic" transform="translate(242 351) scale(0.9)"><path d="M5 3v18M19 3v18M5 7h14M5 12h14M5 17h14M9.7 7v10M14.3 7v10"/></g><text class="tb" x="274" y="360">Judge every obligation</text><text class="ts" x="274" y="377">the CLI</text><g class="bal"><circle cx="230" cy="336" r="11"/><text x="230" y="336" dy="0.36em">3</text></g><text class="ds" x="760.8" y="356">Each obligation and kept case is pass, fail,</text><text class="ds" x="760.8" y="372">hole or quarantined. A hole past its date</text><text class="ds" x="760.8" y="388">fails.</text></g><g class="mn" data-node="decide" data-tx="348" data-ty="473"><rect class="pn" x="230" y="442" width="236" height="62" rx="6"/><g class="ic" transform="translate(242 457) scale(0.9)"><path d="M5 3v18M19 3v18M5 7h14M5 12h14M5 17h14M9.7 7v10M14.3 7v10"/></g><text class="tb" x="274" y="466">Decide</text><text class="ts" x="274" y="483">the CLI · gate</text><g class="bal"><circle cx="230" cy="442" r="11"/><text x="230" y="442" dy="0.36em">4</text></g><text class="ds" x="760.8" y="462">A refusal makes it invalid. Else a failed</text><text class="ds" x="760.8" y="478">hard-stop claim halts. Else any failure</text><text class="ds" x="760.8" y="494">rejects. Else it commits.</text></g><g class="mn" data-node="report" data-tx="348" data-ty="611"><rect class="pn" x="230" y="548" width="236" height="126" rx="6"/><g class="ic" transform="translate(242 563) scale(0.9)"><path d="M5 3v18M19 3v18M5 7h14M5 12h14M5 17h14M9.7 7v10M14.3 7v10"/></g><text class="tb" x="274" y="572">Write the report</text><text class="ts" x="274" y="589">the CLI · side effect</text><g class="bal"><circle cx="230" cy="548" r="11"/><text x="230" y="548" dy="0.36em">5</text></g><text class="ds" x="760.8" y="568">GATE.md and gate.json: the verdict, what</text><text class="ds" x="760.8" y="584">failed, what is open, and what was not</text><text class="ds" x="760.8" y="600">established.</text></g><circle class="tok" r="8" cx="0" cy="0"/><text class="m" x="24" y="708">NAVY: ALWAYS GOES ON · GREEN: HOLDS, GO ON · BROWN: GO BACK, OR STOP · BRASS BOX: A PERSON</text><text class="m" x="24" y="728">COVERS SKILLS/TEST-HARNESS/SCRIPTS/LIB/GATE.MJS</text></svg>

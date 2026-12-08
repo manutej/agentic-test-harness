@@ -87,6 +87,21 @@ export function drawingCss(p, f, scope = "") {
     `${s} .s-in{color:${p.brass}}`,
     `${s} .s-ha{color:${p.ink}}`,
     `${s} .wm{fill:${p.ink};stroke:none}`,
+    `${s} .ds{font:400 12.5px ${f.body};fill:${p.ink}}`,
+    `${s} .me path{fill:none;stroke-width:1.75}`,
+    `${s} .me .lb{font:600 11.5px ${f.mono}}`,
+    `${s} .me .pl{fill:${p.paper};stroke:none}`,
+    `${s} .e-go path{stroke:${p.ink}}`,
+    `${s} .e-go .lb{fill:${p.ink}}`,
+    `${s} .e-ok path{stroke:${p.ok}}`,
+    `${s} .e-ok .lb{fill:${p.ok}}`,
+    `${s} .e-x path{stroke:${p.red}}`,
+    `${s} .e-x .lb{fill:${p.red}}`,
+    `${s} .aho{fill:${p.ok};stroke:none}`,
+    `${s} .ahr{fill:${p.red};stroke:none}`,
+    `${s} .endp{fill:${p.ink};stroke:none}`,
+    `${s} .endt{font:600 11px ${f.mono};fill:${p.paper}}`,
+    `${s} .tok{fill:${p.brass};stroke:${p.paper};stroke-width:2.5;opacity:0}`,
   ].join("\n");
 }
 
@@ -157,6 +172,8 @@ export const ICONS = {
 
 /** An icon inside a drawing. @param {string} name @param {number} x @param {number} y @param {number} [size] */
 const icon = (name, x, y, size = 24) => `<g class="ic" transform="translate(${n(x)} ${n(y)}) scale(${n(size / 24)})">${ICONS[name].d}</g>`;
+
+export { balloon, text, icon };
 
 /** An icon for the page's own text. @param {string} name @param {number} [size] */
 export const iconHtml = (name, size = 20) => `<svg class="dw ico" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><g class="ic">${ICONS[name].d}</g></svg>`;

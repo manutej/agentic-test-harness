@@ -1,0 +1,116 @@
+// @ts-check
+// Maps: every key skill, workflow and pipeline has a diagram that is drawn from data and bound to its source.
+// Laws MP1 to MP9 (docs/ONTOLOGY.md). The same five questions a person asks of a map before running it.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { mapSvg } from "../tools/docs/map-draw.mjs";
+import { walkMap } from "../tools/docs/map-walk.mjs";
+import { digestOf, loadMaps, mapProblems, problems, touched } from "../tools/maps.mjs";
+
+/** A small sound map: ask, decide, write. @returns {any} */
+const sound = () => ({ format: "ath-map/v1", name: "tiny", kind: "workflow", title: "Tiny", question: "?", covers: [{ file: "src.md" }], seen: { digest: "", by: "" }, start: "work",
+  nodes: [{ name: "work", label: "Work", who: "agent", does: "Do the work." }, { name: "ask", label: "Ask", who: "person", does: "A person decides.", gate: true }, { name: "write", label: "Write", who: "tools", does: "Write it down.", effect: true }],
+  edges: [{ from: "work", to: "ask", when: "always" }, { from: "ask", to: "write", when: "approved" }, { from: "ask", to: "work", when: "rejected" }, { from: "ask", to: "END", when: "waiting", stop: "awaiting_human" }, { from: "write", to: "END", when: "always", stop: "done_written" }],
+  walks: [{ name: "yes", takes: ["approved"], ends: "done_written" }, { name: "no, then yes", takes: ["rejected", "approved"], ends: "done_written" }, { name: "nobody", takes: ["waiting"], ends: "awaiting_human" }] });
+/** @param {(m: any) => void} change @param {RegExp} law */
+const breaks = (change, law) => { const m = sound(); change(m); const p = mapProblems(m); assert.ok(p.some((x) => law.test(x)), `expected ${law}, got: ${p.join(" | ") || "no problem"}`); };
+
+test("MP1 to MP7: the sound example holds, and so does every map in this repository", () => {
+  assert.deepEqual(mapProblems(sound()), []);
+  const maps = loadMaps();
+  assert.ok(maps.length >= 5);
+  for (const m of maps) assert.deepEqual(mapProblems(m), [], m.name);
+});
+
+test("MP1: a line to a step that does not exist, a line without a condition, and a way out without a stop reason are named", () => {
+  breaks((m) => { m.edges[0].to = "nowhere"; }, /^MP1 .*nowhere/);
+  breaks((m) => { m.edges[1].when = ""; }, /^MP1 .*no condition/);
+  breaks((m) => { delete m.edges[4].stop; }, /^MP1 .*stop reason/);
+  breaks((m) => { m.nodes[0].who = "robot"; }, /^MP1 .*who/);
+});
+
+test("MP2: a step nobody reaches, and a step the run can never leave", () => {
+  breaks((m) => { m.nodes.push({ name: "orphan", label: "Orphan", who: "agent", does: "Never reached." }); m.edges.push({ from: "orphan", to: "END", when: "always", stop: "x" }); }, /^MP2 step orphan is never reached/);
+  breaks((m) => { m.edges = m.edges.filter((/** @type {any} */ e) => e.from !== "write"); m.edges.push({ from: "write", to: "write", when: "again" }); }, /^MP2 from step write the run can never end/);
+});
+
+test("MP3: the first line that holds wins, so always comes last and no condition is listed twice", () => {
+  breaks((m) => { m.edges.splice(1, 0, { from: "ask", to: "write", when: "always" }); }, /^MP3 step ask: the line marked always is not last/);
+  breaks((m) => { m.edges[2].when = "approved"; }, /^MP3 step ask lists a condition twice/);
+});
+
+test("MP4: a way back without a condition never leaves the loop", () => {
+  breaks((m) => { m.edges = [{ from: "work", to: "ask", when: "always" }, { from: "ask", to: "work", when: "always" }, { from: "write", to: "END", when: "always", stop: "done" }]; m.nodes[1].who = "agent"; }, /^MP4 step (work|ask) sits on a loop/);
+});
+
+test("MP5: a step that asks a person needs a line for nobody answering", () => {
+  breaks((m) => { m.edges = m.edges.filter((/** @type {any} */ e) => e.when !== "waiting"); }, /^MP5 step ask asks a person/);
+});
+
+test("MP6: nothing with a side effect before the gate, and no side effect twice unless it is safe to repeat", () => {
+  breaks((m) => { m.edges.unshift({ from: "work", to: "write", when: "in_a_hurry" }); }, /^MP6 step write has a side effect and can be reached without passing a gate/);
+  breaks((m) => { m.edges[4] = { from: "write", to: "work", when: "more" }; m.edges.push({ from: "write", to: "END", when: "always", stop: "done_written" }); }, /^MP6 step write has a side effect and can run twice/);
+  const m = sound(); m.edges[4] = { from: "write", to: "work", when: "more" }; m.edges.push({ from: "write", to: "END", when: "always", stop: "done_written" }); m.nodes[2].repeatable = true;
+  assert.ok(!mapProblems(m).some((x) => /^MP6/.test(x)), "marked repeatable, it may");
+});
+
+test("MP7: a walk ends where it says, uses every answer, and the walks together take every line", () => {
+  breaks((m) => { m.walks[0].ends = "somewhere_else"; }, /^MP7 walk "yes" ends done_written, not somewhere_else/);
+  breaks((m) => { m.walks[0].takes = ["approved", "approved"]; }, /^MP7 walk "yes": .*answers left over/);
+  breaks((m) => { m.walks.pop(); }, /^MP7 no walk takes the line ask to END \(waiting\)/);
+  const r = walkMap(sound(), ["rejected", "approved"]);
+  assert.deepEqual(r.frames.filter((f) => f.kind === "node").map((f) => f.node), ["work", "ask", "work", "ask", "write"]);
+  assert.equal(r.reason, "done_written");
+});
+
+test("MP8: when the text a map covers changes, the map is stale until someone re-reads and confirms it; a section is watched alone", () => {
+  const root = mkdtempSync(join(tmpdir(), "ath-maps-"));
+  mkdirSync(join(root, "maps"));
+  writeFileSync(join(root, "src.md"), "# Title\n\nintro\n\n## Steps\n\n1. work\n2. ask\n\n## Other\n\nnotes\n");
+  writeFileSync(join(root, "maps", "index.json"), JSON.stringify({ format: "ath-maps/v1", key: [], exempt: [] }));
+  const m = sound(); m.covers = [{ file: "src.md", section: "## Steps" }];
+  const save = () => writeFileSync(join(root, "maps", "tiny.json"), JSON.stringify(m));
+  save();
+  assert.ok(problems(root).some((p) => /MP8 src\.md changed since this map was last confirmed/.test(p)), "never confirmed");
+  m.seen = { digest: digestOf(m, root), by: "a reader" }; save();
+  assert.deepEqual(problems(root), []);
+  writeFileSync(join(root, "src.md"), readFileSync(join(root, "src.md"), "utf8").replace("notes", "other notes"));
+  assert.deepEqual(problems(root), [], "another section changed: this map is not disturbed");
+  writeFileSync(join(root, "src.md"), readFileSync(join(root, "src.md"), "utf8").replace("2. ask", "2. ask\n3. write"));
+  const stale = problems(root);
+  assert.ok(stale.length === 1 && /tiny: MP8 .*confirm tiny --by/.test(stale[0]), stale.join(" | "));
+  m.seen = { digest: digestOf(m, root), by: "" }; save();
+  assert.ok(problems(root).some((p) => /MP8 nobody is named/.test(p)));
+});
+
+test("MP9: a key file with no map is named; an exemption needs a reason; this repository covers every key file", () => {
+  const root = mkdtempSync(join(tmpdir(), "ath-maps-"));
+  spawnSync("git", ["init", "-q"], { cwd: root });
+  for (const f of ["maps/x", ".github/workflows/x", "skills/demo/x"]) mkdirSync(dirname(join(root, f)), { recursive: true });
+  writeFileSync(join(root, ".github", "workflows", "deploy.yml"), "name: deploy\n");
+  writeFileSync(join(root, "skills", "demo", "SKILL.md"), "---\nname: demo\n---\n");
+  /** @param {any[]} exempt */
+  const index = (exempt) => writeFileSync(join(root, "maps", "index.json"), JSON.stringify({ format: "ath-maps/v1", key: ["skills/*/SKILL.md", ".github/workflows/*.yml"], exempt }));
+  index([]);
+  const p = problems(root);
+  assert.ok(p.some((x) => /^MP9 \.github\/workflows\/deploy\.yml is a key file/.test(x)) && p.some((x) => /^MP9 skills\/demo\/SKILL\.md is a key file/.test(x)), p.join(" | "));
+  index([{ file: ".github/workflows/deploy.yml", reason: "" }, { file: "skills/demo/SKILL.md", reason: "A stub with one step: nothing to walk." }]);
+  assert.deepEqual(problems(root), ["MP9 .github/workflows/deploy.yml is exempt without a reason"]);
+  assert.deepEqual(problems(), [], "this repository: every law, every digest, every key file");
+});
+
+test("MP7, MP8: the drawing shows every step and every line of its map, and a commit that changes a covered file touches that map", () => {
+  for (const m of loadMaps()) {
+    const svg = mapSvg(m).markup;
+    assert.deepEqual([...svg.matchAll(/class="mn" data-node="([^"]+)"/g)].map((x) => x[1]), m.nodes.map((n) => n.name), m.name);
+    assert.deepEqual([...svg.matchAll(/data-from="([^"]+)" data-to="([^"]+)" data-when="([^"]+)"/g)].map((x) => x.slice(1).join(">")), m.edges.map((e) => [e.from, e.to, e.when].join(">")), m.name);
+    for (const e of m.edges) if (e.stop) assert.ok(svg.includes(`END · ${e.stop}`), `${m.name}: ${e.stop}`);
+  }
+  assert.deepEqual(touched(["skills/test-harness/SKILL.md", "README.md"]).map((m) => m.name), ["the-loop"]);
+  assert.deepEqual(touched(["maps/ci-gate.json"]).map((m) => m.name), ["ci-gate"]);
+  assert.deepEqual(touched(["docs/guide.html"]), []);
+});

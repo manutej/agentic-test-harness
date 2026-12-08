@@ -1,0 +1,206 @@
+{
+  "format": "ath-map/v1",
+  "name": "maps-on-commit",
+  "kind": "workflow",
+  "title": "Maps on every commit",
+  "question": "What happens to the diagrams when somebody commits?",
+  "covers": [
+    {
+      "file": "tools/maps.mjs"
+    },
+    {
+      "file": "tools/hooks/pre-commit"
+    },
+    {
+      "file": "tools/hooks/prepare-commit-msg"
+    }
+  ],
+  "seen": {
+    "digest": "2c2f4b28fc9e77db",
+    "by": "Claude Fable 5.2 (author of the map; not yet read by a person)"
+  },
+  "start": "edit",
+  "nodes": [
+    {
+      "name": "edit",
+      "label": "Change something",
+      "who": "agent",
+      "does": "A commit is being made. It may change a skill, a workflow, a pipeline, or nothing that has a map."
+    },
+    {
+      "name": "check",
+      "label": "Check the maps",
+      "who": "tools",
+      "does": "The pre-commit hook runs maps check: the nine laws, and each map's digest against the text it covers.",
+      "gate": true
+    },
+    {
+      "name": "reread",
+      "label": "Re-read the map",
+      "who": "agent",
+      "does": "Open the map beside the changed source. Did a step, a line or a condition change?"
+    },
+    {
+      "name": "redraw",
+      "label": "Edit the map",
+      "who": "agent",
+      "does": "Change steps, lines and walks in maps/<name>.json until they say what the source now does."
+    },
+    {
+      "name": "confirm",
+      "label": "Confirm",
+      "who": "agent",
+      "does": "maps confirm stamps the new digest and the name of whoever re-read the map."
+    },
+    {
+      "name": "build",
+      "label": "Draw",
+      "who": "tools",
+      "does": "npm run docs redraws every SVG, every walkable block and the README section from the maps."
+    },
+    {
+      "name": "commit",
+      "label": "Commit",
+      "who": "tools",
+      "does": "The commit goes in. A second hook adds a Maps: line naming every map it touches.",
+      "effect": true
+    },
+    {
+      "name": "ci",
+      "label": "CI repeats it",
+      "who": "ci",
+      "does": "CI runs the same check on a clean checkout and shows the touched drawings in the job summary."
+    }
+  ],
+  "edges": [
+    {
+      "from": "edit",
+      "to": "check",
+      "when": "always"
+    },
+    {
+      "from": "check",
+      "to": "commit",
+      "when": "maps_hold",
+      "tone": "ok"
+    },
+    {
+      "from": "check",
+      "to": "reread",
+      "when": "source_changed",
+      "tone": "stop"
+    },
+    {
+      "from": "check",
+      "to": "redraw",
+      "when": "law_broken",
+      "tone": "stop"
+    },
+    {
+      "from": "check",
+      "to": "build",
+      "when": "drawing_stale",
+      "tone": "stop"
+    },
+    {
+      "from": "reread",
+      "to": "confirm",
+      "when": "still_true"
+    },
+    {
+      "from": "reread",
+      "to": "redraw",
+      "when": "no_longer_true",
+      "tone": "stop"
+    },
+    {
+      "from": "redraw",
+      "to": "confirm",
+      "when": "always"
+    },
+    {
+      "from": "confirm",
+      "to": "build",
+      "when": "always"
+    },
+    {
+      "from": "build",
+      "to": "check",
+      "when": "always"
+    },
+    {
+      "from": "commit",
+      "to": "ci",
+      "when": "always"
+    },
+    {
+      "from": "ci",
+      "to": "END",
+      "when": "ci_green",
+      "stop": "mapped_and_merged",
+      "tone": "ok"
+    },
+    {
+      "from": "ci",
+      "to": "END",
+      "when": "ci_red",
+      "stop": "ci_refused"
+    }
+  ],
+  "walks": [
+    {
+      "name": "Nothing mapped changed",
+      "takes": [
+        "maps_hold",
+        "ci_green"
+      ],
+      "ends": "mapped_and_merged"
+    },
+    {
+      "name": "The source changed, the map is still true",
+      "takes": [
+        "source_changed",
+        "still_true",
+        "maps_hold",
+        "ci_green"
+      ],
+      "ends": "mapped_and_merged"
+    },
+    {
+      "name": "A step changed",
+      "takes": [
+        "source_changed",
+        "no_longer_true",
+        "maps_hold",
+        "ci_green"
+      ],
+      "ends": "mapped_and_merged"
+    },
+    {
+      "name": "A new pipeline has no map",
+      "takes": [
+        "law_broken",
+        "maps_hold",
+        "ci_green"
+      ],
+      "ends": "mapped_and_merged"
+    },
+    {
+      "name": "Only the drawing is old",
+      "takes": [
+        "drawing_stale",
+        "maps_hold",
+        "ci_green"
+      ],
+      "ends": "mapped_and_merged"
+    },
+    {
+      "name": "CI disagrees with the laptop",
+      "takes": [
+        "maps_hold",
+        "ci_red"
+      ],
+      "ends": "ci_refused"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+/* a walkable map: the drawing, and beside it the walks */
+.ath-map{margin:0;display:grid;gap:14px;align-items:start;border:1.5px solid var(--ink);background:var(--paper);color:var(--ink);padding:14px;font:400 15px/1.5 var(--body)}
+@media(min-width:1100px){.ath-map{grid-template-columns:minmax(0,1fr) 290px}}
+.ath-map .scroll{overflow-x:auto;min-width:0}
+.ath-map svg{display:block;width:100%;min-width:760px;height:auto}
+.ath-map svg.walk .mn,.ath-map svg.walk .me{opacity:.26}
+.ath-map svg.walk .seen,.ath-map svg.walk .now{opacity:1}
+.ath-map svg .now :is(.pa,.pn,.bp){stroke:var(--brass);stroke-width:3}
+.ath-map svg .me.seen path{stroke-width:3}
+@media (prefers-reduced-motion:no-preference){.ath-map .tok{transition:transform .4s ease,opacity .2s}.ath-map .mn,.ath-map .me{transition:opacity .25s}}
+.am-ui{display:flex;flex-direction:column;gap:10px;min-width:0}
+@media(min-width:1100px){.am-ui{position:sticky;top:72px}}
+.am-h{margin:0;font:500 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink2)}
+.am-walks{display:flex;flex-direction:column;gap:4px;counter-reset:w}
+.am-walks button{counter-increment:w;text-align:left;font:500 13.5px/1.3 var(--body);padding:8px 10px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);cursor:pointer}
+.am-walks button::before{content:counter(w) ". ";font:600 12px var(--mono);color:var(--ink2)}
+.am-walks button[aria-pressed=true]{border-color:var(--ink);background:var(--panel);box-shadow:inset 3px 0 0 var(--brass)}
+.am-ctl{display:flex;gap:6px;flex-wrap:wrap}
+.am-ctl button{font:500 11.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:9px 11px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+.am-ctl button.pri{background:var(--ink);color:var(--paper)}
+.am-ctl button:disabled{opacity:.4;cursor:default}
+.am-ui button:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.am-out{border:1px dashed var(--rule);padding:10px;min-height:104px;display:flex;flex-direction:column;gap:6px}
+.am-out p{margin:0}
+.am-say{font-size:14.5px}
+.am-tr{font:400 12px/1.5 var(--mono);color:var(--ink2);word-break:break-all}

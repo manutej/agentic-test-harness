@@ -1,0 +1,109 @@
+# Maps: the protocol
+
+If it has steps, it has a map. If it changed, so did the map.
+
+A diagram is a claim about the code. Drawn by hand, it is true on the day it is drawn and nobody knows for how long
+after. So this repository treats a diagram the way the harness treats a test: it is written as data, generated from
+that data, bound to the exact text it describes, and checked on every commit.
+
+Walk the maps in [`maps.html`](maps.html). The drawings are in [`assets/maps/`](assets/maps/), the blocks to paste
+into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps/).
+
+## The protocol, in order
+
+1. **Every key skill, workflow and pipeline has a map.** `maps/index.json` lists which files are key
+   (`skills/*/SKILL.md`, `.github/workflows/*.yml`, `skills/*/assets/*.yml`) and which are exempt, each with a reason.
+2. **The drawing is made from the map, never by hand.** `npm run docs` draws each map three ways: an SVG for
+   Markdown, a walkable block for a page, and a section of the README. A test fails while any of them is stale.
+3. **A map names the text it describes and carries its digest.** `covers` lists files, or one section of a file.
+4. **Nine laws are checked on every map.** They are listed below.
+5. **On every commit, the hook checks first.** The commit is refused while a map disagrees with its source.
+6. **Re-read, then edit or confirm.** Whoever re-reads the map puts their name on it.
+7. **CI repeats it** on a clean checkout, and shows the reviewer the drawing of every map the change touches.
+
+## A map, field by field
+
+```json
+{
+  "format": "ath-map/v1",
+  "name": "the-loop",
+  "kind": "skill",
+  "title": "The loop: one story, nine steps",
+  "question": "What does an agent do, in what order, and where does it have to stop?",
+  "covers": [{ "file": "skills/test-harness/SKILL.md", "section": "## The loop" }],
+  "seen": { "digest": "…", "by": "who re-read it" },
+  "start": "frame",
+  "nodes": [{ "name": "sign", "label": "Stop for a person", "who": "person", "does": "A person reads the contract and signs it." }],
+  "edges": [{ "from": "sign", "to": "write", "when": "signed" },
+            { "from": "sign", "to": "END", "when": "waiting", "stop": "awaiting_signature" }],
+  "walks": [{ "name": "Nobody signs", "takes": ["waiting"], "ends": "awaiting_signature" }]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `kind` | `skill`, `workflow` or `pipeline`. |
+| `covers` | The text this map describes: whole files, or one Markdown section named by its heading line. |
+| `seen` | The digest of that text when the map was last read against it, and who read it. Written by `confirm`. |
+| `nodes` | The steps, in the order they are drawn. `who` is `agent`, `person`, `tools`, `cli` or `ci`. Mark a step `"gate": true` if it decides, `"effect": true` if it changes something outside the run. |
+| `edges` | The lines, in the order they are tried: the first whose condition holds is taken. A line to `END` names its `stop` reason. `always` is drawn without a label. |
+| `walks` | Named runs through the map. `takes` lists the condition that holds at each step with a choice. |
+
+## The nine laws
+
+| Law | What must hold |
+|---|---|
+| MP1 | Well formed: named steps, lines between real steps, a condition on every line, a stop reason on every line to END. |
+| MP2 | Every step can be reached, and from every step the run can end. |
+| MP3 | The first line that holds wins: `always` comes last and alone; no condition is listed twice at one step. |
+| MP4 | Every way back carries a condition that can turn false: no loop is made of `always` lines alone. |
+| MP5 | A step that asks a person has a line for `waiting`: nobody answered. |
+| MP6 | A step with a side effect cannot be reached without passing a gate, and cannot run twice unless marked `repeatable`. |
+| MP7 | Every walk ends where it says and uses every answer. Together the walks take every line. |
+| MP8 | The map's digest equals the digest of the text it covers, and somebody is named as having confirmed it. |
+| MP9 | Every key file is covered by a map, or exempt with a reason. |
+
+## On every commit
+
+Install the hooks once per clone:
+
+```bash
+npm run hooks        # git config core.hooksPath tools/hooks
+```
+
+1. `pre-commit` runs `node tools/maps.mjs check` and `node tools/build-docs.mjs --check`.
+2. `prepare-commit-msg` adds a line such as `Maps: the-loop, ci-gate` naming every map the commit touches.
+
+When the first hook refuses, the message says which of three things happened:
+
+1. **The source changed** (MP8). Open `maps/<name>.json` beside the changed text.
+   1. It still does what the map says: `node tools/maps.mjs confirm <name> --by "your name"`.
+   2. A step, a line or a condition changed: edit the map, then confirm.
+2. **A law is broken** (MP1 to MP7, MP9). Fix the map, or add the missing one, then confirm.
+3. **A drawing is stale.** Run `npm run docs`.
+
+After any of them: `npm run docs`, then commit again.
+
+## Add a map
+
+1. Write `maps/<name>.json`: the steps first, then the lines, then one walk for each way the run can end.
+2. Point `covers` at the narrowest text that defines the steps. One section is better than a whole file.
+3. `node tools/maps.mjs check` and fix what it names. A label that does not fit the drawing is named too.
+4. `node tools/maps.mjs confirm <name> --by "your name"`, then `npm run docs`.
+5. Open `docs/maps.html`, walk every walk, and read the drawing as a stranger would.
+
+## Use a drawing
+
+1. **In Markdown.** `<img src="docs/assets/maps/<name>.svg" width="100%" alt="…">`. GitHub runs no script in a README,
+   so a README gets the picture. It follows the reader's light or dark setting.
+2. **In a page or a slide.** Paste `docs/blocks/<name>.html`. It carries its own styles, the drawing, the data and
+   the script that walks it. `window.__AUDIT_maps()` in the console checks the drawing on screen against its data.
+3. **In a review.** The CI job summary shows the drawing of every map the change touches.
+
+## What this does not show
+
+1. A matching digest means the source has not changed since someone read the map. It does not mean the map is right.
+2. Confirming is a statement by the person named. Nothing proves they read it.
+3. A map covers the text its author chose. A step that lives in another file is not watched.
+4. The five maps here were written and confirmed by the agent that built them. A person should read each one and
+   confirm it under their own name.

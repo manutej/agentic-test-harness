@@ -31,6 +31,9 @@ Added after a re-check against GitHub Copilot's documentation, before the first 
 - `assets/copilot-setup-steps.yml` for the Copilot cloud agent; the Copilot section of `references/09-ci-and-agents.md`
   rewritten from GitHub's documentation; a test holds the published frontmatter rules.
 
+- Maps: one diagram for every key skill, workflow and pipeline, written as data in `maps/`, drawn by `npm run docs`
+  (SVG, a walkable block, `docs/maps.html`, a section of the README), bound to the text it describes by a digest,
+  and checked by nine laws (MP1 to MP9) on every commit and in CI. Protocol: `docs/MAPS.md`.
 - An interactive showcase, `docs/index.html`: seven example cases replayed from real runs of the CLI, recorded by
   `npm run demo` and re-run by a test; a switchboard of who does what; an honest "is it for you".
   New examples: `examples/day-one-python/` and a real failing report for the planted bug.

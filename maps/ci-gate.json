@@ -1,0 +1,196 @@
+{
+  "format": "ath-map/v1",
+  "name": "ci-gate",
+  "kind": "pipeline",
+  "title": "The gate in your CI",
+  "question": "What does the workflow you copy into your repository do on every pull request?",
+  "covers": [
+    {
+      "file": "skills/test-harness/assets/ci-github-actions.yml"
+    }
+  ],
+  "seen": {
+    "digest": "b1a79a5864603506",
+    "by": "Claude Fable 5.2 (author of the map; not yet read by a person)"
+  },
+  "start": "checkout",
+  "nodes": [
+    {
+      "name": "checkout",
+      "label": "Check out and install",
+      "who": "ci",
+      "does": "A clean checkout on a runner, with Node and the team's own test tools."
+    },
+    {
+      "name": "empty",
+      "label": "Empty the report folder",
+      "who": "ci",
+      "does": "Yesterday's report must not be found. The folder is deleted and made again."
+    },
+    {
+      "name": "test",
+      "label": "Run the tests",
+      "who": "tools",
+      "does": "pytest or Maven runs. A failing test does not stop the job: failures are recorded, not hidden."
+    },
+    {
+      "name": "report",
+      "label": "Was a report written?",
+      "who": "ci",
+      "does": "The test tool must have written a report in this job, or nothing was tested."
+    },
+    {
+      "name": "record",
+      "label": "Record",
+      "who": "cli",
+      "does": "The CLI stores what the report says, bound to the code, with the author of the change."
+    },
+    {
+      "name": "lock",
+      "label": "Check the lock",
+      "who": "cli",
+      "does": "Did the contract, the settings, the kept cases or the packs drift since the lock was made?"
+    },
+    {
+      "name": "gate",
+      "label": "Gate",
+      "who": "cli",
+      "does": "One process and one exit code. Never pass --rev or --as-of to this command.",
+      "gate": true
+    },
+    {
+      "name": "publish",
+      "label": "Publish the report",
+      "who": "ci",
+      "does": "GATE.md goes into the job summary and is kept as an artifact, whatever the verdict.",
+      "effect": true
+    }
+  ],
+  "edges": [
+    {
+      "from": "checkout",
+      "to": "empty",
+      "when": "always"
+    },
+    {
+      "from": "empty",
+      "to": "test",
+      "when": "always"
+    },
+    {
+      "from": "test",
+      "to": "report",
+      "when": "always"
+    },
+    {
+      "from": "report",
+      "to": "record",
+      "when": "report_exists"
+    },
+    {
+      "from": "report",
+      "to": "END",
+      "when": "no_report",
+      "stop": "job_red_no_report"
+    },
+    {
+      "from": "record",
+      "to": "lock",
+      "when": "always"
+    },
+    {
+      "from": "lock",
+      "to": "gate",
+      "when": "lock_holds"
+    },
+    {
+      "from": "lock",
+      "to": "END",
+      "when": "drifted",
+      "stop": "job_red_lock_drift"
+    },
+    {
+      "from": "gate",
+      "to": "publish",
+      "when": "always"
+    },
+    {
+      "from": "publish",
+      "to": "END",
+      "when": "commit",
+      "stop": "job_green",
+      "tone": "ok"
+    },
+    {
+      "from": "publish",
+      "to": "END",
+      "when": "reject",
+      "stop": "job_red_reject"
+    },
+    {
+      "from": "publish",
+      "to": "END",
+      "when": "invalid",
+      "stop": "job_red_invalid"
+    },
+    {
+      "from": "publish",
+      "to": "END",
+      "when": "halt",
+      "stop": "job_red_halt"
+    }
+  ],
+  "walks": [
+    {
+      "name": "A green pull request",
+      "takes": [
+        "report_exists",
+        "lock_holds",
+        "commit"
+      ],
+      "ends": "job_green"
+    },
+    {
+      "name": "The test tool wrote nothing",
+      "takes": [
+        "no_report"
+      ],
+      "ends": "job_red_no_report"
+    },
+    {
+      "name": "Someone relaxed the settings",
+      "takes": [
+        "report_exists",
+        "drifted"
+      ],
+      "ends": "job_red_lock_drift"
+    },
+    {
+      "name": "A check fails",
+      "takes": [
+        "report_exists",
+        "lock_holds",
+        "reject"
+      ],
+      "ends": "job_red_reject"
+    },
+    {
+      "name": "The contract is unsigned",
+      "takes": [
+        "report_exists",
+        "lock_holds",
+        "invalid"
+      ],
+      "ends": "job_red_invalid"
+    },
+    {
+      "name": "A hard-stop claim fails",
+      "takes": [
+        "report_exists",
+        "lock_holds",
+        "halt"
+      ],
+      "ends": "job_red_halt"
+    }
+  ]
+}

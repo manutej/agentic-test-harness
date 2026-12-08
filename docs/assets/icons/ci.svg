@@ -45,6 +45,21 @@
 .dw .s-in{color:#8F5508}
 .dw .s-ha{color:#1B2E72}
 .dw .wm{fill:#1B2E72;stroke:none}
+.dw .ds{font:400 12.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#1B2E72}
+.dw .me path{fill:none;stroke-width:1.75}
+.dw .me .lb{font:600 11.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+.dw .me .pl{fill:#EEF2F8;stroke:none}
+.dw .e-go path{stroke:#1B2E72}
+.dw .e-go .lb{fill:#1B2E72}
+.dw .e-ok path{stroke:#1E6B4C}
+.dw .e-ok .lb{fill:#1E6B4C}
+.dw .e-x path{stroke:#BE381E}
+.dw .e-x .lb{fill:#BE381E}
+.dw .aho{fill:#1E6B4C;stroke:none}
+.dw .ahr{fill:#BE381E;stroke:none}
+.dw .endp{fill:#1B2E72;stroke:none}
+.dw .endt{font:600 11px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#EEF2F8}
+.dw .tok{fill:#8F5508;stroke:#EEF2F8;stroke-width:2.5;opacity:0}
 @media (prefers-color-scheme:dark){
 .dw{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
 .dw .sheet{fill:#0A2152;stroke:#E7EFFF;stroke-width:1.5}
@@ -93,4 +108,19 @@
 .dw .s-in{color:#F3BD58}
 .dw .s-ha{color:#E7EFFF}
 .dw .wm{fill:#E7EFFF;stroke:none}
+.dw .ds{font:400 12.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#E7EFFF}
+.dw .me path{fill:none;stroke-width:1.75}
+.dw .me .lb{font:600 11.5px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+.dw .me .pl{fill:#0A2152;stroke:none}
+.dw .e-go path{stroke:#E7EFFF}
+.dw .e-go .lb{fill:#E7EFFF}
+.dw .e-ok path{stroke:#86DDB0}
+.dw .e-ok .lb{fill:#86DDB0}
+.dw .e-x path{stroke:#FF977C}
+.dw .e-x .lb{fill:#FF977C}
+.dw .aho{fill:#86DDB0;stroke:none}
+.dw .ahr{fill:#FF977C;stroke:none}
+.dw .endp{fill:#E7EFFF;stroke:none}
+.dw .endt{font:600 11px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;fill:#0A2152}
+.dw .tok{fill:#F3BD58;stroke:#0A2152;stroke-width:2.5;opacity:0}
 }</style><defs><marker id="i-ci-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="ah" d="M0 1.2L10 5L0 8.8z"/></marker><marker id="i-ci-ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ahb" d="M0 1.2L10 5L0 8.8z"/></marker><pattern id="i-ci-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hl" x1="0" y1="0" x2="0" y2="7"/></pattern></defs><g class="ic"><path d="M4 12a8 8 0 0113.7-5.7L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 01-13.7 5.7L4 15.5M4 20v-4.5h4.5"/></g></svg>

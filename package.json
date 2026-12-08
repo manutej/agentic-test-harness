@@ -35,6 +35,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "example": "node tools/example.mjs",
     "docs": "node tools/build-docs.mjs",
+    "maps": "node tools/maps.mjs check",
+    "hooks": "git config core.hooksPath tools/hooks",
     "demo": "node tools/build-demo.mjs && node tools/build-docs.mjs",
     "check": "npm run typecheck && npm test && npm run example"
   },

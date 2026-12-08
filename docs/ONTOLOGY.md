@@ -162,6 +162,23 @@ Harness                                   global laws G1-G7
 | X10 | From any folder inside the project, a command finds it by walking up to the nearest `.harness/`. `init` creates the harness at the top of the repository, wherever it is typed (`--here`: in this folder). | example | `tests/cli.test.mjs` |
 | LK1 | Once a lock exists, every append moves its anchor: removing records afterwards leaves the lock pointing at a record that is gone. | example | `tests/cli.test.mjs` |
 
+## Maps
+
+A map is a diagram of a skill, a workflow or a pipeline, written as data in `maps/` and drawn by `npm run docs`.
+The protocol is in [`MAPS.md`](MAPS.md).
+
+| Law | Statement | Tier | Test |
+|---|---|---|---|
+| MP1 | A map is well formed: named steps, lines between real steps, a condition on every line, a stop reason on every line to END. | example | `tests/maps.test.mjs` |
+| MP2 | Every step can be reached, and from every step the run can end. | example | `tests/maps.test.mjs` |
+| MP3 | The first line that holds wins: `always` comes last and alone, and no condition is listed twice at one step. | example | `tests/maps.test.mjs` |
+| MP4 | Every way back carries a condition that can turn false: no loop is made of `always` lines alone. | example | `tests/maps.test.mjs` |
+| MP5 | A step that asks a person has a line for `waiting`: nobody answered. | example | `tests/maps.test.mjs` |
+| MP6 | A step with a side effect cannot be reached without passing a gate, and cannot run twice unless marked repeatable. | example | `tests/maps.test.mjs` |
+| MP7 | Every walk ends where it says and uses every answer; together the walks take every line; the drawing shows every step and line. | example | `tests/maps.test.mjs` |
+| MP8 | A map carries the digest of the text it covers and the name of who confirmed it; when that text changes the map is stale. | example | `tests/maps.test.mjs` |
+| MP9 | Every key file is covered by a map, or exempt with a reason. | example | `tests/maps.test.mjs` |
+
 ## Holes
 
 Stated the way the harness asks its users to state them.

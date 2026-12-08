@@ -1,0 +1,5 @@
+#!/bin/sh
+# Maps protocol: a commit does not go in while a map disagrees with what it describes,
+# or while a drawing is older than its map. Install once per clone: npm run hooks
+node tools/maps.mjs check || exit 1
+node tools/build-docs.mjs --check || exit 1
