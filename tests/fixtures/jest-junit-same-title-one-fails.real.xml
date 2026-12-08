@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="3" failures="1" errors="0" time="0.287">
+  <testsuite name="undefined" errors="0" failures="1" skipped="0" timestamp="2026-12-08T21:47:05" time="0.195" tests="3">
+    <testcase classname=" [C1.a] adds" name=" [C1.a] adds" time="0.003">
+    </testcase>
+    <testcase classname=" [C1.a] adds" name=" [C1.a] adds" time="0.002">
+      <failure>Error: expect(received).toBe(expected) // Object.is equality
+
+Expected: 5
+Received: 4
+    at toBe (/tmp/e2/js/jt/j3.test.js:1:77)
+    at Object.&lt;anonymous&gt; (/tmp/e2/js/node_modules/jest-each/build/index.js:80:140)
+    at Promise.finally.completed (/tmp/e2/js/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/tmp/e2/js/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/tmp/e2/js/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at _runTestInContext (/tmp/e2/js/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/tmp/e2/js/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/tmp/e2/js/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/tmp/e2/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/tmp/e2/js/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/tmp/e2/js/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/tmp/e2/js/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/tmp/e2/js/node_modules/jest-runner/build/index.js:247:16)
+    at runTest (/tmp/e2/js/node_modules/jest-runner/build/index.js:315:7)</failure>
+    </testcase>
+    <testcase classname=" [C3.a] divides" name=" [C3.a] divides" time="0">
+    </testcase>
+  </testsuite>
+</testsuites>

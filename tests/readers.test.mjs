@@ -115,6 +115,73 @@ test("JU10 one case written more than once in one report (pytest-rerunfailures) 
   assert.ok(g.notes.some((n) => /rerun/.test(n)));
 });
 
+test("JU9 (VA-1): a jest test.todo is not a pass when its suite also holds two tests with one title (real jest 30 + jest-junit 17)", () => {
+  // jest counts both "module loads" tests and leaves the todo out: the suite holds one element more than it counts
+  const g = groupJUnit(fixture("jest-junit-todo-duplicates.real.xml"), { known });
+  assert.equal(verdictOf(g.byTarget.get("C2.a") ?? []), "skipped", "the todo ran nothing");
+  assert.ok(g.notes.some((n) => /test\.todo/.test(n)));
+  assert.equal(g.uncited.filter((c) => c.status === "fail").length, 0, "two passing tests with one title are not a failure");
+  // next-nearest spelling: two todos, two pairs of same-title tests, one of them cited
+  const two = groupJUnit(fixture("jest-junit-two-todos-duplicates.real.xml"), { known: new Set([...known, "C2.b"]) });
+  assert.equal(verdictOf(two.byTarget.get("C2.a") ?? []), "skipped");
+  assert.equal(verdictOf(two.byTarget.get("C2.b") ?? []), "skipped");
+  for (const [, list] of two.byTarget) assert.ok(list.every((c) => c.passed_after_retry !== true), "jest writes no reruns");
+  // jest's root renamed (JEST_SUITE_NAME): the reader no longer knows the tool, so it reads both ways and fails closed
+  const renamed = groupJUnit(fixture("jest-junit-root-renamed.real.xml"), { known });
+  assert.equal(verdictOf(renamed.byTarget.get("C2.a") ?? []), "skipped");
+});
+
+test("JU9 end to end (VA-1): the jest report with a todo and two same-title tests does not commit", () => {
+  const root = project();
+  const r = recordFixture(root, "jest-junit-todo-duplicates.real.xml");
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /C2\.a\s+SKIPPED/);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-08"]).code, 2);
+});
+
+test("JU10 (VA-2): same-title tests that the suite counts are separate tests, not a retry: a failure anywhere fails, passes are passes", () => {
+  for (const [file, n] of /** @type {Array<[string, number]>} */ ([["jest-junit-each-same-title.real.xml", 3], ["vitest-each-same-title.real.xml", 2], ["mocha-loop.real.xml", 2]])) {
+    const g = groupJUnit(fixture(file), { known });
+    const c1 = g.byTarget.get("C1.a") ?? [];
+    assert.equal(c1.length, n, `${file}: each row is its own case`);
+    assert.equal(verdictOf(c1), "pass", file);
+    assert.ok(c1.every((c) => c.passed_after_retry !== true), file);
+    assert.equal(g.notes.some((x) => /rerun/.test(x)), false, `${file}: no word of a rerun`);
+  }
+  for (const file of ["jest-junit-same-title-one-fails.real.xml", "vitest-same-title-one-fails.real.xml", "mocha-loop-one-fails.real.xml"]) {
+    const c1 = groupJUnit(fixture(file), { known }).byTarget.get("C1.a") ?? [];
+    assert.deepEqual(c1.map((c) => c.status).sort(), ["fail", "pass"], `${file}: the failing row fails, the passing row passes`);
+    assert.equal(verdictOf(c1), "fail", file);
+  }
+  // the rerun shape is still read as one: pytest-rerunfailures (real, timed, with a class, a renamed suite)
+  for (const file of ["pytest-rerun.real.xml", "pytest-rerun-timed.real.xml", "pytest-rerun-renamed-suite.real.xml"]) {
+    const g = groupJUnit(fixture(file), { known: new Set([...known, "C2.b"]) });
+    assert.deepEqual((g.byTarget.get("C2.a") ?? []).map((c) => c.passed_after_retry), [true], file);
+    assert.equal(verdictOf(g.byTarget.get("C1.a") ?? []), "pass", `${file}: a test that took no rerun passes`);
+  }
+  assert.deepEqual((groupJUnit(fixture("pytest-rerun-timed.real.xml"), { known: new Set([...known, "C2.b"]) }).byTarget.get("C2.b") ?? []).map((c) => c.passed_after_retry), [true], "passed on its third attempt");
+  // mocha --retries and vitest retry leave no trace (X-4): read as the clean passes the reports show
+  assert.equal(verdictOf(groupJUnit(fixture("mocha-retries.real.xml"), { known }).byTarget.get("C2.a") ?? []), "pass");
+});
+
+test("JU10 (VA-2) end to end: a mocha loop of passing tests commits; one failing row rejects", () => {
+  const root = project();
+  const ok = recordFixture(root, "mocha-loop.real.xml");
+  assert.equal(ok.code, 0, ok.err);
+  assert.match(ok.out, /C1\.a\s+PASS\s+\(2 case/);
+  assert.doesNotMatch(ok.out, /retry/);
+  const root2 = project();
+  const bad = recordFixture(root2, "mocha-loop-one-fails.real.xml");
+  assert.match(bad.out, /C1\.a\s+FAIL\s+\(2 case/);
+  assert.equal(cli(root2, ["gate", "--as-of", "2026-12-08"]).code, 2);
+});
+
+test("Q3 (VA-13): two passing attempts of one case inside one record (the old layout) are not flake evidence against a failing record", () => {
+  const name = "tests.test_ok › test_C2_a__x";
+  const bodies = [result("C2.a", "pass", { cases: [{ name, status: "pass" }, { name, status: "pass" }] }), result("C2.a", "fail", { cases: [{ name, status: "fail" }] })];
+  assert.deepEqual(flakyCases(chainOf(bodies), "C2.a"), [], "a rerun hid a failure; it is not a real pass");
+});
+
 test("Q3 flake evidence is the same case passing in one record and failing in another; a retry inside one report is never evidence", () => {
   const name = "tests.test_ok › test_C2_a__always_fails";
   // the layout of a ledger written before JU10: three attempts of one case inside one record

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="Mocha Tests" time="0.006" tests="2" failures="0">
+  <testsuite name="Root Suite" timestamp="2026-12-08T21:47:24" tests="0" time="0.000" failures="0">
+  </testsuite>
+  <testsuite name="calc" timestamp="2026-12-08T21:47:24" tests="2" file="/tmp/e2/js/mt/m3.test.cjs" time="0.005" failures="0">
+    <testcase name="calc [C2.a] flaky first time" time="0.000" classname="[C2.a] flaky first time">
+    </testcase>
+    <testcase name="calc [C1.a] adds" time="0.000" classname="[C1.a] adds">
+    </testcase>
+  </testsuite>
+</testsuites>

@@ -17,6 +17,12 @@
 | `playwright-junit.real.xml` | **Real output.** @playwright/test 1.65.2 junit reporter, no browser: describe, `fixme`, `test.fail`, `retries: 1`. |
 | `pytest-rerun.real.xml` | **Real output.** pytest 9.2.0 + pytest-rerunfailures 16.7, `--reruns 2`: `test_C2_a__flaky_first_time` failed once, then passed. |
 | `pytest-rerun-always-fails.real.xml` | **Real output.** pytest 9.2.0 + pytest-rerunfailures 16.7, `--reruns 2`: `test_C2_a__always_fails` failed on all three attempts. |
+| `jest-junit-todo-duplicates.real.xml` | **Real output.** jest 30.5.2 + jest-junit 17.0.0: a `test.todo` cited `[C2.a]` and two passing tests titled "module loads". Made by the core verifier (`verify-core.md`, VA-1). |
+| `jest-junit-two-todos-duplicates.real.xml`, `jest-junit-each-same-title.real.xml`, `jest-junit-same-title-one-fails.real.xml` | **Real output.** jest 30.5.2 + jest-junit 17.0.0 (fix round E2): two todos with two same-title pairs; `test.each` without a placeholder (all pass; one row failing). |
+| `jest-junit-root-renamed.real.xml` | **Real output.** As the todo-duplicates case, with `JEST_SUITE_NAME=booking` (the root no longer says jest). |
+| `vitest-each-same-title.real.xml`, `vitest-same-title-one-fails.real.xml` | **Real output.** vitest 5.1.2 `--reporter=junit` (fix round E2): `test.each` without a placeholder. |
+| `mocha-loop.real.xml`, `mocha-loop-one-fails.real.xml`, `mocha-retries.real.xml` | **Real output.** mocha 11.8.0 + mocha-junit-reporter 2.2.1 (fix round E2): `it` in a `for` loop; `--retries 2` with a test that fails once (the report does not show it). |
+| `pytest-rerun-timed.real.xml`, `pytest-rerun-renamed-suite.real.xml` | **Real output.** pytest 9.2.0 + pytest-rerunfailures 16.7, `--reruns 2` (fix round E2): tests that take 20 ms, one failing once, one in a class failing twice; the second with `junit_suite_name=booking`. |
 | `go-junit-report.handwritten.xml` | **Hand-written** in the go-junit-report v2 layout from a real `go test -v` run (the Go module proxy was not reachable). |
 | `phpunit.handwritten.xml` | **Hand-written** in the PHPUnit 10/11 `--log-junit` layout (PHPUnit was not installed). |
 

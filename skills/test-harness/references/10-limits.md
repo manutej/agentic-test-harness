@@ -50,10 +50,17 @@ A report is all the harness sees. Where a runner writes two different things the
 them apart. It then reads the case as not passed, or says plainly that it cannot know.
 
 1. **jest-junit writes a `test.todo` as a passing case.** The reader sees it only because the suite then holds more
-   cases than its `tests` count. Every case of that suite that took no time is read as not run (skipped), real
-   tests included. Keep todos out of the recorded run.
-2. **A retry is seen only when the report shows it.** pytest-rerunfailures writes each attempt (read as one case,
-   passed after retry, not a pass). Surefire, Gradle and cargo-nextest write `flakyFailure` and `rerunFailure` (the
+   testcase elements than its `tests` count. Every case of that suite that took no time is read as not run
+   (skipped), real tests included. Keep todos out of the recorded run.
+2. **A retry is seen only when the report shows it.** pytest-rerunfailures writes each attempt, leaves the reruns out
+   of the suite's count and writes the failed attempts as passes: in a pytest report whose suite holds more elements
+   than it counts, the attempts are read as one case, passed after retry, not a pass. Elsewhere tests with one title
+   are separate tests (jest and vitest `each` without a placeholder, a mocha loop): any of them failing fails, and
+   passes are passes. The reader knows the tool by the report's root name (`pytest tests`, `jest tests`). A report
+   whose suite holds more elements than it counts and whose root names another tool, or jest's renamed with
+   `JEST_SUITE_NAME`, is read both ways (repeated names as reruns, zero-time passes as not run): it fails closed, and
+   real tests may be read as not run. A rerun plugin that counts every attempt and writes the failed ones as passes
+   would not be seen; none is known (Surefire, Gradle and nextest mark the failed attempt). Surefire, Gradle and cargo-nextest write `flakyFailure` and `rerunFailure` (the
    same). vitest `retry`, Playwright `retries` and jest `retryTimes` write a test that passed on a later attempt as a
    plain pass: the reader cannot know. Record with retries off.
 3. **A known-failing marker is a pass in some JavaScript reports.** jest `test.failing` and vitest `it.fails` are

@@ -5,9 +5,11 @@
  * Laws: JU1 a testcase with no child verdict is a pass · JU2 failure, error and skipped are never a pass ·
  *       JU3 entities in names are decoded · JU4 text that is not a JUnit report yields zero cases, never a pass ·
  *       JU6 a <property name="claim" value="C1.a"/> inside a testcase is read as a citation (pytest record_property) ·
- *       JU9 a suite that holds more distinct cases than its `tests` count wrote cases that are not tests (jest-junit's
+ *       JU9 a suite that holds more testcase elements than its `tests` count wrote cases that are not tests (jest-junit's
  *       test.todo): its passes that took no time cannot be told apart from those and are read as not run ·
- *       JU10 a case written more than once in one report (a rerun plugin) is one case: passed after retry is not a pass ·
+ *       JU10 a failure anywhere is a failure and passes are passes: same-title cases are separate tests, except where the
+ *       report shows a rerun (pytest-rerunfailures writes each attempt, uncounted, the failed ones as passes): there one
+ *       case written more than once is one case, and passed after retry is not a pass ·
  *       JU11 Playwright's <property name="fail"> (test.fail, expected to fail) is read as skipped, like pytest's xfail.
  */
 
@@ -27,6 +29,7 @@
  */
 
 /** @typedef {{ name: string, declared: number | null, cases: Array<{ c: TestCase, zero: boolean }> }} SuiteFrame */
+/** @typedef {"jest" | "pytest" | "other"} Producer which tool wrote the report, as far as JU9 and JU10 need to know */
 
 const TAG = /<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->|<(\/?)([A-Za-z_][\w.:-]*)((?:\s+[\w.:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g;
 const ATTR = /([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
@@ -80,11 +83,23 @@ export function parseJUnit(xml) {
   let cur = null;
   /** @type {SuiteFrame[]} */
   const suites = [];
+  /** @type {Producer} */
+  let producer = "other";
+  /** JU10: the cases whose suite shows that some testcase elements are not counted tests (or that has no count) */
+  const rerunShape = new Set(/** @type {TestCase[]} */ ([]));
+  /** @param {SuiteFrame} frame */
+  const close = (frame) => { for (const c of readSuite(frame, producer)) rerunShape.add(c); };
   for (const m of xml.matchAll(TAG)) {
     const name = m[2];
     if (!name) continue; // CDATA or comment
     const closing = m[1] === "/";
     const selfClosing = m[4] === "/";
+    // JU9, JU10: the root's name says which tool wrote it. pytest always writes "pytest tests"; jest-junit's default is "jest tests"
+    if (name === "testsuites" && !closing) {
+      const root = attrs(m[3] ?? "").name ?? "";
+      producer = root === "pytest tests" ? "pytest" : root === "jest tests" ? "jest" : "other";
+      continue;
+    }
     if (name === "testsuite") {
       if (selfClosing) continue;
       if (!closing) {
@@ -95,7 +110,7 @@ export function parseJUnit(xml) {
       }
       if (cur) { cases.push(cur); cur = null; }
       const frame = suites.pop();
-      if (frame) notTests(frame);
+      if (frame) close(frame);
       continue;
     }
     if (name === "testcase") {
@@ -104,7 +119,9 @@ export function parseJUnit(xml) {
       const a = attrs(m[3] ?? "");
       const seconds = Number(a.time);
       cur = { name: a.name ?? "", classname: a.classname ?? "", status: "pass", message: "", time_ms: Number.isFinite(seconds) ? Math.round(seconds * 1000) : 0, claims: [], suites: suites.map((f) => f.name), attempts: 1 };
-      suites[suites.length - 1]?.cases.push({ c: cur, zero: a.time !== undefined && seconds === 0 });
+      const frame = suites[suites.length - 1];
+      if (frame) frame.cases.push({ c: cur, zero: a.time !== undefined && seconds === 0 });
+      else rerunShape.add(cur); // a testcase outside any suite has no count: it cannot show it is not a rerun
       if (selfClosing) { cases.push(cur); cur = null; }
       continue;
     }
@@ -129,23 +146,27 @@ export function parseJUnit(xml) {
     }
   }
   if (cur) cases.push(cur);
-  for (const frame of suites.reverse()) notTests(frame); // suites left open at the end of the text
-  return mergeAttempts(cases);
+  for (const frame of suites.reverse()) close(frame); // suites left open at the end of the text
+  return mergeAttempts(cases, rerunShape);
 }
 
 /**
- * JU10: pytest-rerunfailures writes every attempt of a rerun test as its own testcase with the same name, and the
- * attempts that failed as empty ones (they read as passes). One case written more than once in one report is one case,
- * named as before. When its last attempt failed it is that failure; when every attempt reads as a pass, a rerun hid an
- * earlier failure: it passed after retry, which is not a clean pass (status "fail") and, by itself, not a flake.
+ * JU10: pytest-rerunfailures writes every attempt of a rerun test as its own testcase with the same name, leaves the
+ * reruns out of the suite's `tests` count, and writes the attempts that failed as empty ones (they read as passes).
+ * In a suite that shows this shape (readSuite), one case written more than once is one case, named as before. When an
+ * attempt failed it is that failure; when every attempt reads as a pass, a rerun hid an earlier failure: it passed
+ * after retry, which is not a clean pass (status "fail") and, by itself, not a flake. Elsewhere same-title cases are
+ * separate tests (jest and vitest `each` without a placeholder, a mocha loop) and are left as they are.
  * @param {TestCase[]} cases
+ * @param {Set<TestCase>} rerunShape the cases whose suite shows the rerun shape
  * @returns {TestCase[]}
  */
-function mergeAttempts(cases) {
+function mergeAttempts(cases, rerunShape) {
   /** @type {Map<string, TestCase[]>} */
   const byKey = new Map();
+  let i = 0;
   for (const c of cases) {
-    const k = [c.classname, c.name, ...c.suites].join("\u0000");
+    const k = rerunShape.has(c) ? [c.classname, c.name, ...c.suites].join("\u0000") : `\u0001${i++}`;
     byKey.set(k, [...(byKey.get(k) ?? []), c]);
   }
   if (byKey.size === cases.length) return cases;
@@ -169,21 +190,32 @@ function mergeAttempts(cases) {
 }
 
 /**
- * JU9: jest-junit counts a suite's tests as passed + failed + skipped and leaves test.todo out of the count, but still
- * writes each todo as a testcase with no child, which reads as a pass. When a suite holds more distinct cases than it
- * counts, the extra ones are not tests. The reader cannot tell which: every pass in that suite that took no time is
- * read as not run (skipped). A pass that took time ran something and stays a pass.
+ * JU9, JU10: read a closed suite. A suite with no more testcase elements than its `tests` count wrote only tests: its
+ * same-title cases are separate tests. A suite with more wrote something that is not a counted test:
+ *   - jest-junit (root "jest tests") leaves test.todo out of the count and writes each todo as a pass (JU9);
+ *   - pytest (root "pytest tests") with pytest-rerunfailures leaves the reruns out (JU10), and JU9 holds for any surplus
+ *     the repeated names do not explain;
+ *   - any other tool: both readings, since it cannot be told which (fail closed).
+ * A suite with no count cannot show either: its repeated names are read as reruns (fail closed).
+ * JU9 itself: the reader cannot tell which cases are the todos, so every pass in that suite that took no time is read as
+ * not run (skipped). A pass that took time ran something and stays a pass.
  * @param {SuiteFrame} frame
+ * @param {Producer} producer
+ * @returns {TestCase[]} the cases to read with the rerun rule of JU10
  */
-function notTests(frame) {
-  if (frame.declared === null) return;
-  const distinct = new Set(frame.cases.map(({ c }) => `${c.classname}\u0000${c.name}`)).size;
-  const extra = distinct - frame.declared;
-  if (extra <= 0) return;
+function readSuite(frame, producer) {
+  const all = frame.cases.map(({ c }) => c);
+  if (frame.declared === null) return all;
+  const extra = frame.cases.length - frame.declared;
+  if (extra <= 0) return [];
+  const repeated = frame.cases.length - new Set(all.map((c) => `${c.classname}\u0000${c.name}`)).size;
+  const rerun = producer === "jest" ? [] : all;
+  if (producer === "pytest" && extra <= repeated) return rerun;
   for (const { c, zero } of frame.cases) {
     if (c.status !== "pass" || !zero) continue;
     c.status = "skipped";
     c.message = "read as not run: a todo test, perhaps";
     c.why = `suite "${frame.name}" holds ${extra} case(s) more than its tests count: jest-junit writes each test.todo that way, as a pass. The cases of that suite that took no time cannot be told apart from a todo and were read as not run (skipped). Remove test.todo from the recorded run, or keep todos in files the recorded run does not include.`;
   }
+  return rerun;
 }

@@ -7,6 +7,14 @@ Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **form
 - Quarantine (fix round E2, VA-3, law Q2): a quarantine is not a run. An obligation that is quarantined and has no
   result at the current code, or only results of its set-aside cases, now fails with "no evidence for this code"
   (it committed before). What to do: rerun the tests and record them at the current code.
+- JUnit reader (fix round E2, VA-1, VA-2, laws JU9 and JU10): a jest `test.todo` is read as not run even when its
+  file also holds two tests with one title (it read as a pass, and the obligation could commit). Same-title tests
+  that the suite counts (jest and vitest `each` without a placeholder, a mocha loop) are separate tests again: each
+  row is a case, a failing row fails, and passing rows are no longer called "passed after retry". pytest reports
+  with pytest-rerunfailures read as before. A report whose root is neither `pytest tests` nor `jest tests` and whose
+  suite holds more elements than it counts is now read both ways, so it can reject where it committed. What to do:
+  keep `test.todo` out of the recorded run; leave jest-junit's root name at `jest tests`; record with retries off.
+  Ledgers already written are not re-read.
 - **format** contract (fix round E1, VP-1): a Lean 4 proof names `theorem` (full name), `module` and `context`, and
   may list accepted `axioms`; all signed. A contract without them is refused, each field named: add them and sign
   again. The harness asks Lean itself what the theorem means (PF8): `run --engine lean4` builds the module, compiles

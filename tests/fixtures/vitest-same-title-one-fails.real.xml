@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="3" failures="1" errors="0" time="0.006190406">
+    <testsuite name="v2.test.js" timestamp="2026-12-08T21:47:17.315Z" hostname="vm" tests="3" failures="1" errors="0" skipped="0" time="0.006190406">
+        <testcase classname="v2.test.js" name="[C1.a] adds" time="0.001298024">
+        </testcase>
+        <testcase classname="v2.test.js" name="[C1.a] adds" time="0.003693065">
+            <failure message="expected 4 to be 5 // Object.is equality" type="AssertionError">
+AssertionError: expected 4 to be 5 // Object.is equality
+
+- Expected
++ Received
+
+- 5
++ 4
+
+ ❯ v2.test.js:2:77
+            </failure>
+        </testcase>
+        <testcase classname="v2.test.js" name="[C3.a] divides" time="0.000151744">
+        </testcase>
+    </testsuite>
+</testsuites>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="Mocha Tests" time="0.003" tests="3" failures="1">
+  <testsuite name="Root Suite" timestamp="2026-12-08T21:47:24" tests="0" time="0.000" failures="0">
+  </testsuite>
+  <testsuite name="calc" timestamp="2026-12-08T21:47:24" tests="3" file="/tmp/e2/js/mt/m2.test.cjs" time="0.003" failures="1">
+    <testcase name="calc [C1.a] adds each row" time="0.001" classname="[C1.a] adds each row">
+    </testcase>
+    <testcase name="calc [C1.a] adds each row" time="0.000" classname="[C1.a] adds each row">
+      <failure message="4 == 5" type="AssertionError"><![CDATA[AssertionError [ERR_ASSERTION]: 4 == 5
+    at Context.<anonymous> (m2.test.cjs:3:91)
+    at process.processImmediate (node:internal/timers:484:21)
+
+      + expected - actual
+
+      -4
+      +5
+      ]]></failure>
+    </testcase>
+    <testcase name="calc [C3.a] divides" time="0.000" classname="[C3.a] divides">
+    </testcase>
+  </testsuite>
+</testsuites>

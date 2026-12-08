@@ -72,6 +72,10 @@ What to do:
    read in Playwright 1.65's source, not run here): no `jest.retryTimes`, `--retry=0` for vitest, `--retries=0` for Playwright, no
    `this.retries()` for mocha.
 3. Keep `test.todo` out of the files the recorded run includes.
+4. Tests with the same title (`test.each(rows)("adds")` without a `%s` placeholder, an `it` in a `for` loop) are
+   separate tests, read as such: each row is a case, any failing row fails the obligation. A placeholder in the title
+   makes the report easier to read. Leave jest-junit's root name (`JEST_SUITE_NAME`) at `jest tests`: the reader uses
+   it to tell a todo from a rerun, and reads a report it cannot place both ways.
 
 ## 4. Flaky tests
 
