@@ -277,6 +277,25 @@ export function touched(changed, root = REPO) {
   return loadMaps(root).filter((m) => set.has(`maps/${m.name}.json`) || m.covers.some((c) => set.has(c.file)));
 }
 
+/**
+ * What a change to maps/index.json does, for a reviewer: exemptions added (with the reason) and removed, key patterns
+ * added and removed. R-4: an exemption added in the same change as a new key file would otherwise pass unseen.
+ * @param {any} before the old index, or null when there was none @param {any} after
+ * @returns {string[]}
+ */
+export function indexChanges(before, after) {
+  /** @param {any} x @returns {{ key: string[], exempt: { file: string, reason: string }[] }} */
+  const norm = (x) => ({ key: Array.isArray(x?.key) ? x.key : [], exempt: Array.isArray(x?.exempt) ? x.exempt : [] });
+  const b = norm(before), a = norm(after);
+  const was = new Map(b.exempt.map((e) => [e.file, e.reason])), now = new Map(a.exempt.map((e) => [e.file, e.reason]));
+  return [
+    ...a.exempt.filter((e) => was.get(e.file) !== e.reason).map((e) => `${was.has(e.file) ? "Exempt for a new reason" : "Exempt from now on"}: \`${e.file}\`, because: ${e.reason}`),
+    ...b.exempt.filter((e) => !now.has(e.file)).map((e) => `No longer exempt: \`${e.file}\``),
+    ...a.key.filter((k) => !b.key.includes(k)).map((k) => `New key pattern: \`${k}\``),
+    ...b.key.filter((k) => !a.key.includes(k)).map((k) => `Key pattern removed: \`${k}\``),
+  ];
+}
+
 const isMain = (() => { try { return process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
   try { main(); } catch (e) { process.stderr.write(`${/** @type {Error} */ (e).message}\n`); process.exit(3); }
@@ -318,13 +337,31 @@ function main() {
       process.stdout.write(`drew ${maps.length} map(s) into ${outDir}\n`);
     }).catch((e) => { process.stderr.write(`${e.message}\n`); process.exit(3); });
   } else if (cmd === "touched") {
-    const base = value("--base");
-    const args = rest.includes("--staged") ? ["diff", "--cached", "--name-only"] : ["diff", "--name-only", `${base ?? "HEAD~1"}`, "HEAD"];
-    const r = spawnSync("git", args, { cwd: REPO, encoding: "utf8" });
-    const maps = r.status === 0 ? touched(r.stdout.split("\n").filter(Boolean)) : [];
+    // R-4: when the change cannot be computed, say so; never report "touches no map" for a change nobody looked at
+    const staged = rest.includes("--staged"), base = value("--base");
+    /** @param {string} why @returns {never} */
+    const unknown = (why) => {
+      process.stdout.write(rest.includes("--summary") ? `## Maps\n\nCould not tell which maps this change touches: ${why}. Read the changed files under \`maps/\` and the files the maps cover by hand.\n` : `could not tell which maps this change touches: ${why}\n`);
+      process.exit(1);
+    };
+    if (!staged && base !== undefined && (base.trim() === "" || /^0+$/.test(base.trim()))) unknown(base.trim() === "" ? "no base commit was given (the event had none)" : `the base commit is ${base.trim()}, all zeros (the first push of a branch)`);
+    const from = staged ? "HEAD" : base ?? "HEAD~1";
+    if (!staged && spawnSync("git", ["cat-file", "-e", `${from}^{commit}`], { cwd: REPO }).status !== 0) unknown(`the base commit ${from} is not in this clone (not fetched, or rewritten by a force push)`);
+    const r = spawnSync("git", staged ? ["diff", "--cached", "--name-only"] : ["diff", "--name-only", from, "HEAD"], { cwd: REPO, encoding: "utf8" });
+    if (r.status !== 0) unknown(`git diff against ${from} failed: ${(r.stderr ?? "").trim().split("\n")[0]}`);
+    const changed = r.stdout.split("\n").filter(Boolean);
+    const maps = touched(changed);
+    /** @type {string[]} */
+    let idx = [];
+    if (changed.includes("maps/index.json")) {
+      /** @param {string} spec */
+      const show = (spec) => { const x = spawnSync("git", ["show", spec], { cwd: REPO, encoding: "utf8" }); try { return x.status === 0 ? JSON.parse(x.stdout) : null; } catch { return null; } };
+      idx = indexChanges(show(`${from}:maps/index.json`), show(staged ? ":maps/index.json" : "HEAD:maps/index.json"));
+    }
     if (rest.includes("--summary")) {
       const raw = process.env.GITHUB_REPOSITORY && process.env.GITHUB_SHA ? `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY}/${process.env.GITHUB_SHA}/` : "";
       process.stdout.write(maps.length ? `## Maps this change touches\n\n${maps.map((m) => `### ${m.title}\n\n\`maps/${m.name}.json\` · ${m.kind} · confirmed by ${m.seen.by}\n\n![${m.title}](${raw}docs/assets/maps/${m.name}.svg)\n`).join("\n")}` : "## Maps\n\nThis change touches no mapped skill, workflow or pipeline.\n");
+      if (idx.length) process.stdout.write(`\n### Changes to what must have a map (\`maps/index.json\`)\n\n${idx.map((x) => `- ${x}`).join("\n")}\n`);
     } else process.stdout.write(maps.map((m) => m.name).join(", ") + (maps.length ? "\n" : ""));
   } else refuse("Usage: node tools/maps.mjs check | list | confirm <name> --by <who> | draw [--out <folder>] | touched [--staged | --base <rev>] [--summary]");
 }

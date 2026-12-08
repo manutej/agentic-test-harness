@@ -10,8 +10,8 @@
     }
   ],
   "seen": {
-    "digest": "1096cc493b51bf7b",
-    "by": "Claude Fable 5.2 (author of the map; not yet read by a person)"
+    "digest": "ed7d62135c46693e",
+    "by": "Claude Opus builder (not yet read by a person)"
   },
   "start": "setup",
   "nodes": [
@@ -43,7 +43,7 @@
       "name": "maps",
       "label": "Show the maps touched",
       "who": "ci",
-      "does": "The drawings of every map this change touches are put in the job summary, for the reviewer."
+      "does": "The job summary shows the drawing of every map this change touches and any exemption it adds, or says it could not tell."
     }
   ],
   "edges": [

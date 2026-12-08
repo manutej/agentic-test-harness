@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { mapSvg } from "../tools/docs/map-draw.mjs";
 import { walkMap } from "../tools/docs/map-walk.mjs";
-import { PORTABLE, digestOf, loadMaps, mapProblems, problems, touched } from "../tools/maps.mjs";
+import { PORTABLE, digestOf, indexChanges, loadMaps, mapProblems, problems, touched } from "../tools/maps.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** @param {string} f */
@@ -279,6 +279,21 @@ test("MP8 on commit (R-3, R-10, W-6): the files the recipe names run the protoco
   writeFileSync(join(root, "RELEASE.md"), read2(root, "RELEASE.md").replace("2. ask", "2. sign it yourself"));
   const clean = git(["commit", "-q", "-m", "notes"]);
   assert.equal(clean.status, 0, clean.stderr);
+});
+
+test("MP8 in CI (R-4): the summary says it could not tell when the base commit is all zeros, empty or not in the clone, and it lists every exemption a change adds or removes", () => {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+  for (const base of ["0000000000000000000000000000000000000000", "", "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"]) {
+    const r = spawnSync(process.execPath, [join(REPO, "tools", "maps.mjs"), "touched", "--base", base, "--summary"], { cwd: REPO, encoding: "utf8", env });
+    assert.equal(r.status, 1, `base "${base}"`);
+    assert.match(r.stdout, /Could not tell which maps this change touches/, `base "${base}"`);
+    assert.doesNotMatch(r.stdout, /touches no mapped/);
+  }
+  const before = { format: "ath-maps/v1", key: ["a/*.yml"], exempt: [{ file: "a/x.yml", reason: "one step, nothing to walk" }] };
+  const after = { format: "ath-maps/v1", key: ["a/*.yml", "b/*.yaml"], exempt: [{ file: "a/y.yml", reason: "nothing to walk here" }] };
+  assert.deepEqual(indexChanges(before, after), ["Exempt from now on: `a/y.yml`, because: nothing to walk here", "No longer exempt: `a/x.yml`", "New key pattern: `b/*.yaml`"]);
+  assert.deepEqual(indexChanges(after, after), []);
+  assert.deepEqual(indexChanges(null, after).length, 3, "a new index lists all it exempts and keys");
 });
 
 test("MP7, MP8: the drawing shows every step and every line of its map, and a commit that changes a covered file touches that map", () => {
