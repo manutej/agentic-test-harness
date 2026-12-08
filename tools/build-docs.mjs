@@ -20,7 +20,7 @@ import { LOOP, page } from "./docs/page.mjs";
 import { showcase } from "./docs/showcase.mjs";
 import { mapSvg } from "./docs/map-draw.mjs";
 import { mapFragment, mapsPage, readmeSection } from "./docs/maps-page.mjs";
-import { loadMaps } from "./maps.mjs";
+import { loadMaps, sectionOf } from "./maps.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SKILL = join(REPO, "skills", "test-harness");
@@ -41,8 +41,8 @@ const STATIONS = [
 export function build() {
   const version = String(JSON.parse(read(REPO, "package.json")).version);
   const skill = read(SKILL, "SKILL.md");
-  const loop = /\n## The loop\n([\s\S]*?)\n## /.exec(skill);
-  const stepTitles = [...(loop ? loop[1] : "").matchAll(/^\d+\. \*\*(.+?)\.\*\*/gm)].map((m) => m[1]);
+  // the same reader as the-loop map (MP8), so the two cannot see different sections
+  const stepTitles = [...sectionOf(skill, "## The loop", "skills/test-harness/SKILL.md").matchAll(/^\d+\. \*\*(.+?)\.\*\*/gm)].map((m) => m[1]);
   if (stepTitles.length !== STATIONS.length || stepTitles.length !== LOOP.length) throw new Error(`SKILL.md lists ${stepTitles.length} steps in "The loop"; the guide draws ${STATIONS.length}. Update tools/docs/page.mjs and tools/build-docs.mjs together.`);
   const help = spawnSync(process.execPath, [join(SKILL, "scripts", "harness.mjs"), "help"], { encoding: "utf8" });
   if (help.status !== 0) throw new Error(`harness help failed: ${help.stderr}`);

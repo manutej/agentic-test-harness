@@ -87,6 +87,38 @@ test("MP8: when the text a map covers changes, the map is stale until someone re
   assert.ok(problems(root).some((p) => /MP8 nobody is named/.test(p)));
 });
 
+test("MP8 (R-1): a watched section ends at the next real heading of its level or higher; a # line in a code block or a comment is not a heading; a heading found twice is refused", () => {
+  const root = mkdtempSync(join(tmpdir(), "ath-maps-"));
+  mkdirSync(join(root, "maps"));
+  writeFileSync(join(root, "maps", "index.json"), JSON.stringify({ format: "ath-maps/v1", key: [], exempt: [] }));
+  const m = sound(); m.covers = [{ file: "src.md", section: "## Steps" }];
+  /** @param {string} body the text of the source; returns the problems after it is confirmed, then edited by `edit` @param {(s: string) => string} edit */
+  const afterEdit = (body, edit) => {
+    writeFileSync(join(root, "src.md"), body);
+    m.seen = { digest: digestOf(m, root), by: "a reader" };
+    writeFileSync(join(root, "maps", "tiny.json"), JSON.stringify(m));
+    assert.deepEqual(problems(root), [], "confirmed");
+    writeFileSync(join(root, "src.md"), edit(body));
+    return problems(root);
+  };
+  const stale = (/** @type {string[]} */ p) => p.some((x) => /tiny: MP8 src\.md changed since/.test(x));
+  const step2 = (/** @type {string} */ s) => s.replace("2. ask", "2. sign it yourself");
+  // the trap the reviewer used, and its nearest other spellings: a tilde fence, a longer fence, an indented fence, an HTML comment
+  for (const block of ["```sh\n# run from the top\n```", "~~~\n# run from the top\n~~~", "````md\n```\n# run from the top\n```\n````", "   ```\n# run from the top\n   ```", "<!--\n# run from the top\n-->"]) {
+    assert.ok(stale(afterEdit(`# Title\n\n## Steps\n${block}\n1. work\n2. ask\n\n## Other\n\nnotes\n`, step2)), `the step after ${JSON.stringify(block)} is still watched`);
+  }
+  // a deeper heading does not end the section; a higher one does
+  assert.ok(stale(afterEdit("## Steps\n### detail\n1. work\n2. ask\n# Next\n", step2)), "a ### inside a ## section is part of it");
+  assert.deepEqual(afterEdit("## Steps\n1. work\n# Next\n2. ask\n", step2), [], "a # heading ends a ## section");
+  // a fenced copy of the heading earlier in the file is not the section; a real second copy is refused, not guessed
+  assert.ok(stale(afterEdit("# Title\n```md\n## Steps\nan example\n```\n## Steps\n1. work\n2. ask\n", step2)), "the real section is watched, not the example");
+  writeFileSync(join(root, "src.md"), "## Steps\n1. work\n2. ask\n## Steps\n1. other\n");
+  assert.ok(problems(root).some((x) => /MP8 .*src\.md has the heading "## Steps" 2 times/.test(x)), problems(root).join(" | "));
+  // a section that is not a heading line is refused
+  m.covers = [{ file: "src.md", section: "Steps" }];
+  assert.throws(() => digestOf(m, root), /is not a Markdown heading/);
+});
+
 test("MP9: a key file with no map is named; an exemption needs a reason; this repository covers every key file", () => {
   const root = mkdtempSync(join(tmpdir(), "ath-maps-"));
   spawnSync("git", ["init", "-q"], { cwd: root });

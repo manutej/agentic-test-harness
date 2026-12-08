@@ -229,7 +229,7 @@ The protocol is in [`MAPS.md`](MAPS.md).
 | MP5 | A step that asks a person has a line for `waiting`: nobody answered. | example | `tests/maps.test.mjs` |
 | MP6 | A step with a side effect cannot be reached without passing a gate, and cannot run twice unless marked repeatable. | example | `tests/maps.test.mjs` |
 | MP7 | Every walk ends where it says and uses every answer; together the walks take every line; the drawing shows every step and line. | example | `tests/maps.test.mjs` |
-| MP8 | A map carries the digest of the text it covers and the name of who confirmed it; when that text changes the map is stale. | example | `tests/maps.test.mjs` |
+| MP8 | A map carries the digest of the text it covers and the name of who confirmed it; when that text changes the map is stale. A covered section is a Markdown heading line found exactly once outside code blocks and HTML comments (twice is refused, not guessed); it ends at the next heading of the same or a higher level outside them, so a `#` comment in a code block does not end it (R-1). The docs build reads the loop with the same function. | example | `tests/maps.test.mjs` |
 | MP9 | Every key file is covered by a map, or exempt with a reason. | example | `tests/maps.test.mjs` |
 
 ## Holes

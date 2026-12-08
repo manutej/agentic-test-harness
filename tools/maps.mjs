@@ -31,6 +31,55 @@ export function loadMaps(root = REPO) {
   return readdirSync(join(root, "maps")).filter((f) => f.endsWith(".json") && f !== "index.json").sort().map((f) => JSON.parse(readFileSync(join(root, "maps", f), "utf8")));
 }
 
+/**
+ * Which lines of a Markdown text can be headings: not inside a fenced code block (``` or ~~~, closed by the same
+ * character at least as long, CommonMark) and not inside an HTML comment. An unclosed fence or comment runs to the
+ * end, so the section only grows (MP8 fails closed). @param {string[]} lines @returns {boolean[]}
+ */
+function headingLines(lines) {
+  /** @type {boolean[]} */
+  const can = [];
+  /** @type {{ ch: string, n: number } | null} */
+  let fence = null;
+  let comment = false;
+  for (const line of lines) {
+    if (fence) {
+      const close = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
+      if (close && close[1][0] === fence.ch && close[1].length >= fence.n) fence = null;
+      can.push(false);
+    } else if (comment) {
+      if (line.includes("-->")) comment = false;
+      can.push(false);
+    } else {
+      const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+      if (open && !(open[1][0] === "`" && open[2].includes("`"))) { fence = { ch: open[1][0], n: open[1].length }; can.push(false); continue; }
+      can.push(true);
+      const c = line.lastIndexOf("<!--");
+      if (c >= 0 && !line.includes("-->", c + 4)) comment = true;
+    }
+  }
+  return can;
+}
+
+/**
+ * One section of a Markdown text: from its heading line to the next real heading of the same or a higher level.
+ * The heading must occur exactly once outside code blocks and comments. MP8. Also used by the docs build, so the two
+ * cannot read the same section differently.
+ * @param {string} text @param {string} heading the whole heading line, such as "## The loop" @param {string} [where] names the file in a refusal
+ */
+export function sectionOf(text, heading, where = "the text") {
+  const h = /^(#{1,6}) \S/.exec(heading);
+  if (!h) throw new Error(`the section "${heading}" in ${where} is not a Markdown heading line (one to six # and a space)`);
+  const lines = text.replace(/\r\n/g, "\n").split("\n"), can = headingLines(lines);
+  const at = lines.flatMap((l, i) => (can[i] && l === heading ? [i] : []));
+  if (at.length === 0) throw new Error(`${where} has no heading "${heading}"`);
+  if (at.length > 1) throw new Error(`${where} has the heading "${heading}" ${at.length} times: make it unique, so the section watched is not a guess`);
+  const depth = h[1].length;
+  let end = lines.length;
+  for (let i = at[0] + 1; i < lines.length; i++) { const m = /^(#{1,6}) /.exec(lines[i]); if (can[i] && m && m[1].length <= depth) { end = i; break; } }
+  return lines.slice(at[0], end).join("\n");
+}
+
 /** The text a map says it describes: whole files, or one section of a Markdown file. MP8. @param {FlowMap} map @param {string} root */
 export function coveredText(map, root = REPO) {
   return map.covers.map((c) => {
@@ -38,12 +87,7 @@ export function coveredText(map, root = REPO) {
     if (!existsSync(f)) throw new Error(`${map.name}: covers ${c.file}, which does not exist`);
     const text = readFileSync(f, "utf8").replace(/\r\n/g, "\n");
     if (!c.section) return text;
-    const lines = text.split("\n"), at = lines.indexOf(c.section);
-    if (at < 0) throw new Error(`${map.name}: ${c.file} has no heading "${c.section}"`);
-    const depth = (/^#+/.exec(c.section) ?? ["#"])[0].length;
-    let end = lines.length;
-    for (let i = at + 1; i < lines.length; i++) { const m = /^(#+) /.exec(lines[i]); if (m && m[1].length <= depth) { end = i; break; } }
-    return lines.slice(at, end).join("\n");
+    try { return sectionOf(text, c.section, c.file); } catch (e) { throw new Error(`${map.name}: ${/** @type {Error} */ (e).message}`); }
   }).join("\n\u0000\n");
 }
 /** @param {FlowMap} map @param {string} [root] */

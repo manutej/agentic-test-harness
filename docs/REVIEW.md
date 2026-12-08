@@ -202,3 +202,9 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | P-11 | A new engine (Coq/Rocq, Isabelle, CBMC, SMT) could not be added by configuration | P2 | fixed (CF3: `proof.engines` in config.json; a declaration cannot redefine a built-in, scan nothing, or omit its success line when exit 0 does not mean proved; printed whole in every report; starter lists in 06, not run) |
 | P-12 | The bridge rule was thin: a smoke-test bridge was accepted, Lean "about the code" in a Java or Python repository skipped the bridge, a one-word statement was accepted | P3 | fixed except item 3 (V13: a bridge's oracle is `specified`, `reference` or `relational`; `check` warns about Lean or Bend "about the code"; 06 says what a bridge does). Deferred: requiring the engine's declaration keyword in the statement contradicts an existing V12 test that accepts the statement `s`; PF1 already refuses such a statement at record time, since it never ties |
 | P-13 | Equivalent spellings did not match (`ℕ`/`Nat`, `n+0`, a zero-width space), with no hint why | P3 | fixed (PF7: NFC on both sides, so a decomposed accent ties; `record` prints the nearest line on a miss). `ℕ`/`Nat` and `n+0` stay refused: they are not the same text, and real Lean 4.15 rejects `ℕ` without Mathlib and a zero-width space in a statement anyway |
+
+### Batch D: maps protocol, showcase, truth of the documentation
+
+| Id | Finding | Severity | Status |
+|---|---|---|---|
+| R-1 | A watched section ended at the first `#` line, code blocks included, and the first copy of a heading won | P1 | fixed (MP8: fences and HTML comments are not headings; a heading found twice is refused; the docs build reads the loop with the same function) |
