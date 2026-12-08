@@ -64,6 +64,8 @@ Depth is the axis the pyramid leaves out. `harness guide <word>` explains a word
    `C1_b__overlapIsSymmetric` (Java), `TestC1_b__OverlapIsSymmetric` (Go), `testC1_b__overlapIsSymmetric` (PHPUnit),
    or `[C1.b] overlap is symmetric` where the runner reports free text (JavaScript: `references/12-javascript.md`).
    A `describe` or parent test whose title starts with `[C1.b]` cites it for the tests inside it.
+   Right before the id comes exactly `Test` or `test`, or an underscore: `UnitTestC1_b__` cites nothing
+   (`UnitTest_C1_b__` does).
    Expected values come from the contract, never from output you just observed. Make checks deterministic: inject
    the clock, the random source and the scheduler.
    Python: `references/04-python.md`. Java: `references/05-java.md`. Browser and API: `references/07-ui-and-service.md`.
