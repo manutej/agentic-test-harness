@@ -18,14 +18,15 @@ export function findChrome() {
 /**
  * Open a local file in headless Chrome.
  * @param {string} file
- * @returns {Promise<{ eval: (js: string) => Promise<any>, key: (k: string) => Promise<void>, close: () => void } | null>}
+ * Resolves only once the tab holds this file and the document is complete (VB-3).
+ * @returns {Promise<{ loaded: () => Promise<boolean>, eval: (js: string) => Promise<any>, key: (k: string) => Promise<void>, close: () => void } | null>}
  */
 export async function open(file) {
   const chrome = findChrome();
   const WS = /** @type {any} */ (globalThis).WebSocket;
   if (!chrome || !WS) return null;
   const profile = mkdtempSync(join(tmpdir(), "ath-chrome-"));
-  const proc = spawn(chrome, ["--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run", "--window-size=1280,800", `--user-data-dir=${profile}`, "--remote-debugging-port=0", pathToFileURL(file).href], { stdio: ["ignore", "ignore", "pipe"] });
+  const proc = spawn(chrome, ["--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run", "--window-size=1280,800", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const close = () => { proc.kill(); try { rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome may still hold it */ } };
   try {
     const browserUrl = await new Promise((ok, no) => {
@@ -37,7 +38,7 @@ export async function open(file) {
     /** @type {any} */
     let page;
     for (let i = 0; i < 100 && !page; i++) {
-      page = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((/** @type {any} */ t) => t.type === "page" && t.url.startsWith("file:"));
+      page = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((/** @type {any} */ t) => t.type === "page");
       if (!page) await new Promise((r) => setTimeout(r, 100));
     }
     const ws = new WS(page.webSocketDebuggerUrl);
@@ -57,12 +58,21 @@ export async function open(file) {
         await new Promise((ok) => setTimeout(ok, 100));
       }
     };
-    await evaluate("document.readyState === 'complete' || new Promise((r) => addEventListener('load', r))");
+    // VB-3: the tab starts on about:blank, then goes to the file. Waiting on the first document the tab holds could be
+    // the empty one, already "complete", while the file is still loading. So wait until the tab holds the file itself.
+    const href = pathToFileURL(file).href;
+    await send("Page.navigate", { url: href });
+    const loaded = `location.href === ${JSON.stringify(href)} && document.readyState === "complete"`;
+    for (let i = 0; ; i++) {
+      if (await evaluate(loaded)) break;
+      if (i >= 400) throw new Error(`${href} did not finish loading in 40 s`);
+      await new Promise((ok) => setTimeout(ok, 100));
+    }
     const CODES = /** @type {Record<string, number>} */ ({ ArrowRight: 39, ArrowLeft: 37, Home: 36, End: 35, Enter: 13, Tab: 9 });
     /** @param {string} k */
     const key = async (k) => {
       for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: CODES[k], ...(k === "Enter" && type === "keyDown" ? { text: "\r" } : {}) });
     };
-    return { eval: evaluate, key, close: () => { try { ws.close(); } catch { /* closing */ } close(); } };
+    return { loaded: () => evaluate(loaded), eval: evaluate, key, close: () => { try { ws.close(); } catch { /* closing */ } close(); } };
   } catch (e) { close(); throw e; }
 }

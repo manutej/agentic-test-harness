@@ -407,6 +407,7 @@ test("X4 (R-12): in the showcase every case and control is reachable by keyboard
   const b = await openPage(join(REPO, "docs", "index.html"));
   assert.ok(b);
   try {
+    assert.equal(await b.loaded(), true, "the driver hands over the page only once the file itself is loaded (VB-3)");
     const state = () => b.eval(`(() => { const c = [...document.querySelectorAll(".case")]; const a = document.activeElement; return { sel: c.findIndex((x) => x.getAttribute("aria-selected") === "true"), focus: c.indexOf(a), tag: a.tagName, onStep: a.matches("#steplist li.on"), count: document.getElementById("count").textContent, y: scrollY, n: c.length }; })()`);
     // the case tabs: one tab stop, arrows move and keep focus, Home and End
     await b.eval(`document.querySelector(".case").focus()`);
