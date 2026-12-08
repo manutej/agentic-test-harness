@@ -465,7 +465,13 @@ export function decide(input) {
       for (const r of unversioned ? here.slice(-1) : here) for (const c of casesOf(r)) latest.set(c.name, latest.get(c.name) === "fail" ? "fail" : c.status === "pass" ? "pass" : "fail");
       const steady = [...latest.entries()].filter(([n, st]) => st !== "pass" && !q.cases.includes(n)).map(([n]) => caseLabel(n)).sort();
       const setAside = [...latest.entries()].filter(([n, st]) => st !== "pass" && q.cases.includes(n)).map(([n]) => caseLabel(n)).sort();
+      // Q2 (VA-3): a quarantine is not a run. With nothing recorded at this code, the obligation has no evidence; and
+      // when the ledger shows cases of it that are not set aside, at least one of them must have run at this code
+      const others = [...new Set(ledger.filter((r) => r.kind === "result" && String(r.target ?? "") === o.id).flatMap((r) => casesOf(r).map((c) => c.name)))].filter((n) => !q.cases.includes(n));
+      const ranOthers = here.some((r) => casesOf(r).some((c) => !q.cases.includes(c.name)));
       if (o.hard_stop) put({ ...base, status: "fail", detail: "a hard-stop obligation cannot be quarantined" });
+      else if (here.length === 0) put({ ...base, status: "fail", detail: `no evidence for this code: a quarantine sets aside failing cases, it does not stand in for a run. Rerun the tests and record again (the cases not set aside must run)` });
+      else if (others.length > 0 && !ranOthers) put({ ...base, status: "fail", detail: `no evidence for this code: a quarantine sets aside failing cases, it does not stand in for a run. Only the set-aside case(s) were recorded; did not run at this revision: ${others.map(caseLabel).sort().slice(0, 5).join(", ")}${others.length > 5 ? ` and ${others.length - 5} more` : ""}` });
       else if (unproven.length) put({ ...base, status: "fail", detail: `quarantined without evidence: the ledger never shows ${unproven.map(caseLabel).join(", ")} both passing and failing at one revision. Flake evidence is two runs recorded in this ledger. ${LOCAL_ONLY}` });
       else if (q.expires < asOf) put({ ...base, status: "fail", detail: `quarantine expired on ${q.expires} (owner: ${q.owner})` });
       else if (steady.length) put({ ...base, status: "fail", detail: `failed at this revision in case(s) the quarantine does not cover: ${steady.join(", ")}. The quarantine sets aside only ${q.cases.map(caseLabel).join(", ")}` });

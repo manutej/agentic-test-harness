@@ -4,6 +4,9 @@
 
 Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **format**.
 
+- Quarantine (fix round E2, VA-3, law Q2): a quarantine is not a run. An obligation that is quarantined and has no
+  result at the current code, or only results of its set-aside cases, now fails with "no evidence for this code"
+  (it committed before). What to do: rerun the tests and record them at the current code.
 - **format** contract (fix round E1, VP-1): a Lean 4 proof names `theorem` (full name), `module` and `context`, and
   may list accepted `axioms`; all signed. A contract without them is refused, each field named: add them and sign
   again. The harness asks Lean itself what the theorem means (PF8): `run --engine lean4` builds the module, compiles

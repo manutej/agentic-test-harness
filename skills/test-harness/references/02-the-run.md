@@ -242,7 +242,9 @@ harness lock --check    # in CI: fail when the contract, the settings or a pack 
 
 A quarantine sets aside the cases that were seen flaky, not the obligation. `quarantine add` writes down which test
 cases the ledger shows both passing and failing on the same code, the day it was added and whether a terminal was
-used. Any other case of that obligation that fails still fails the gate. The gate checks the 90 days again, and the
+used. Any other case of that obligation that fails still fails the gate. A quarantine is not a run: when nothing
+is recorded for the obligation at the current code, or only its set-aside cases ran, the obligation fails with "no
+evidence for this code", as it would without the quarantine. The gate checks the 90 days again, and the
 lock covers `quarantine.json`: an entry written by hand, or by an older version without `added`, `via` and `cases`,
 is refused. A person lifts it and adds it again.
 

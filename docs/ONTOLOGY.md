@@ -170,7 +170,7 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 |---|---|---|---|
 | Q1 | A quarantine names its cases, the day it was added and how (`via`); the gate refuses one without them, one longer than 90 days from `added`, or one added after the as-of date; `quarantine add` refuses a hard-stop obligation, which the gate would never set aside. | example | `tests/gate.test.mjs` |
 | Q3 | Flake evidence is one case passing in one record and failing in another at one revision. Disagreement inside one record is a rerun, and a case that passed after retry is not a real failure: neither is flake evidence. The gate names a case that passed after retry and says to record with retries off (decision 6). | example | `tests/readers.test.mjs` |
-| Q2 | A quarantine sets aside the cases the ledger shows flaky (at any revision), not the obligation: a failure of any other case at this revision fails the obligation, and a listed case never seen flaky cannot be set aside. | example | `tests/gate.test.mjs` |
+| Q2 | A quarantine sets aside the cases the ledger shows flaky (at any revision), not the obligation: a failure of any other case at this revision fails the obligation, and a listed case never seen flaky cannot be set aside. A quarantine is not a run (VA-3): with no result recorded at this revision, or only results of set-aside cases when the ledger shows other cases of the obligation, it fails with "no evidence for this code". | example | `tests/gate.test.mjs` |
 
 ## Reuse
 

@@ -1301,7 +1301,7 @@ function cmdQuarantine(root, pos, flags) {
   list.sort((a, b) => (a.target < b.target ? -1 : 1));
   writeFileSync(p.quarantine, JSON.stringify(list, null, 2) + "\n");
   advanceLock(root, "quarantine");
-  say(`${target} quarantined until ${expires}. Set aside: ${cases.map((c) => c || "(the whole check)").join(", ")}.`, "It shows as open in every gate report until then, and fails the gate after. Any other case of it that fails still fails the gate.");
+  say(`${target} quarantined until ${expires}. Set aside: ${cases.map((c) => c || "(the whole check)").join(", ")}.`, "It shows as open in every gate report until then, and fails the gate after. Any other case of it that fails still fails the gate, and the other cases must still run: a quarantine is not a run.");
   return EXIT.commit;
 }
 

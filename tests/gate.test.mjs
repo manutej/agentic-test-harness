@@ -436,6 +436,33 @@ test("Q2 (W-1): a quarantine sets aside the cases seen flaky, not the obligation
   assert.equal(lie.decision, "reject", "a case the ledger never shows flaky cannot be set aside");
 });
 
+test("Q2 (VA-3): a quarantine does not stand in for evidence: nothing recorded at this code, or only the set-aside case, fails", () => {
+  const r1 = "b".repeat(40);
+  const A = "t › [C2.a] wall clock";
+  const B = "t › [C2.a] discount above 100 is refused";
+  const run = (/** @type {string} */ rev, /** @type {Array<[string, string]>} */ cs) => result("C2.a", cs.every(([, st]) => st === "pass") ? "pass" : "fail", { rev, cases: cs.map(([name, status]) => ({ name, status })) });
+  const flakyAtR1 = [run(r1, [[A, "pass"], [B, "pass"]]), run(r1, [[A, "fail"], [B, "pass"]])];
+  const q = [{ target: "C2.a", reason: "wall clock", owner: "ana", expires: "2027-01-15", added: "2026-12-07", via: "terminal", cases: [A] }];
+  // the verifier's replay: flake evidence at r1, the code changed, nothing recorded for C2.a at the new code
+  const nothing = decide(gateInput({ quarantine: q, bodies: [...greenLedger().slice(0, 2), ...flakyAtR1] }));
+  assert.equal(nothing.decision, "reject", "a quarantine is not a run");
+  assert.equal(ob(nothing, "C2.a")?.status, "fail");
+  assert.match(ob(nothing, "C2.a")?.detail ?? "", /no evidence for this code: a quarantine sets aside failing cases, it does not stand in for a run/);
+  // the next-nearest spelling: a run at this code that holds only the set-aside case; B, run before, did not run here
+  const onlyA = decide(gateInput({ quarantine: q, bodies: [...greenLedger().slice(0, 2), ...flakyAtR1, run(REV, [[A, "fail"]])] }));
+  assert.equal(onlyA.decision, "reject", "the cases not set aside must run at this code");
+  assert.match(ob(onlyA, "C2.a")?.detail ?? "", /did not run at this revision: t › \[C2\.a\] discount above 100 is refused/);
+  // and it is not the order of records: B passing at this code makes it quarantined again
+  const both = decide(gateInput({ quarantine: q, bodies: [...greenLedger().slice(0, 2), ...flakyAtR1, run(REV, [[A, "fail"], [B, "pass"]])] }));
+  assert.equal(both.decision, "commit");
+  assert.equal(ob(both, "C2.a")?.status, "quarantined");
+  // a quarantine of an obligation whose only case is the flaky one stays quarantined (listed), never a pass
+  const solo = [{ ...q[0], cases: [A] }];
+  const soloRun = (/** @type {string} */ rev, /** @type {string} */ st) => run(rev, [[A, st]]);
+  const s = decide(gateInput({ quarantine: solo, bodies: [...greenLedger().slice(0, 2), soloRun(r1, "pass"), soloRun(r1, "fail"), soloRun(REV, "fail")] }));
+  assert.equal(ob(s, "C2.a")?.status, "quarantined");
+});
+
 test("Q1: the gate itself holds the 90-day cap, and refuses a quarantine dated after today", () => {
   const bodies = [...greenLedger(), result("C2.a", "fail")];
   const q = { target: "C2.a", reason: "timing", owner: "ana", added: "2026-12-07", via: "terminal", cases: [""] };

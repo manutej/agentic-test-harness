@@ -240,3 +240,9 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | D4 | Engines the harness cannot ask (all but Lean 4) passed as plain "proven" | decision | done (PF10: "accepted by the checker, NOT PINNED", named with its files in every report; `proof.unpinned: refuse` fails them) |
 | VP-11 | `run` printed `PASS` when the record already knew the gate would fail it | P3 | fixed (`PASS (checker) -- the gate will fail it: <reason>`, from the gate's own function) |
 | VP-2 | `run --engine` took any program as the checker (`true`, `echo`, `lake env true`), and the report called it a checker run without printing the command | P1 | fixed (PF9: each engine's checker programs; anything else refused before it runs; command stored, printed and checked again by the gate) |
+
+### Fix round E2: core and branch (after the independent verifications `verify-core.md` and `verify-branch.md`)
+
+| Id | Finding | Severity | Status |
+|---|---|---|---|
+| VA-3 | A quarantined obligation committed with nothing recorded at the current code | P1 | fixed (Q2: a quarantine is not a run; no result at this revision, or only set-aside cases, is "no evidence for this code") |
