@@ -28,6 +28,10 @@ Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **form
   take the retraction back (`harness record --format retract --id <the retraction> ...`, the refusal names it) or
   have a person change and re-sign the contract. Each retraction note now reads "Retracted by P: <kind> <target>
   <verdict> (record <id>): <reason>"; scripts that matched "retracted by" in lower case must match the new text.
+- JUnit reader (fix round E2, VA-8, law EV10): in a jest-junit report a file's suite carries the name of its first
+  `describe`; that citation no longer reaches the file's other cases (a top-level `test.skip` or an unrelated failing
+  test was read as part of that obligation and could fail it). Those cases are uncited again, as on `main`. node:test
+  describes still cite the cases inside them.
 - Maps (fix round E2, VB-1, law MP8): a `#` line inside HTML (a `<details>`, `<pre>`, `<div>`, `<script>` block, an
   element not yet closed, front matter) no longer ends a watched section; in doubt the section runs on. A map whose
   section held such a line may report stale once: re-read it and confirm it.

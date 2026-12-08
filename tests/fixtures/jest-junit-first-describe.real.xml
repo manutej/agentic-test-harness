@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="3" failures="0" errors="0" time="0.365">
+  <testsuite name="[C1.a] adding" errors="0" failures="0" skipped="1" timestamp="2026-12-08T20:23:56" time="0.213" tests="3">
+    <testcase classname="[C1.a] adding adds" name="[C1.a] adding adds" time="0.004">
+    </testcase>
+    <testcase classname="dividing [C3.a] divides" name="dividing [C3.a] divides" time="0.002">
+    </testcase>
+    <testcase classname=" helper we will write later" name=" helper we will write later" time="0">
+      <skipped/>
+    </testcase>
+  </testsuite>
+</testsuites>

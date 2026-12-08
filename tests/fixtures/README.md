@@ -23,6 +23,8 @@
 | `vitest-each-same-title.real.xml`, `vitest-same-title-one-fails.real.xml` | **Real output.** vitest 5.1.2 `--reporter=junit` (fix round E2): `test.each` without a placeholder. |
 | `mocha-loop.real.xml`, `mocha-loop-one-fails.real.xml`, `mocha-retries.real.xml` | **Real output.** mocha 11.8.0 + mocha-junit-reporter 2.2.1 (fix round E2): `it` in a `for` loop; `--retries 2` with a test that fails once (the report does not show it). |
 | `pytest-rerun-timed.real.xml`, `pytest-rerun-renamed-suite.real.xml` | **Real output.** pytest 9.2.0 + pytest-rerunfailures 16.7, `--reruns 2` (fix round E2): tests that take 20 ms, one failing once, one in a class failing twice; the second with `junit_suite_name=booking`. |
+| `jest-junit-first-describe.real.xml` | **Real output.** jest 30.5.2 + jest-junit 17.0.0: `describe("[C1.a] adding")`, `describe("dividing")` and a top-level `test.skip`; the file's suite is named after the first describe. Made by the core verifier (VA-8). |
+| `jest-junit-first-describe-helper-fails.real.xml`, `jest-junit-nested-describe.real.xml` | **Real output.** jest 30.5.2 + jest-junit 17.0.0 (fix round E2): the same with a failing top-level helper; a nested describe inside a cited one, one test failing. |
 | `go-junit-report.handwritten.xml` | **Hand-written** in the go-junit-report v2 layout from a real `go test -v` run (the Go module proxy was not reachable). |
 | `phpunit.handwritten.xml` | **Hand-written** in the PHPUnit 10/11 `--log-junit` layout (PHPUnit was not installed). |
 

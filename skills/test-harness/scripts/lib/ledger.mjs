@@ -15,7 +15,7 @@ import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statS
 import { join } from "node:path";
 import { sha256 } from "./canon.mjs";
 import { citations, citationForms } from "./contract.mjs";
-import { countTestcaseTags, decodeEntities, parseJUnit } from "./junit.mjs";
+import { countTestcaseTags, decodeEntities, parseJUnit, reportProducer } from "./junit.mjs";
 import { ENGINES } from "./taxonomy.mjs";
 import { COMMENT, SYNTAX_OF, blanked, classify, tieStatement } from "./proof.mjs";
 
@@ -70,6 +70,9 @@ export function groupJUnit(xml, opts) {
   const claimIds = new Set([...opts.known].filter((id) => id.includes(".")).map((id) => id.split(".")[0]));
   /** @param {string} id */
   const plausible = (id) => opts.known.has(id) || retired.has(id) || claimIds.has(id.split(".")[0]);
+  const jest = reportProducer(xml) === "jest";
+  /** VA-8: the suite paths in which some case is named after the innermost suite (a file-level grouping, as jest and mocha write) */
+  const fileLevel = new Set(cases.filter((c) => { const s = c.suites[c.suites.length - 1]; return s !== undefined && s.trim() !== "" && (c.name.trim().startsWith(s.trim()) || c.classname.trim().startsWith(s.trim())); }).map((c) => c.suites.join("\u0000")));
   let duration = 0;
   /** @type {Map<string, string[]>} what the reader had to decide about some cases (JU9), with the cases it applies to */
   const why = new Map();
@@ -83,8 +86,11 @@ export function groupJUnit(xml, opts) {
     let cited = [...own.leading, ...whole.explicit.filter(plausible), ...whole.identifier.filter(plausible), ...c.claims];
     // EV10: node:test writes a describe block or a parent test as a <testsuite>; its leading citation covers the cases inside
     // that cite nothing themselves. The innermost citing suite counts, and the label names the suites from it inward.
-    if (cited.length === 0) {
-      const at = c.suites.map((s) => citationForms(s).leading.length > 0).lastIndexOf(true);
+    // VA-8: a suite that is a file-level grouping is not a describe: jest-junit writes one suite per file, named after the
+    // file's first describe (its cases carry the describe titles in their own names), and any report in which a case of
+    // the suite is named after the suite shows the same grouping. Such a suite's citation reaches nothing.
+    if (cited.length === 0 && !jest) {
+      const at = c.suites.map((s, k) => citationForms(s).leading.length > 0 && !fileLevel.has(c.suites.slice(0, k + 1).join("\u0000"))).lastIndexOf(true);
       if (at >= 0) {
         cited = citationForms(c.suites[at]).leading;
         label = [c.classname, ...c.suites.slice(at), c.name].filter((x) => x !== "").join(" › ");

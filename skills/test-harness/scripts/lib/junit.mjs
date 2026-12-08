@@ -73,6 +73,26 @@ export function countTestcaseTags(xml) {
 }
 
 /**
+ * JU9, JU10, EV10: which tool wrote the report, from its root element's name. pytest always writes "pytest tests";
+ * jest-junit's default is "jest tests". Anything else is "other".
+ * @param {string} name the root <testsuites> element's name attribute
+ * @returns {Producer}
+ */
+export function producerOf(name) {
+  return name === "pytest tests" ? "pytest" : name === "jest tests" ? "jest" : "other";
+}
+
+/**
+ * The producer of a whole report text (the first <testsuites> element's name, outside comments and CDATA).
+ * @param {string} xml
+ * @returns {Producer}
+ */
+export function reportProducer(xml) {
+  for (const m of xml.matchAll(TAG)) if (m[2] === "testsuites" && m[1] !== "/") return producerOf(attrs(m[3] ?? "").name ?? "");
+  return "other";
+}
+
+/**
  * @param {string} xml
  * @returns {TestCase[]}
  */
@@ -96,8 +116,7 @@ export function parseJUnit(xml) {
     const selfClosing = m[4] === "/";
     // JU9, JU10: the root's name says which tool wrote it. pytest always writes "pytest tests"; jest-junit's default is "jest tests"
     if (name === "testsuites" && !closing) {
-      const root = attrs(m[3] ?? "").name ?? "";
-      producer = root === "pytest tests" ? "pytest" : root === "jest tests" ? "jest" : "other";
+      producer = producerOf(attrs(m[3] ?? "").name ?? "");
       continue;
     }
     if (name === "testsuite") {

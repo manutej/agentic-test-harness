@@ -86,6 +86,24 @@ test("EV10 a leading citation on a suite (node:test describe or parent test) rea
   assert.ok((nested.byTarget.get("C2.a") ?? []).some((c) => c.name.endsWith("sub wrong")));
 });
 
+test("EV10 (VA-8): jest-junit names a file's suite after its first describe; its citation does not reach the file's other cases", () => {
+  const g = groupJUnit(fixture("jest-junit-first-describe.real.xml"), { known });
+  assert.deepEqual((g.byTarget.get("C1.a") ?? []).map((c) => c.status), ["pass"], "only the test in the cited describe");
+  assert.equal(verdictOf(g.byTarget.get("C1.a") ?? []), "pass");
+  assert.equal(g.uncited.length, 1, "the skipped helper is uncited, not C1.a's");
+  // next-nearest: an unrelated top-level test that fails is not C1.a's failure either
+  const f = groupJUnit(fixture("jest-junit-first-describe-helper-fails.real.xml"), { known });
+  assert.equal(verdictOf(f.byTarget.get("C1.a") ?? []), "pass");
+  assert.deepEqual(f.uncited.map((c) => c.status).sort(), ["fail", "skipped"]);
+  // a nested describe inside a cited one still cites through the case's own name, and its failure counts
+  const n = groupJUnit(fixture("jest-junit-nested-describe.real.xml"), { known });
+  assert.equal((n.byTarget.get("C2.a") ?? []).length, 2);
+  assert.equal(verdictOf(n.byTarget.get("C2.a") ?? []), "fail");
+  // a hand-made report of an unknown tool in the same shape: a case named after the suite shows a file-level grouping
+  const other = groupJUnit('<testsuites><testsuite name="[C1.a] adding" tests="2"><testcase classname="[C1.a] adding adds" name="[C1.a] adding adds" time="0.01"/><testcase classname="x" name="helper" time="0.01"><failure/></testcase></testsuite></testsuites>', { known });
+  assert.equal(verdictOf(other.byTarget.get("C1.a") ?? []), "pass");
+});
+
 test("EV10 end to end: a failure inside a cited describe rejects its obligation", () => {
   const root = project();
   const r = recordFixture(root, "node-test-describe.real.xml");
