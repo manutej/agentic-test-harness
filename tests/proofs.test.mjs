@@ -321,3 +321,21 @@ test("PF3, V12 (P-9): a Bend check (real bend run-rs 0.2.38: exit 0 for Result: 
   assert.equal(g.status, "fail", "a model proof whose bridge has no evidence here");
   assert.match(g.detail, /bridge/);
 });
+
+test("X16 (P-10): signing and MAP.md show what the signature locks for a proof: statement (cut and marked past 200 characters), engine, subject, bounds, bridge", () => {
+  const long = `theorem long_one : ${"True ∧ ".repeat(40)}True`;
+  const c = baseContract();
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "kani", subject: "code", statement: "fn check_parse_never_panics()", bounds: "unwind 9" } });
+  c.claims[0].obligations.push({ id: "C1.q", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "model", statement: long, bridge: "C1.b" } });
+  const root = tmp();
+  writeContract(root, c);
+  const sign = cli(root, ["sign", "--by", "Ana"], { HARNESS_SIGN_NONINTERACTIVE: "1" });
+  assert.equal(sign.code, 0, sign.err);
+  assert.match(sign.out, /statement: fn check_parse_never_panics\(\)/);
+  assert.match(sign.out, /engine kani, about the code, bounds: unwind 9/);
+  assert.match(sign.out, /engine lean4, about the model, bounds: \(none stated\), bridge: C1\.b/);
+  assert.match(sign.out, /CUT: \d+ more characters/);
+  const map = cli(root, ["map"]);
+  assert.match(map.out, /## Proofs: what the signature locks/);
+  assert.match(map.out, /C1\.p\*\* engine kani, about the code, bounds: unwind 9\. statement: fn check_parse_never_panics\(\)/);
+});

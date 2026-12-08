@@ -30,6 +30,10 @@ A proof is the strongest depth and the easiest to misread. Three questions decid
    the domain checked). `harness check` refuses a Kani, TLA+ or Bend proof without one. The bound is signed with
    the statement and printed in every pass.
 
+The signature covers the whole `proof` block. `harness sign` shows the person signing each proof's statement,
+engine, subject, bounds and bridge (a statement over 200 characters is cut and marked so), and `harness map` lists
+them in `MAP.md`. Read the statement there: a weakened statement is the one thing no checker can catch.
+
 ## Recording
 
 Let the harness run the checker. It records the exit code it saw, the command and the hash of the output:

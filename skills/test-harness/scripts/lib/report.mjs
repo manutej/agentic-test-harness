@@ -19,6 +19,19 @@ export function cell(s) {
 }
 
 /**
+ * X16 (P-10): what a signature locks for a proven obligation, in plain lines: the statement (its first 200
+ * characters, white space collapsed, marked when cut), the engine, what it is about, the bounds and the bridge.
+ * @param {import("./types.mjs").Obligation} o
+ * @returns {string[]}
+ */
+export function proofSummary(o) {
+  if (!o.proof) return [];
+  const flat = String(o.proof.statement).replace(/\s+/g, " ").trim();
+  const shown = flat.length > 200 ? `${flat.slice(0, 200)}… [CUT: ${flat.length - 200} more characters; read the whole statement in .harness/contract.json]` : flat;
+  return [`statement: ${shown}`, `engine ${o.proof.engine}, about the ${o.proof.subject}, bounds: ${o.proof.bounds ?? "(none stated)"}${o.proof.bridge ? `, bridge: ${o.proof.bridge}` : ""}`];
+}
+
+/**
  * The contract laid on the grid: scopes down, depths across.
  * @param {Contract} contract
  * @returns {string}
@@ -39,6 +52,11 @@ export function renderMap(contract) {
     const depths = [...new Set(c.obligations.map((o) => o.depth))];
     const strongest = [...DEPTHS].reverse().find((d) => depths.includes(d)) ?? "hole";
     lines.push(`${n}. **${cell(c.id)}** ${cell(c.statement)} — ${c.quality ?? "functional"} — strongest depth: ${strongest}${c.hard_stop ? " — hard stop" : ""}`);
+  }
+  const proven = obs.filter((o) => o.depth === "proven" && o.proof);
+  if (proven.length) {
+    lines.push("", "## Proofs: what the signature locks", "");
+    proven.forEach((o, i) => { const [st, rest] = proofSummary(o); lines.push(`${i + 1}. **${cell(o.id)}** ${cell(rest)}. ${cell(st)}`); });
   }
   const onlyExample = activeClaims(contract).filter((c) => c.obligations.every((o) => o.depth === "example" || o.depth === "hole" || o.depth === "policy")).map((c) => c.id);
   // a hole at product scope is not a check through the product

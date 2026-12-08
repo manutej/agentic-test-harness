@@ -18,7 +18,7 @@ import { decide, flakyCases } from "./lib/gate.mjs";
 import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanListHash, scanProof, verdictOf } from "./lib/ledger.mjs";
 import { leanAxioms, tieStatement } from "./lib/proof.mjs";
 import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib/packs.mjs";
-import { renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
+import { proofSummary, renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
 import { BINS, ENGINES, EXIT, ORACLES, PACK_KINDS, isOneOf } from "./lib/taxonomy.mjs";
 import { exportTnh } from "./lib/tnh.mjs";
 
@@ -629,7 +629,7 @@ async function cmdSign(root, flags) {
   const via = personOnly("signing");
   const hash = contractHash(contract);
   say(`You are signing "${contract.story.title}" (${hash.slice(0, 12)}):`);
-  for (const c of contract.claims.filter((x) => x.status !== "candidate")) say(`  ${c.id}  ${c.statement}`, ...c.obligations.map((o) => `        ${o.id}  ${o.scope}/${o.depth}${o.depth === "hole" ? `  HOLE until ${o.expires}: ${o.reason}` : ""}`));
+  for (const c of contract.claims.filter((x) => x.status !== "candidate")) say(`  ${c.id}  ${c.statement}`, ...c.obligations.flatMap((o) => [`        ${o.id}  ${o.scope}/${o.depth}${o.depth === "hole" ? `  HOLE until ${o.expires}: ${o.reason}` : ""}`, ...proofSummary(o).map((l) => `              ${l}`)]));
   if (process.stdin.isTTY) {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     const answer = await new Promise((res) => rl.question('Type "sign" to sign these claims as yours: ', res));
