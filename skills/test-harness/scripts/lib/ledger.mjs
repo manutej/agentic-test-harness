@@ -55,7 +55,7 @@ export function countsOf(cases) {
  *                   parametrize ids ("[HTTP1.1]") and names like SHA256_hash__ are left alone
  * @param {string} xml
  * @param {{ known: Set<string>, forcedTarget?: string, retired?: Set<string> }} opts `known` holds every obligation id and live kept key; `retired` kept keys are dropped silently
- * @returns {{ byTarget: Map<string, CaseRef[]>, total: number, uncited: CaseRef[], unknown: string[], duration_ms: number, dropped: number }}
+ * @returns {{ byTarget: Map<string, CaseRef[]>, total: number, uncited: CaseRef[], unknown: string[], duration_ms: number, dropped: number, notes: string[] }}
  */
 export function groupJUnit(xml, opts) {
   const cases = parseJUnit(xml);
@@ -69,9 +69,12 @@ export function groupJUnit(xml, opts) {
   /** @param {string} id */
   const plausible = (id) => opts.known.has(id) || retired.has(id) || claimIds.has(id.split(".")[0]);
   let duration = 0;
+  /** @type {Map<string, string[]>} what the reader had to decide about some cases (JU9), with the cases it applies to */
+  const why = new Map();
   for (const c of cases) {
     duration += c.time_ms;
     const label = c.classname ? `${c.classname} › ${c.name}` : c.name;
+    if (c.why) why.set(c.why, [...(why.get(c.why) ?? []), label]);
     const own = citationForms(c.name);
     const whole = citationForms(label);
     const cited = [...own.leading, ...whole.explicit.filter(plausible), ...whole.identifier.filter(plausible), ...c.claims];
@@ -84,7 +87,7 @@ export function groupJUnit(xml, opts) {
       byTarget.set(id, list);
     }
   }
-  return { byTarget, total: cases.length, uncited, unknown: [...unknown].sort(), duration_ms: duration, dropped: Math.abs(countTestcaseTags(xml) - cases.length) };
+  return { byTarget, total: cases.length, uncited, unknown: [...unknown].sort(), duration_ms: duration, dropped: Math.abs(countTestcaseTags(xml) - cases.length), notes: [...why.entries()].map(([w, names]) => `${w} Case(s): ${names.slice(0, 5).join("; ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""}`) };
 }
 
 /**

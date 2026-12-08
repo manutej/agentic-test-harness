@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="9" failures="1" errors="0" time="0.017668481">
+    <testsuite name="vt/calc.test.mjs" timestamp="2026-12-08T17:01:43.134Z" hostname="vm" tests="9" failures="1" errors="0" skipped="2" time="0.017668481">
+        <testcase classname="vt/calc.test.mjs" name="calc &gt; [C1.a] adds two numbers" time="0.001188216">
+        </testcase>
+        <testcase classname="vt/calc.test.mjs" name="calc &gt; [C2.a] subtraction &gt; simple" time="0.000265128">
+        </testcase>
+        <testcase classname="vt/calc.test.mjs" name="calc &gt; [C2.a] subtraction &gt; wrong" time="0.008792873">
+            <failure message="expected 2 to be 5 // Object.is equality" type="AssertionError">
+AssertionError: expected 2 to be 5 // Object.is equality
+
+- Expected
++ Received
+
+- 5
++ 2
+
+ ❯ vt/calc.test.mjs:7:46
+            </failure>
+        </testcase>
+        <testcase classname="vt/calc.test.mjs" name="calc &gt; [C3.a] divides 1 by 1" time="0.000269345">
+        </testcase>
+        <testcase classname="vt/calc.test.mjs" name="calc &gt; [C3.a] divides 2 by 1" time="0.000145004">
+        </testcase>
+        <testcase classname="vt/calc.test.mjs" name="calc &gt; [C3.a] skipped one" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="vt/calc.test.mjs" name="calc &gt; [C1.a] todo one" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="vt/calc.test.mjs" name="calc &gt; [C1.a] known failing" time="0.000649335">
+        </testcase>
+        <testcase classname="vt/calc.test.mjs" name="calc &gt; [C1.a] flaky retried" time="0.000560483">
+        </testcase>
+    </testsuite>
+</testsuites>

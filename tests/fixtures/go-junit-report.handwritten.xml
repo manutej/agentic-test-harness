@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Written by hand in the shape go-junit-report v2 documents, from the real `go test -v` output in go-test-v.txt (the Go module proxy was blocked). -->
+<testsuites tests="6" failures="2" skipped="1">
+	<testsuite name="example.com/calc" tests="6" failures="2" errors="0" id="0" hostname="vm" skipped="1" time="0.004" timestamp="2026-12-08T17:03:50Z">
+		<properties>
+			<property name="go.version" value="go1.24.7 linux/amd64"></property>
+		</properties>
+		<testcase name="TestC1_a__adds" classname="example.com/calc" time="0.000"></testcase>
+		<testcase name="Test_C1_a__adds_underscore" classname="example.com/calc" time="0.000"></testcase>
+		<testcase name="TestSub" classname="example.com/calc" time="0.000">
+			<failure message="Failed"><![CDATA[]]></failure>
+		</testcase>
+		<testcase name="TestSub/[C2.a]_simple" classname="example.com/calc" time="0.000"></testcase>
+		<testcase name="TestSub/[C2.a]_wrong" classname="example.com/calc" time="0.000">
+			<failure message="Failed"><![CDATA[    calc_test.go:7: expected 5]]></failure>
+		</testcase>
+		<testcase name="TestC3_a__skipped" classname="example.com/calc" time="0.000">
+			<skipped message="Skipped"><![CDATA[    calc_test.go:9: later]]></skipped>
+		</testcase>
+	</testsuite>
+</testsuites>

@@ -647,12 +647,12 @@ function cmdRecord(root, flags) {
     const forced = opt(flags, "target");
     if (forced) mustKnow(forced);
     /** @type {ReturnType<typeof groupJUnit>} */
-    const g = { byTarget: new Map(), total: 0, uncited: [], unknown: [], duration_ms: 0, dropped: 0 };
+    const g = { byTarget: new Map(), total: 0, uncited: [], unknown: [], duration_ms: 0, dropped: 0, notes: [] };
     for (const one of srcs) {
       const part = groupJUnit(one.text, { known, retired, forcedTarget: forced });
       // X7: the reader must account for every testcase element in the file, or the report is not recorded at all
       if (part.dropped > 0) throw new Refusal([`${one.path}: ${part.dropped} test case element(s) could not be read (malformed XML, or a layout this reader does not know).`, "Nothing was recorded. Please open an issue with the file."]);
-      g.total += part.total; g.duration_ms += part.duration_ms; g.uncited.push(...part.uncited);
+      g.total += part.total; g.duration_ms += part.duration_ms; g.uncited.push(...part.uncited); g.notes.push(...part.notes.map((n) => `${one.path}: ${n}`));
       g.unknown = [...new Set([...g.unknown, ...part.unknown])].sort();
       for (const [t, cases] of part.byTarget) g.byTarget.set(t, [...(g.byTarget.get(t) ?? []), ...cases]);
     }
@@ -661,6 +661,7 @@ function cmdRecord(root, flags) {
     if (g.unknown.length) throw new Refusal([`${src.path} cites ids that are not in the contract: ${g.unknown.join(", ")}`, "Fix the test names or add the obligations; evidence for an unknown claim is never recorded."]);
     if (g.byTarget.size === 0) throw new Refusal([`none of the ${g.total} case(s) in ${src.path} cites an obligation.`, 'Name tests after what they check: test_C1_a__rejects_overlap (Python), C1_a__rejectsOverlap (Java) or "[C1.a] rejects overlap". Or pass --target <id> to bind the whole report to one obligation.']);
     sameRunNote([src]);
+    for (const n of g.notes) say(`note: ${n}`);
     for (const [target, cases] of [...g.byTarget.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
       const r = put(root, { kind: "result", rev, rev_override, rev_tops, target, verdict: verdictOf(cases), counts: countsOf(cases), cases, format, tool, source: src, seed, author });
       say(`${target}  ${String(r.verdict).toUpperCase()}  (${cases.length} case(s))  ${r.id.slice(0, 12)}`);

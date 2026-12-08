@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="Mocha Tests" time="0.004" tests="7" failures="2" skipped="2">
+  <testsuite name="Root Suite" timestamp="2026-12-08T17:02:02" tests="0" time="0.000" failures="0">
+  </testsuite>
+  <testsuite name="calc" timestamp="2026-12-08T17:02:02" tests="4" file="/tmp/lane-contexts/js/mt/calc.test.cjs" time="0.000" failures="0">
+    <testcase name="calc [C1.a] adds two numbers" time="0.000" classname="[C1.a] adds two numbers">
+    </testcase>
+    <testcase name="calc [C3.a] divides" time="0.000" classname="[C3.a] divides">
+    </testcase>
+  </testsuite>
+  <testsuite name="[C2.a] subtraction" timestamp="2026-12-08T17:02:02" tests="2" file="/tmp/lane-contexts/js/mt/calc.test.cjs" time="0.002" failures="1">
+    <testcase name="calc [C2.a] subtraction simple" time="0.000" classname="simple">
+    </testcase>
+    <testcase name="calc [C2.a] subtraction wrong" time="0.001" classname="wrong">
+      <failure message="Expected values to be strictly equal:
+
+2 !== 5
+" type="AssertionError"><![CDATA[AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+2 !== 5
+
+    at Context.<anonymous> (mt/calc.test.cjs:7:30)
+    at process.processImmediate (node:internal/timers:484:21)
+
+      + expected - actual
+
+      -2
+      +5
+      ]]></failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="hooks" timestamp="2026-12-08T17:02:02" tests="1" file="/tmp/lane-contexts/js/mt/calc.test.cjs" time="0.000" failures="1">
+    <testcase name="calc hooks &quot;before all&quot; hook for &quot;[C3.a] never runs&quot;" time="0.000" classname="&quot;before all&quot; hook for &quot;[C3.a] never runs&quot;">
+      <failure message="before hook failed" type="Error"><![CDATA[Error: before hook failed
+    at Context.<anonymous> (mt/calc.test.cjs:13:32)
+    at process.processImmediate (node:internal/timers:484:21)]]></failure>
+    </testcase>
+  </testsuite>
+</testsuites>

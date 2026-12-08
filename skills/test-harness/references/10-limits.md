@@ -33,6 +33,15 @@ Stated plainly, so nobody discovers them in production.
 9. **Outside Git there is no revision.** The latest recorded run of each check is the one judged, and the report
    says the evidence is not bound to the code.
 
+## About what a report can say
+
+A report is all the harness sees. Where a runner writes two different things the same way, the reader cannot tell
+them apart. It then reads the case as not passed, or says plainly that it cannot know.
+
+1. **jest-junit writes a `test.todo` as a passing case.** The reader sees it only because the suite then holds more
+   cases than its `tests` count. Every case of that suite that took no time is read as not run (skipped), real
+   tests included. Keep todos out of the recorded run.
+
 ## About this release
 
 1. **Python is exercised for real.** The example suite runs under pytest and Hypothesis and its report is a test fixture.

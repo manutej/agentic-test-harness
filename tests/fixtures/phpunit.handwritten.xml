@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Written by hand in the shape PHPUnit 10/11 --log-junit writes (not run here: PHPUnit is not installed and Packagist is not reachable). -->
+<testsuites>
+  <testsuite name="Unit" tests="5" assertions="5" errors="0" failures="1" skipped="1" time="0.003">
+    <testsuite name="CalcTest" file="/app/tests/CalcTest.php" tests="5" assertions="5" errors="0" failures="1" skipped="1" time="0.003">
+      <testcase name="testC1_a__adds" file="/app/tests/CalcTest.php" line="7" class="CalcTest" classname="CalcTest" assertions="1" time="0.0004"/>
+      <testcase name="test_C1_a__adds_snake" file="/app/tests/CalcTest.php" line="9" class="CalcTest" classname="CalcTest" assertions="1" time="0.0004"/>
+      <testsuite name="CalcTest::test_C2_a__subtracts" tests="2" assertions="2" errors="0" failures="1" skipped="0" time="0.001">
+        <testcase name="test_C2_a__subtracts with data set #0" file="/app/tests/CalcTest.php" line="12" class="CalcTest" classname="CalcTest" assertions="1" time="0.0004"/>
+        <testcase name="test_C2_a__subtracts with data set #1" file="/app/tests/CalcTest.php" line="12" class="CalcTest" classname="CalcTest" assertions="1" time="0.0004">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">CalcTest::test_C2_a__subtracts with data set #1 (3, 1, 5)
+Failed asserting that 2 matches expected 5.</failure>
+        </testcase>
+      </testsuite>
+      <testcase name="test_C3_a__skipped" file="/app/tests/CalcTest.php" line="17" class="CalcTest" classname="CalcTest" assertions="0" time="0.0">
+        <skipped/>
+      </testcase>
+    </testsuite>
+  </testsuite>
+</testsuites>

@@ -4,11 +4,25 @@
  * It reads structure only: testcase elements and their failure / error / skipped children.
  * Laws: JU1 a testcase with no child verdict is a pass · JU2 failure, error and skipped are never a pass ·
  *       JU3 entities in names are decoded · JU4 text that is not a JUnit report yields zero cases, never a pass ·
- *       JU6 a <property name="claim" value="C1.a"/> inside a testcase is read as a citation (pytest record_property).
+ *       JU6 a <property name="claim" value="C1.a"/> inside a testcase is read as a citation (pytest record_property) ·
+ *       JU9 a suite that holds more distinct cases than its `tests` count wrote cases that are not tests (jest-junit's
+ *       test.todo): its passes that took no time cannot be told apart from those and are read as not run.
  */
 
 /** @typedef {"pass" | "fail" | "error" | "skipped"} CaseStatus */
-/** @typedef {{ name: string, classname: string, status: CaseStatus, message: string, time_ms: number, claims: string[] }} TestCase */
+/**
+ * @typedef {Object} TestCase
+ * @property {string} name
+ * @property {string} classname
+ * @property {CaseStatus} status
+ * @property {string} message
+ * @property {number} time_ms
+ * @property {string[]} claims
+ * @property {string[]} suites the names of the enclosing <testsuite> elements, outermost first
+ * @property {string} [why] a reading the reader had to make about this case, said to the person who records it
+ */
+
+/** @typedef {{ name: string, declared: number | null, cases: Array<{ c: TestCase, zero: boolean }> }} SuiteFrame */
 
 const TAG = /<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->|<(\/?)([A-Za-z_][\w.:-]*)((?:\s+[\w.:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g;
 const ATTR = /([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
@@ -60,17 +74,33 @@ export function parseJUnit(xml) {
   const cases = [];
   /** @type {TestCase | null} */
   let cur = null;
+  /** @type {SuiteFrame[]} */
+  const suites = [];
   for (const m of xml.matchAll(TAG)) {
     const name = m[2];
     if (!name) continue; // CDATA or comment
     const closing = m[1] === "/";
     const selfClosing = m[4] === "/";
+    if (name === "testsuite") {
+      if (selfClosing) continue;
+      if (!closing) {
+        const a = attrs(m[3] ?? "");
+        const declared = a.tests !== undefined && /^\d+$/.test(a.tests.trim()) ? Number(a.tests) : null;
+        suites.push({ name: a.name ?? "", declared, cases: [] });
+        continue;
+      }
+      if (cur) { cases.push(cur); cur = null; }
+      const frame = suites.pop();
+      if (frame) notTests(frame);
+      continue;
+    }
     if (name === "testcase") {
       if (closing) { if (cur) cases.push(cur); cur = null; continue; }
       if (cur) cases.push(cur); // an unclosed testcase before a new one: keep what we saw
       const a = attrs(m[3] ?? "");
       const seconds = Number(a.time);
-      cur = { name: a.name ?? "", classname: a.classname ?? "", status: "pass", message: "", time_ms: Number.isFinite(seconds) ? Math.round(seconds * 1000) : 0, claims: [] };
+      cur = { name: a.name ?? "", classname: a.classname ?? "", status: "pass", message: "", time_ms: Number.isFinite(seconds) ? Math.round(seconds * 1000) : 0, claims: [], suites: suites.map((f) => f.name) };
+      suites[suites.length - 1]?.cases.push({ c: cur, zero: a.time !== undefined && seconds === 0 });
       if (selfClosing) { cases.push(cur); cur = null; }
       continue;
     }
@@ -92,5 +122,26 @@ export function parseJUnit(xml) {
     }
   }
   if (cur) cases.push(cur);
+  for (const frame of suites.reverse()) notTests(frame); // suites left open at the end of the text
   return cases;
+}
+
+/**
+ * JU9: jest-junit counts a suite's tests as passed + failed + skipped and leaves test.todo out of the count, but still
+ * writes each todo as a testcase with no child, which reads as a pass. When a suite holds more distinct cases than it
+ * counts, the extra ones are not tests. The reader cannot tell which: every pass in that suite that took no time is
+ * read as not run (skipped). A pass that took time ran something and stays a pass.
+ * @param {SuiteFrame} frame
+ */
+function notTests(frame) {
+  if (frame.declared === null) return;
+  const distinct = new Set(frame.cases.map(({ c }) => `${c.classname}\u0000${c.name}`)).size;
+  const extra = distinct - frame.declared;
+  if (extra <= 0) return;
+  for (const { c, zero } of frame.cases) {
+    if (c.status !== "pass" || !zero) continue;
+    c.status = "skipped";
+    c.message = "read as not run: a todo test, perhaps";
+    c.why = `suite "${frame.name}" holds ${extra} case(s) more than its tests count: jest-junit writes each test.todo that way, as a pass. The cases of that suite that took no time cannot be told apart from a todo and were read as not run (skipped). Remove test.todo from the recorded run, or keep todos in files the recorded run does not include.`;
+  }
 }

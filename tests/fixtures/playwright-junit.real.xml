@@ -1,0 +1,83 @@
+<testsuites id="" name="" tests="7" failures="1" skipped="1" errors="0" time="2.4902659999999996">
+<testsuite name="calc.spec.ts" timestamp="2026-12-08T17:02:11.383Z" hostname="" tests="7" failures="1" skipped="1" time="0.047" errors="0">
+<testcase name="[C2.a] subtraction › simple" classname="calc.spec.ts" time="0.004">
+</testcase>
+<testcase name="[C2.a] subtraction › wrong" classname="calc.spec.ts" time="0.017">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../js/test-results/calc--C2-a-subtraction-wrong/error-context.md]]
+
+[[ATTACHMENT|../js/test-results/calc--C2-a-subtraction-wrong-retry1/error-context.md]]
+]]>
+</system-out>
+<failure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe">
+<![CDATA[  calc.spec.ts:5:3 › [C2.a] subtraction › wrong ────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 5
+    Received: 2
+
+      3 | test.describe("[C2.a] subtraction", () => {
+      4 |   test("simple", async () => expect(calc.sub(3, 1)).toBe(2));
+    > 5 |   test("wrong", async () => expect(calc.sub(3, 1)).toBe(5));
+        |                                                    ^
+      6 | });
+      7 | test("[C1.a] adds", async () => expect(calc.add(1, 2)).toBe(3));
+      8 | test("[C3.a] divides @slow", async () => expect(calc.div(4, 2)).toBe(2));
+        at /tmp/lane-contexts/js/pw/calc.spec.ts:5:52
+
+    Error Context: ../test-results/calc--C2-a-subtraction-wrong/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 5
+    Received: 2
+
+      3 | test.describe("[C2.a] subtraction", () => {
+      4 |   test("simple", async () => expect(calc.sub(3, 1)).toBe(2));
+    > 5 |   test("wrong", async () => expect(calc.sub(3, 1)).toBe(5));
+        |                                                    ^
+      6 | });
+      7 | test("[C1.a] adds", async () => expect(calc.add(1, 2)).toBe(3));
+      8 | test("[C3.a] divides @slow", async () => expect(calc.div(4, 2)).toBe(2));
+        at /tmp/lane-contexts/js/pw/calc.spec.ts:5:52
+
+    Error Context: ../test-results/calc--C2-a-subtraction-wrong-retry1/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="[C1.a] adds" classname="calc.spec.ts" time="0.005">
+</testcase>
+<testcase name="[C3.a] divides @slow" classname="calc.spec.ts" time="0.006">
+</testcase>
+<testcase name="[C3.a] fixme" classname="calc.spec.ts">
+<properties>
+<property name="fixme" value="">
+</property>
+</properties>
+<skipped>
+</skipped>
+</testcase>
+<testcase name="[C1.a] flaky" classname="calc.spec.ts" time="0.01">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../js/test-results/calc--C1-a-flaky/error-context.md]]
+]]>
+</system-out>
+</testcase>
+<testcase name="[C1.a] expected to fail" classname="calc.spec.ts" time="0.005">
+<properties>
+<property name="fail" value="">
+</property>
+</properties>
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../js/test-results/calc--C1-a-expected-to-fail/error-context.md]]
+]]>
+</system-out>
+</testcase>
+</testsuite>
+</testsuites>

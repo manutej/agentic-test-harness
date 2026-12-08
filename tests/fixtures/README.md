@@ -6,5 +6,20 @@
 | `surefire-junit5.handwritten.xml` | **Hand-written** to the Maven Surefire report layout (one `<testsuite>` per class, method names with `()`-less JUnit 5 names). Not produced by a real Maven run. |
 | `gradle-junit5.handwritten.xml` | **Hand-written** to the Gradle test-report layout (JUnit 5 names end in `()`). Not produced by a real Gradle run. |
 | `pit-mutations.handwritten.xml` | **Hand-written** to PIT's `mutations.xml` layout. Not produced by a real PIT run. |
+| `jest-junit-todo.real.xml` | **Real output.** jest 30.5.2 + jest-junit 17.0.0 (Node 22.23.5); the `[C2.a]` test is a `test.todo`. Made by the round 5 reviewer (contexts lane). |
+| `jest-junit.real.xml` | **Real output.** jest 30.5.2 + jest-junit 17.0.0: `describe`, `test.each`, skip, todo, `test.failing`, one failure. |
+| `node-test.real.xml` | **Real output.** `node --test --test-reporter=junit`, Node 22.23.5: nested `describe`, skip, todo, a parent test with subtests. |
+| `node-test-describe.real.xml` | **Real output.** Node 22.23.5 junit reporter: a failing `it` inside `describe("[C2.a] ...")`. |
+| `node-test-subtest.real.xml` | **Real output.** Node 22.23.5 junit reporter: a failing subtest of `test("[C2.a] ...")`. |
+| `vitest-junit.real.xml` | **Real output.** vitest 5.1.2 `--reporter=junit`: describe, each, skip, todo, `it.fails`, a test passed on retry. |
+| `vitest-retry.real.xml` | **Real output.** vitest 5.1.2, `retry: 2`: the `[C2.a]` test failed on the first attempt and passed on the second. |
+| `mocha-junit.real.xml` | **Real output.** mocha 11.8.0 + mocha-junit-reporter 2.2.1: a failing test and a failing `before` hook. |
+| `playwright-junit.real.xml` | **Real output.** @playwright/test 1.65.2 junit reporter, no browser: describe, `fixme`, `test.fail`, `retries: 1`. |
+| `pytest-rerun.real.xml` | **Real output.** pytest 9.2.0 + pytest-rerunfailures 16.7, `--reruns 2`: `test_C2_a__flaky_first_time` failed once, then passed. |
+| `pytest-rerun-always-fails.real.xml` | **Real output.** pytest 9.2.0 + pytest-rerunfailures 16.7, `--reruns 2`: `test_C2_a__always_fails` failed on all three attempts. |
+| `go-junit-report.handwritten.xml` | **Hand-written** in the go-junit-report v2 layout from a real `go test -v` run (the Go module proxy was not reachable). |
+| `phpunit.handwritten.xml` | **Hand-written** in the PHPUnit 10/11 `--log-junit` layout (PHPUnit was not installed). |
+
+The files marked "round 5 reviewer" and the rows below them were copied unchanged from the reviewer's reports of 8 December 2026.
 
 Replace a hand-written fixture with real tool output when you have it; the tests only assert what the harness derives from the file.

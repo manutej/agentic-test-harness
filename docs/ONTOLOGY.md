@@ -28,7 +28,7 @@ Harness                                   global laws G1-G7
 ├── Evidence                              what the tools printed
 │   ├── canonical form                    CAN1-CAN5
 │   ├── chain                             CH1-CH8
-│   ├── report readers                    JU1-JU8, EV3-EV5, EV7
+│   ├── report readers                    JU1-JU9, EV3-EV5, EV7
 │   ├── verdict                           EV1-EV2
 │   ├── proof scan and statement tie      EV6, EV9
 │   ├── retraction                        RT1-RT3
@@ -120,6 +120,7 @@ Harness                                   global laws G1-G7
 | JU6 | A `claim` property inside a test case is a citation; a suite-level one is not. | example | `tests/ledger.test.mjs` |
 | JU7 | A test that failed and then passed on a rerun (`flakyFailure`, `flakyError`) is a failure on record. | example | `tests/primitives.test.mjs` |
 | JU8 | The reader accounts for every `testcase` element; a mismatch means the report is refused. | example | `tests/primitives.test.mjs` |
+| JU9 | A suite that holds more distinct cases than its `tests` count wrote cases that are not tests (jest-junit's `test.todo`): its passes that took no time are read as not run, and `record` says why (real jest-junit 17 output). | example | `tests/readers.test.mjs` |
 | EV1 | Zero cases is an error, never a pass. | example | `tests/ledger.test.mjs` |
 | EV2 | The worst case decides: error over fail over skipped over pass. | example | `tests/ledger.test.mjs` |
 | EV3 | A report is grouped by the obligations its test names cite (real pytest output; hand-written Surefire and Gradle layouts). | example | `tests/ledger.test.mjs` |

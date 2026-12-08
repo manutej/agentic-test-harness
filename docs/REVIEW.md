@@ -154,6 +154,12 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | X-14 | A read-only `.harness/` turned the decision into exit 3 | P3 | fixed (I5: the gate notes the file it could not write and exits with its decision) |
 | R-13 | Gate and contract tests missed boundaries and the order in which verdicts win | P3 | fixed (tests pin expiry days, product determinism, one uncited or anonymous result, a negative weight, an empty approver or novel, a static bridge; the order is GD1) |
 
+### Batch B: report readers, other ecosystems, CI
+
+| Id | Finding | Severity | Status |
+|---|---|---|---|
+| X-1 | jest-junit wrote a `test.todo` as a passing case, so an obligation with no test committed | P1 | fixed (JU9: a suite holding more cases than its `tests` count reads its zero-time passes as not run; real jest-junit 17 fixture) |
+
 ## What no reviewer could check
 
 1. A real Maven, Gradle or PIT run (no access to Maven Central).

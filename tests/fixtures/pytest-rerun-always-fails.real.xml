@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="4" time="0.021" timestamp="2026-12-08T17:09:30.650344+00:00" hostname="vm"><testcase classname="tests2.test_ok" name="test_C1_a__adds" time="0.000" /><testcase classname="tests2.test_ok" name="test_C1_b__gen" time="0.000" /><testcase classname="tests2.test_ok" name="test_C2_a__always_fails" time="0.000" /><testcase classname="tests2.test_ok" name="test_C2_a__always_fails" time="0.000" /><testcase classname="tests2.test_ok" name="test_C2_a__always_fails" time="0.000"><failure message="assert 0 == 7&#10; +  where 0 = sub(1, 1)">&gt;   def test_C2_a__always_fails(): assert sub(1, 1) == 7
+                                   ^^^^^^^^^^^^^^^^^^^^^
+E   assert 0 == 7
+E    +  where 0 = sub(1, 1)
+
+tests2/test_ok.py:4: AssertionError</failure></testcase><testcase classname="tests2.test_ok" name="test_C3_a__div" time="0.000" /></testsuite></testsuites>

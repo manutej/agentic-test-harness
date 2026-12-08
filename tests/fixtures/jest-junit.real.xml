@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="7" failures="1" errors="0" time="0.486">
+  <testsuite name="calc" errors="0" failures="1" skipped="1" timestamp="2026-12-08T17:01:28" time="0.257" tests="7">
+    <testcase classname="calc [C1.a] adds two numbers" name="calc [C1.a] adds two numbers" time="0.002">
+    </testcase>
+    <testcase classname="calc [C2.a] subtraction simple" name="calc [C2.a] subtraction simple" time="0.001">
+    </testcase>
+    <testcase classname="calc [C2.a] subtraction wrong" name="calc [C2.a] subtraction wrong" time="0.002">
+      <failure>Error: expect(received).toBe(expected) // Object.is equality
+
+Expected: 5
+Received: 2
+    at Object.toBe (/tmp/lane-contexts/js/jt/calc.test.js:6:48)
+    at Promise.finally.completed (/tmp/lane-contexts/js/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/tmp/lane-contexts/js/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/tmp/lane-contexts/js/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at _runTestInContext (/tmp/lane-contexts/js/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/tmp/lane-contexts/js/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/tmp/lane-contexts/js/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/tmp/lane-contexts/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/tmp/lane-contexts/js/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/tmp/lane-contexts/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/tmp/lane-contexts/js/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/tmp/lane-contexts/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/tmp/lane-contexts/js/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/tmp/lane-contexts/js/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/tmp/lane-contexts/js/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/tmp/lane-contexts/js/node_modules/jest-runner/build/index.js:247:16)
+    at runTest (/tmp/lane-contexts/js/node_modules/jest-runner/build/index.js:315:7)</failure>
+    </testcase>
+    <testcase classname="calc [C3.a] divides 1 by 1" name="calc [C3.a] divides 1 by 1" time="0">
+    </testcase>
+    <testcase classname="calc [C3.a] divides 2 by 1" name="calc [C3.a] divides 2 by 1" time="0.001">
+    </testcase>
+    <testcase classname="calc [C3.a] skipped one" name="calc [C3.a] skipped one" time="0">
+      <skipped/>
+    </testcase>
+    <testcase classname="calc [C1.a] todo one" name="calc [C1.a] todo one" time="0">
+    </testcase>
+    <testcase classname="calc [C1.a] known failing" name="calc [C1.a] known failing" time="0">
+    </testcase>
+  </testsuite>
+</testsuites>
