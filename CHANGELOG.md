@@ -28,6 +28,20 @@ Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **form
 - **format** ledger result records: a case may carry `"passed_after_retry": true` (status `fail`). A case written more
   than once in one report (pytest-rerunfailures) is now one case; flake evidence is read across records only, so a
   ledger written before this change no longer yields flake evidence from a rerun inside one report (JU10, Q3, X-3).
+- Proofs (Batch C, P-1 to P-13). **format** proof records: every proof recorded before this change fails the gate
+  ("scanned with another marker list") until the checker is run and recorded again (PF4). New fields in a record's
+  `proof`: `via` (`typed` or `run`), `scan_list_sha256`, `statement_why`, `output_checked`, `expect`,
+  `output_sha256`, `axioms` (Lean), `command` and `ties` (run), and `found` per file; `files[].path` is now relative to
+  the harness root.
+- **format** new ledger record kind `waiver`: a person waives one scan marker in one file's exact content (PF5).
+- **format** `config.json`: new section `proof.engines` (declared engines, CF3); `proof.forbid` keys must be engines
+  (CF2), and `harness check` now checks the settings too.
+- Contract: a Kani, TLA+ or Bend proof needs `bounds` (V12); a model proof's bridge needs oracle `specified`,
+  `reference` or `relational` (V13). A contract the old version accepted may now be refused: `check` names the field.
+- The statement tie is a declaration, not a substring (PF1); proof files must be inside the repository and not
+  ignored, and the gate reads them again (PF2); `harness run --engine` records a proof; `--expect` is a whole line
+  for proofs and `--expect-all` is new; `other` and `bend` need one (PF3). `--proof-file` takes a folder; Lean's
+  `#print axioms` is read (PF6). `sign` and `MAP.md` show each proof's statement and engine (X16).
 
 ## 0.1.0 — 2026-12-07
 

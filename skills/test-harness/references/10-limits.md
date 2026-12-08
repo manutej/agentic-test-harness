@@ -87,6 +87,32 @@ them apart. It then reads the case as not passed, or says plainly that it cannot
    the cross-spawn package uses; twice for a `.cmd` or `.bat` shim). A test checks the command line it builds;
    it was not run on Windows.
 
+## About proofs
+
+1. **The scan and the statement tie are tripwires, not proofs of soundness.** They read the source as text with each
+   engine's comment and string rules. They catch the honest mistake and the lazy shortcut. They do not catch a
+   determined attempt: metaprogramming that builds `sorry` from pieces, a macro defined in a file you did not pass
+   that throws a declaration away, a Lean `variable` instance binder written across lines in a way the scan does not
+   follow. For Lean, record `#print axioms`: it sees `sorryAx` and imported axioms whatever the source looks like.
+2. **Rules not run against the real checker.** Verus, Kani, Dafny and TLA+/TLC were not available. Their comment
+   rules, declaration shapes (`verus!`, `#[verus_verify]`, `#[kani::proof]`, a Dafny body, a TLC `.cfg`) and escape
+   hatches were written from each tool's documentation (and, for Verus, the `verus_builtin_macros` source) and tested
+   on source files only. The Verus recipe in `06-proof-lanes.md` was not run. The starter lists for declared engines
+   (Coq/Rocq, Isabelle, CBMC) were not run. Run for real: Lean 4.15.0 and Lake, z3 4.x, Bend 0.2.38 with HVM 2.0.22.
+3. **A typed-in exit code is a statement, not an observation.** `record --format proof --exit-code` stores the
+   number it is given. Every gate report lists such proofs as typed in, in CI or not. `harness run --engine` runs
+   the checker itself.
+4. **"Inside the package the command builds" is not "imported by it".** `run --engine` accepts a proof file that is
+   only inside the Lake package or Cargo crate that `lake build`, `cargo verus` or `cargo kani` builds. A file the
+   build does not import is then not checked. The record marks such files `package`; name files in the command when
+   you can.
+5. **The Lean axioms check is only as good as its output.** Without a `#print axioms` line for the theorem, a pass
+   says "axioms NOT checked"; it does not fail.
+6. **Bend has no proof mode.** A Bend "proof" is an exhaustive check over the domain in `bounds`. The harness cannot
+   see whether `main` really walks that domain: a person reads it.
+7. **A declared engine is scanned as plain text.** The harness does not know its comment rules: a word in a comment
+   is flagged (a person can waive it), and the statement tie checks only whole-name boundaries.
+
 ## About testing with agents
 
 1. An agent that writes the code and the test can make both wrong in the same way. Roles and fences reduce this;

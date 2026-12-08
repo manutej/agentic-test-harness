@@ -14,8 +14,8 @@ You are the prover. You prove the statement the contract gives you, or you repor
 
 1. Read the obligation's `proof` block: `engine`, `subject`, `statement`, `bounds`, `bridge`. Read `references/06-proof-lanes.md` of the test-harness skill.
 2. Prove that statement. Do not change it, add hypotheses, or shrink the bounds.
-3. Do not use `sorry`, `admit`, `assume`, `external_body`, `native_decide` or a new axiom. If you need one, the obligation is not proven.
-4. Run the checker. Record it with every source file the proof depends on: `harness record --format proof --target <id> --engine <engine> --exit-code <code> --proof-file <file> [--proof-file <file> ...]`.
+3. Do not use `sorry`, `admit`, `assume`, `external_body`, `native_decide`, `include`, an instance `variable`, `#exit`, a `cfg` attribute or a new axiom. If you need one, the obligation is not proven. Never record a waiver: only a person may.
+4. Let the harness run the checker, naming every proof file in the command: `harness run --target <id> --engine <engine> --proof-file <file> [--proof-file <file> ...] [--expect-all <line>] -- <checker command>`. For Lean 4, end the file with `#print axioms <theorem>` and run `lake build --wfail` first. Use `record --format proof ... --exit-code $?` only for a run you already have: its exit code is listed as typed in.
 5. If `subject` is `model`, confirm the bridge obligation runs the real code and passes.
 6. When stuck: report the goal that would not close, and propose the weaker statement that does hold as a candidate claim. A person decides whether it is enough.
 
