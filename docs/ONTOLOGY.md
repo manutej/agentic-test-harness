@@ -30,7 +30,7 @@ Harness                                   global laws G1-G7
 │   ├── chain                             CH1-CH8
 │   ├── report readers                    JU1-JU11, EV3-EV5, EV7, EV10
 │   ├── verdict                           EV1-EV2
-│   ├── proof lane                        EV6, EV9, PF1-PF4
+│   ├── proof lane                        EV6, EV9, PF1-PF5
 │   ├── retraction                        RT1-RT3
 │   └── revision                          EV8
 ├── Gate                                  the pure decision (holds G1-G7)
@@ -138,6 +138,7 @@ Harness                                   global laws G1-G7
 | PF2 | A proof record is tied to the files the checker read: every proof file is inside the repository and not ignored by Git, and the gate reads each again (a file changed or gone since its scan fails the proof). `run --engine` runs the checker and records a proof only when the command reads each file (an argument, a folder it names, or the Lake package or Cargo crate that `lake build`, `cargo verus` or `cargo kani` builds; nothing else). An exit code typed into `record --format proof` is marked typed in, in the pass detail and in a note of every gate report, in CI or not. | example | `tests/proofs.test.mjs` |
 | PF3 | Where an engine's exit code does not mean proved (`other`, `bend`: z3 exits 0 when it prints `sat`), a passing proof record needs the checker's output and the line that says proved; `record` and `run --engine` refuse without it, and the gate fails a record that did not read it. For a proof, `--expect` is a whole line of the output, never a piece of one; `--expect-all` needs every non-blank line to be that line (SMT: every `check-sat` is `unsat`). Real z3 4.x output. | example | `tests/proofs.test.mjs` |
 | PF4 | A proof record carries the fingerprint of the marker list it was scanned with (the scan rules' version, the built-in markers and the team's `proof.forbid`); when the list in force differs, the gate fails the proof until it is recorded again. The team's markers are printed in every gate report's settings line. | example | `tests/proofs.test.mjs` |
+| PF5 | The built-in markers are looked for in code and strings, never in comments, with each engine's comment rules (Lean `--` and `/-` open a comment even inside a notation, checked on real Lean 4.15); plain words are whole names (`sorry_free` is not `sorry`). An unterminated comment or string, or an engine with no known syntax, means the whole text is searched; the team's own markers are searched everywhere. A marker that is a false alarm can be waived only by a person at a terminal (`record --format waiver`), for one marker in one file's exact content; every waiver standing in the ledger is listed in every gate report, and a pass that used one says so. | example | `tests/proofs.test.mjs` |
 | RT1 | Retracting a record is a person's act: refused without a terminal, and named in every report at its revision. | example | `tests/cli.test.mjs` |
 | RT2 | A failing result of a hard-stop obligation cannot be retracted: the CLI refuses it and the gate refuses a ledger that does. A person re-signs the contract instead. | example | `tests/gate.test.mjs` |
 | RT3 | A retraction can itself be retracted; the record it named then counts again. | example | `tests/gate.test.mjs` |

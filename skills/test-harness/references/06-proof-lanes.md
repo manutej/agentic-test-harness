@@ -113,9 +113,21 @@ A proof record remembers which marker list it was scanned with. When the list ch
 newer harness with more built-in markers), the gate fails the proof with "scanned with another marker list" until
 the checker is run and recorded again.
 
-The scan is a text search. It catches the honest mistake and the lazy shortcut. It does not catch a determined
-attempt to hide an assumption, and it can flag the word inside a comment. Treat a clean scan as necessary, not
-sufficient.
+The scan reads the source with the engine's comment rules (Lean, Rust for Verus and Kani, Dafny, TLA+): a word in a
+comment is not a construct, and `sorry_free` is not `sorry`. Text in a string is still searched. When it cannot
+tell (an unterminated comment, an engine with no known syntax), it searches the whole text. Your own markers are
+searched everywhere, comments included. It catches the honest mistake and the lazy shortcut, not a determined
+attempt. Treat a clean scan as necessary, not sufficient.
+
+When a marker is a false alarm (a word in a string, a name the scan cannot tell apart), a person can waive it:
+
+```bash
+harness record --format waiver --target C1.p --marker sorry --proof-file Proofs/A.lean --reason "the word is in a doc string" --by "Ana"
+```
+
+1. It needs a person at a terminal; an agent is refused.
+2. It covers one marker in one file's exact content. Any change to the file ends it.
+3. Every gate report lists every waiver, with who gave it and why. Take one back with `record --format retract`.
 
 None of these engines checks Java or Python source. For a Java or Python codebase, `proven` therefore means
 `subject: "model"`: you prove the rule on a model written in the prover's language, and a `generated` obligation

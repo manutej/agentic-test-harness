@@ -17,7 +17,7 @@ import { sha256 } from "./canon.mjs";
 import { citations, citationForms } from "./contract.mjs";
 import { countTestcaseTags, decodeEntities, parseJUnit } from "./junit.mjs";
 import { ENGINES } from "./taxonomy.mjs";
-import { tieStatement } from "./proof.mjs";
+import { COMMENT, SYNTAX_OF, blanked, classify, tieStatement } from "./proof.mjs";
 
 /** @typedef {import("./types.mjs").CaseRef} CaseRef */
 
@@ -204,21 +204,30 @@ export function mutationScore(t) {
 }
 
 /**
- * EV6: look for constructs that let a proof pass without proving its statement.
+ * EV6, PF5: look for constructs that let a proof pass without proving its statement.
+ * The built-in markers are looked for in code and strings, not in comments, read with the engine's comment rules
+ * (PF5: a word in a comment is not a construct). When the file's comments cannot be told apart (an unterminated
+ * comment or string), or the engine has no known syntax, the whole text is searched. The team's own markers
+ * (proof.forbid) are plain text searched everywhere, comments included: they may be meant for comments.
  * @param {string} engine
  * @param {string} text proof source
  * @param {string[]} [extra] more text to report, from config; it adds to the built-in list and cannot shorten it
+ * @param {string} [path] the file's name: a TLA+ .cfg is read with the configuration's rules
  * @returns {string[]} what was found; empty means the scan is clean
  */
-export function scanProof(engine, text, extra = []) {
+export function scanProof(engine, text, extra = [], path = "") {
   const policy = ENGINES[engine] ?? ENGINES.other;
-  const found = [...new Set([...policy.forbid, ...extra])].filter((tok) => text.includes(tok));
-  for (const [name, source] of policy.patterns) if (!found.includes(name) && new RegExp(source, "u").test(text)) found.push(name);
+  const syntax = SYNTAX_OF[engine] ?? "";
+  const r = classify(syntax === "tla" && /\.cfg$/i.test(path) ? "tlacfg" : syntax, text);
+  const code = r.ok ? blanked(text, r.kinds, [COMMENT]) : text;
+  const found = policy.forbid.filter((tok) => code.includes(tok));
+  for (const tok of new Set(extra)) if (!found.includes(tok) && text.includes(tok)) found.push(tok);
+  for (const [name, source] of policy.patterns) if (!found.includes(name) && new RegExp(source, "u").test(code)) found.push(name);
   return found;
 }
 
 /** PF4: the version of the scanning rules; it changes whenever the way the scan reads a source changes. */
-export const SCAN_RULES = "scan/2";
+export const SCAN_RULES = "scan/3";
 
 /**
  * PF4: a fingerprint of everything the scan looked for: the rules' version, the built-in markers and the team's

@@ -8,7 +8,8 @@
   "properties": {
     "id": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
     "prev": { "type": "string", "pattern": "^([0-9a-f]{64})?$" },
-    "kind": { "enum": ["result", "mutation", "review", "failfirst", "judgement", "uncited", "retract"] },
+    "kind": { "enum": ["result", "mutation", "review", "failfirst", "judgement", "uncited", "retract", "waiver"] },
+    "marker": { "type": "string", "description": "kind waiver (PF5): the scan marker a person says is a false alarm in the file whose path and sha256 the record names." },
     "recorded_in_ci": { "type": "boolean" },
     "ci_env": { "type": "string", "description": "The environment variable that marked the record as made in CI (GITHUB_ACTIONS, GITLAB_CI, JENKINS_URL, TF_BUILD, CIRCLECI, BUILDKITE, TEAMCITY_VERSION, BITBUCKET_BUILD_NUMBER or CI). Anyone can set it." },
     "rev_override": { "type": "boolean", "description": "True when --rev was given instead of the revision of the code that was run." },

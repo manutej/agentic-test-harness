@@ -43,7 +43,7 @@ const BOOL_FLAGS = new Set(["strict", "json", "check", "timed-out", "help", "wit
 /** Options that take exactly one value (some may be repeated). Anything else is refused: a typo must never be silently dropped. */
 const VALUE_FLAGS = new Set(["root", "as-of", "rev", "by", "format", "file", "target", "seed", "author", "tool", "tool-version", "command", "exit-code", "output-file", "expect", "expect-all", "engine", "proof-file",
   "killed", "survived", "timeout", "no-coverage", "scope", "lens", "score", "confidence", "reviewer", "note", "base-rev", "verdict", "timeout-ms", "title", "origin", "oracle", "approved-by", "bin",
-  "key", "reason", "owner", "expires", "kind", "id", "summary", "tags", "from", "pack", "out", "before", "as", "to", "killing"]);
+  "key", "reason", "owner", "expires", "kind", "id", "summary", "tags", "from", "pack", "out", "before", "as", "to", "killing", "marker"]);
 
 /**
  * @param {string[]} argv
@@ -731,14 +731,15 @@ function proofOf(root, contract, target, engine, files, via, check) {
   const tie = tieStatement(engine, o.proof.statement, files);
   const found = tie.found;
   const extra = loadConfig(root).proof?.forbid[engine] ?? [];
-  const forbidden = [...new Set(files.flatMap((f) => scanProof(engine, f.text, extra)))].sort();
+  const perFile = files.map((f) => scanProof(engine, f.text, extra, f.path));
+  const forbidden = [...new Set(perFile.flat())].sort();
   const scanned = ENGINES[engine].forbid.length + ENGINES[engine].patterns.length + extra.length;
   if (scanned === 0) say(`Note: there is no assumption scan for ${engine}. Add markers under proof.forbid in .harness/config.json; the gate report will say the scan did not exist.`);
   if (!found) say(`Note: the contract's statement is not a declaration the checker elaborates in these files: ${tie.why}.`, "The gate will not accept this record: the proof must declare exactly what the contract says, in code (not a comment, a string or dead code), followed by its proof.");
-  if (forbidden.length) say(`Note: the proof source contains ${forbidden.join(", ")}: that is an unproven assumption. The gate will fail this obligation.`);
+  if (forbidden.length) say(`Note: the proof source contains ${forbidden.join(", ")}: that is an unproven assumption. The gate will fail this obligation.`, "If it is a false alarm (the scan could not tell a word from the construct), a person can waive that marker in that exact file: harness record --format waiver --target <id> --marker <m> --proof-file <f> --reason R --by WHO. Every gate report lists the waiver.");
   if (engine !== o.proof.engine) say(`Note: the contract names ${o.proof.engine} for ${target}, not ${engine}. The gate will fail this obligation.`);
   if (via === "typed") say("Note: the exit code was typed in, not observed. Every gate report lists this proof as typed in; `harness run --engine` runs the checker and records what it did.");
-  return { engine, via, statement_sha256: claimed, statement_found: found, ...(found ? {} : { statement_why: tie.why }), scanned, scan_list_sha256: scanListHash(engine, extra), forbidden, files: files.map((f) => ({ path: f.path, sha256: f.sha256 })), output_checked, ...(output_checked ? { expect: { line: check.expect, all: check.expectAll }, output_sha256: sha256(check.out ?? "") } : {}) };
+  return { engine, via, statement_sha256: claimed, statement_found: found, ...(found ? {} : { statement_why: tie.why }), scanned, scan_list_sha256: scanListHash(engine, extra), forbidden, files: files.map((f, i) => ({ path: f.path, sha256: f.sha256, found: perFile[i] })), output_checked, ...(output_checked ? { expect: { line: check.expect, all: check.expectAll }, output_sha256: sha256(check.out ?? "") } : {}) };
 }
 
 /**
@@ -906,6 +907,24 @@ function cmdRecord(root, flags) {
     say(`mutation  score ${mutationScore(totals).toFixed(2)}  (${totals.killed} killed, ${totals.survived} survived, ${totals.timeout} timed out, ${totals.no_coverage} uncovered)  ${r.id.slice(0, 12)}`);
     return EXIT.commit;
   }
+  if (format === "waiver") {
+    // PF5: a person, having read the file, says a marker the scan found is not the construct it looks for
+    const target = mustKnow(req(flags, "target"));
+    const o = obs.get(target);
+    if (!o || o.depth !== "proven" || !o.proof) throw new Refusal(`${target} is not a proven obligation`);
+    const marker = req(flags, "marker");
+    const given = many(flags, "proof-file");
+    if (given.length !== 1) throw new Refusal("--proof-file names the one file the waiver is for");
+    const [f] = proofSources(root, given);
+    const found = scanProof(o.proof.engine, f.text, loadConfig(root).proof?.forbid[o.proof.engine] ?? [], f.path);
+    if (!found.includes(marker)) throw new Refusal([`the scan does not find "${marker}" in ${f.path}; it finds ${found.length ? found.join(", ") : "nothing"}.`, "A waiver names a marker exactly as record printed it."]);
+    const reason = req(flags, "reason");
+    const by = req(flags, "by");
+    const via = personOnly("waiving a scan marker");
+    const r = put(root, { kind: "waiver", rev, target, marker, path: f.path, sha256: f.sha256, reason, by, via });
+    say(`waived "${marker}" in ${f.path} for ${target} (this exact content only)  ${r.id.slice(0, 12)}`, "Every gate report lists this waiver. Any change to the file ends it. Take it back with record --format retract.");
+    return EXIT.commit;
+  }
   if (format === "retract") {
     const idPrefix = req(flags, "id");
     // RT3: a retraction can be taken back too; it is a record like any other
@@ -962,7 +981,7 @@ function cmdRecord(root, flags) {
     if (verdict === "fail") say("A failing judgement stands until a person retracts it (record --format retract); a later pass does not erase it.");
     return EXIT.commit;
   }
-  throw new Refusal("--format must be one of junit, exit, proof, mutation-pit, mutation-elements, mutation-summary, review, failfirst, judgement, retract");
+  throw new Refusal("--format must be one of junit, exit, proof, mutation-pit, mutation-elements, mutation-summary, review, failfirst, judgement, retract, waiver");
 }
 
 /**
@@ -1344,6 +1363,7 @@ Evidence (nothing is run unless you use \`run\`)
   record --format judgement --target <id> --verdict pass|fail --by WHO [--note TEXT]   (a person, at a terminal)
   record ... [--tool NAME] [--tool-version V] [--command CMD]   (any format: the tool that made the report; --scope S: how much a mutation run covered)
   record --format retract --id <ledger id> --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
+  record --format waiver --target <id> --marker M --proof-file F --reason R --by WHO   (a person: a scan marker in F is a false alarm)
   run --target <id> [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] [--engine E --proof-file F ... [--expect-all LINE]] -- <command ...>   (with --engine: a proof; the command must read each F)
 
 Rails

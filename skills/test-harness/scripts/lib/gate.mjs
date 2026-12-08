@@ -400,7 +400,11 @@ export function decide(input) {
     if (o.depth === "proven") {
       const p = /** @type {Record<string, unknown> | undefined} */ (j.last.proof);
       const want = o.proof ? statementHash(o.proof.statement) : "";
-      const forbidden = p && Array.isArray(p.forbidden) ? p.forbidden : null;
+      // PF5: markers a person waived for this exact file content do not count; a record without per-file findings is read whole
+      const waived = (/** @type {string} */ m, /** @type {unknown} */ sha) => ledger.some((w) => w.kind === "waiver" && w.target === o.id && w.marker === m && w.sha256 === sha);
+      const perFile = p && Array.isArray(p.files) && p.files.every((/** @type {any} */ f) => Array.isArray(f?.found)) ? /** @type {Array<{ found: string[], sha256: unknown }>} */ (p.files) : null;
+      const forbidden = !p || !Array.isArray(p.forbidden) ? null : perFile ? [...new Set(perFile.flatMap((f) => f.found.filter((m) => !waived(m, f.sha256))))].sort() : p.forbidden;
+      const waivedCount = perFile ? perFile.reduce((n, f) => n + f.found.filter((m) => waived(m, f.sha256)).length, 0) : 0;
       if (j.last.format !== "proof" || !p) put({ ...base, status: "fail", detail: "a proven obligation needs a proof record, not a test result" });
       else if (p.statement_sha256 !== want) put({ ...base, status: "fail", detail: "the proof is about a different statement than the one in the contract" });
       else if (o.proof && p.engine !== o.proof.engine) put({ ...base, status: "fail", detail: `proved with ${String(p.engine)}, but the contract names ${o.proof.engine}` });
@@ -410,7 +414,7 @@ export function decide(input) {
       else if (p.scan_list_sha256 !== scanListHash(String(p.engine), config.proof?.forbid?.[String(p.engine)] ?? [])) put({ ...base, status: "fail", detail: "scanned with another marker list than the one in force now (the built-in list or proof.forbid in config.json changed since): run the checker and record again" });
       else if (ENGINES[String(p.engine)] && !ENGINES[String(p.engine)].exit_means_proved && p.output_checked !== true) put({ ...base, status: "fail", detail: `for ${String(p.engine)}, exit 0 does not mean proved, and this record did not read the checker's output: record it with --output-file and --expect or --expect-all` });
       else if (changedProofFile(p, input.proofFiles)) put({ ...base, status: "fail", detail: `the proof file ${changedProofFile(p, input.proofFiles)} changed or is gone since it was scanned: run the checker and record again` });
-      else put({ ...base, status: "pass", detail: `${p.via === "run" ? "checker run by the harness" : "checker exit code TYPED IN"}, exit 0, statement present, ${Number(p.scanned ?? 0) > 0 ? "scan clean" : "NO assumption scan exists for this engine"} (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` });
+      else put({ ...base, status: "pass", detail: `${p.via === "run" ? "checker run by the harness" : "checker exit code TYPED IN"}, exit 0, statement present, ${Number(p.scanned ?? 0) > 0 ? "scan clean" : "NO assumption scan exists for this engine"}${waivedCount ? `, ${waivedCount} marker(s) WAIVED by a person (see the notes)` : ""} (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` });
       continue;
     }
     put({ ...base, status: "pass", detail: "pass" });
@@ -555,6 +559,9 @@ export function decide(input) {
   if (!ledger.some((r) => r.kind === "result")) notes.push("Nothing has been recorded yet: run your tests, then `harness record --format junit --file <report>`.");
   const holes = [...status.values()].filter((s) => s.status === "hole" || s.status === "quarantined");
   if (holes.length) notes.push(`${holes.length} obligation(s) are open holes or quarantined: ${holes.map((h) => h.id).join(", ")}.`);
+  // PF5: every waiver standing in the ledger is listed, used or not, in every report
+  const provenIds = new Set(obligations.filter((o) => o.depth === "proven").map((o) => o.id));
+  for (const w of ledger.filter((r) => r.kind === "waiver" && provenIds.has(String(r.target)))) notes.push(`Scan marker waived by ${String(w.by ?? "?")}${w.via === "no-terminal" ? " (without a terminal: test switch)" : ""}: ${String(w.target)}, "${String(w.marker)}" in ${String(w.path)} (content ${String(w.sha256).slice(0, 12)}): ${String(w.reason ?? "")}`);
   // PF2: an exit code someone typed in is never by itself a checker run; every report says which proofs rest on one
   const typed = [...status.values()].filter((s) => s.depth === "proven" && /TYPED IN/.test(s.detail)).map((s) => s.id);
   if (typed.length) notes.push(`Proof exit code typed in, not observed: ${typed.join(", ")}. \`record --format proof\` stores the number it is given, in CI or not; \`harness run --engine\` runs the checker and records what it did.`);

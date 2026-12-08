@@ -234,3 +234,36 @@ test("CF2, PF4 (P-6): a marker list for an engine that does not exist is refused
   assert.match(gateOn(root).detail, /^/);
   assert.equal(gateOn(root).status, "fail", "recorded again, the new marker is found");
 });
+
+test("PF5 (P-7): a word in a comment or inside a name is not a construct; sorry after a string holding -- and an unterminated comment are still caught", () => {
+  for (const f of ["real-sorry-in-comment", "real-sorry-in-name", "real-axiom-in-comment", "real-unsafe-in-comment", "real-nested-comment"]) assert.deepEqual(scanProof("lean4", proofFixture(`lean/${f}.lean`)), [], `${f} (a real proof: real Lean 4.15 accepts it)`);
+  assert.deepEqual(scanProof("dafny", proofFixture("dafny/real-assume-in-comment.dfy")), []);
+  assert.deepEqual(scanProof("verus", proofFixture("verus/real-assume-in-comment.rs")), []);
+  assert.deepEqual(scanProof("lean4", proofFixture("lean/escape-sorry-after-string-dashes.lean")), ["sorry"], "the -- inside the string opens no comment");
+  assert.ok(scanProof("lean4", proofFixture("lean/escape-unterminated-comment.lean")).includes("sorry"), "an unterminated comment: the whole text is searched");
+  assert.deepEqual(scanProof("lean4", "theorem t : P := by exact sorry"), ["sorry"]);
+  assert.deepEqual(scanProof("lean4", "theorem t : P := by\n  sorry -- for now"), ["sorry"]);
+  assert.deepEqual(scanProof("lean4", "-- fine\ntheorem t : P := by simp", ["fine"]), ["fine"], "the team's own markers are searched everywhere, comments too");
+});
+
+test("PF5 (P-7): a person can waive a marker in one exact file; the waiver is refused without a terminal, listed in every report, and ends when the file changes", () => {
+  const root = proofProject();
+  const f = putFile(root, "Proofs/A.lean", 'def note : String := "sorry, not sorry"\ntheorem add_zero\' (n : Nat) : n + 0 = n := by simp\n');
+  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", f]).code, 0);
+  assert.equal(gateOn(root).status, "fail", "a marker inside a string is still reported");
+  const waive = ["record", "--format", "waiver", "--target", "C1.p", "--marker", "sorry", "--proof-file", f, "--reason", "the word is in a string", "--by", "Ana"];
+  const agent = cli(root, waive);
+  assert.equal(agent.code, 3);
+  assert.match(agent.err, /needs a person at a terminal/);
+  assert.equal(cli(root, [...waive.slice(0, 5), "--marker", "admit", ...waive.slice(7)], { HARNESS_SIGN_NONINTERACTIVE: "1" }).code, 3, "a marker the scan did not find cannot be waived");
+  assert.equal(cli(root, waive, { HARNESS_SIGN_NONINTERACTIVE: "1" }).code, 0);
+  const ok = gateOn(root);
+  assert.equal(ok.status, "pass");
+  assert.match(ok.detail, /1 marker\(s\) WAIVED/);
+  assert.match(ok.notes, /Scan marker waived by Ana \(without a terminal: test switch\): C1\.p, "sorry" in Proofs\/A\.lean/);
+  writeFileSync(f, 'def note : String := "sorry, not sorry"\ntheorem add_zero\' (n : Nat) : n + 0 = n := by exact sorry\n');
+  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", f]).code, 0);
+  const changed = gateOn(root);
+  assert.equal(changed.status, "fail", "the waiver was for the old content");
+  assert.match(changed.notes, /Scan marker waived by Ana/, "and it is still listed");
+});
