@@ -432,3 +432,12 @@ test("Q1: the gate itself holds the 90-day cap, and refuses a quarantine dated a
   assert.equal(decide(gateInput({ bodies, quarantine: [{ ...q, expires: "2027-03-08" }] })).decision, "invalid", "91 days");
   assert.equal(decide(gateInput({ bodies, quarantine: [{ ...q, added: "2027-01-01", expires: "2027-02-01" }] })).decision, "invalid", "added after the as-of date");
 });
+
+test("G3 (C7): a contract held only by holes checked nothing, so it does not commit, and the report says why", () => {
+  const c = { ...baseContract(), claims: [{ id: "C1", statement: "No two confirmed bookings of one room overlap.", hard_stop: true, obligations: [{ id: "C1.h", scope: "product", depth: "hole", reason: "no check yet", owner: "ana", expires: "2027-01-31" }] }] };
+  const r = decide(gateInput({ contract: signed(c), bodies: [] }));
+  assert.equal(r.decision, "reject");
+  assert.ok(r.failures.some((f) => f.includes("nothing was checked")), r.failures.join("; "));
+  const q = decide(gateInput({ bodies: [...greenLedger(), result("C2.a", "fail")], quarantine: [{ target: "C2.a", reason: "t", owner: "ana", expires: "2026-12-31", added: "2026-12-07", via: "terminal", cases: [""] }] }));
+  assert.equal(q.decision, "commit", "one obligation passed: something was checked");
+});

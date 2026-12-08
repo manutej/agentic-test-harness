@@ -156,6 +156,7 @@ an agent tells you where you stand; the report says which kind it was.
 | Attempt | Result |
 |---|---|
 | Zero tests ran, every test was skipped, or the report could not be read completely | refused or rejected: not a pass |
+| A signed contract whose obligations are all holes | rejected: nothing was checked |
 | Green results recorded for different code | rejected: evidence is tied to the content of the code |
 | Yesterday's report file recorded again after the code changed | refused: that exact file was recorded for other code |
 | Editing the contract after it was signed (drop a claim, lower a depth, extend a hole) | invalid |

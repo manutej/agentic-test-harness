@@ -133,6 +133,7 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | C3 | A named judge's failing judgement was erased by anyone's later pass | P1 | fixed (PJ1: a failing judgement is a veto until retracted; another judge is named every time) |
 | C4, W-1 | A quarantine hid any failure of its obligation, after code changes; a hand-written `quarantine.json` skipped the 90-day cap and the lock | P1 | fixed (Q1, Q2, LK2: cases not obligations; cap re-checked by the gate; `added`, `via` and `cases` required; the lock covers it) |
 | C6, X-8 | A mutation-elements or fail-first report left from earlier code could be recorded again | P2 | fixed (X9 applies to every report file) |
+| C7 | A contract held only by holes committed with nothing checked | P2 | fixed (G3, decision 1). Not taken: a maximum horizon for holes; a hole is signed by a person, and its date is in the signature |
 
 ## What no reviewer could check
 

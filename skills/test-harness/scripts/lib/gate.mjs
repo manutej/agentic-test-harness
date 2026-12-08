@@ -342,6 +342,8 @@ export function decide(input) {
     }
   }
 
+  // G3: "0 of N pass" must never read as a commit (the reason for V15): a contract held only by holes and quarantines checked nothing
+  if (status.size > 0 && [...status.values()].every((s) => s.status === "hole" || s.status === "quarantined")) failures.push("nothing was checked: every obligation is a hole or quarantined. Add an obligation a check can pass, and record its result");
   const hardStop = new Set(obligations.filter((o) => o.hard_stop).map((o) => o.id));
   let halt = false;
   for (const s of status.values()) {
