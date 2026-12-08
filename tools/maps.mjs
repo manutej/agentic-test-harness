@@ -30,9 +30,21 @@ const ALWAYS_LIKE = ["always", "otherwise", "else", "true", "default", "any", "a
 /** @param {unknown} s */
 const blank = (s) => typeof s !== "string" || s.trim() === "";
 
-/** @param {string} root @returns {FlowMap[]} */
+/** Every map file, read: the map, or why it could not be read. @param {string} root @returns {{ file: string, map?: FlowMap, error?: string }[]} */
+function readMaps(root) {
+  const dir = join(root, "maps");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "index.json").sort().map((f) => {
+    try {
+      const map = JSON.parse(readFileSync(join(dir, f), "utf8"));
+      return map && typeof map === "object" && !Array.isArray(map) ? { file: f, map } : { file: f, error: `maps/${f} is not a JSON object` };
+    } catch (e) { return { file: f, error: `maps/${f} is not valid JSON: ${/** @type {Error} */ (e).message}` }; }
+  });
+}
+
+/** Every map. Throws a named error, never a bare parse error, when one cannot be read. @param {string} root @returns {FlowMap[]} */
 export function loadMaps(root = REPO) {
-  return readdirSync(join(root, "maps")).filter((f) => f.endsWith(".json") && f !== "index.json").sort().map((f) => JSON.parse(readFileSync(join(root, "maps", f), "utf8")));
+  return readMaps(root).map((r) => { if (!r.map) throw new Error(`MP1 ${r.error}`); return r.map; });
 }
 
 /**
@@ -105,6 +117,18 @@ export const digestOf = (map, root = REPO) => createHash("sha256").update(covere
 export function mapProblems(m) {
   /** @type {string[]} */
   const p = [];
+  // MP1 the shape first, so that nothing below meets a missing list (R-17)
+  for (const k of /** @type {const} */ (["nodes", "edges", "walks"])) if (!Array.isArray(m[k])) p.push(`MP1 ${k} must be a list`);
+  if (!Array.isArray(m.covers)) p.push("MP1 covers must be a list of { file, section? }");
+  else if (m.covers.length === 0) p.push("MP1 covers is empty: name the text this map describes, or the map watches nothing");
+  else for (const c of m.covers) {
+    if (!c || typeof c.file !== "string" || c.file.trim() === "" || (c.section !== undefined && typeof c.section !== "string")) p.push("MP1 covers: each entry names a file, and may name one section");
+    else if (/^maps\//.test(c.file.replace(/\\/g, "/"))) p.push(`MP1 covers ${c.file}: a map may not watch the maps, whose digests it would change by being confirmed`);
+  }
+  if (Array.isArray(m.nodes) && m.nodes.some((n) => !n || typeof n !== "object")) p.push("MP1 every step is an object");
+  if (Array.isArray(m.edges) && m.edges.some((e) => !e || typeof e !== "object")) p.push("MP1 every line is an object");
+  if (Array.isArray(m.walks) && m.walks.some((w) => !w || typeof w !== "object" || !Array.isArray(w.takes))) p.push("MP1 every walk is an object with a list of takes");
+  if (p.length) return p;
   const names = m.nodes.map((n) => n.name), has = new Set(names);
   // MP1 well formed
   if (m.format !== "ath-map/v1") p.push(`MP1 format is ${m.format}, not ath-map/v1`);
@@ -188,10 +212,11 @@ export function mapProblems(m) {
 /** @param {string} pattern a path with * inside one segment */
 const glob = (pattern) => new RegExp("^" + pattern.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*") + "$");
 
-/** Every tracked file, relative, with forward slashes. @param {string} root */
+/** Every tracked file, relative, with forward slashes. Throws when Git cannot list them: MP9 is not checked against nothing. @param {string} root */
 function tracked(root) {
   const r = spawnSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  return r.status === 0 ? r.stdout.split("\n").filter(Boolean) : [];
+  if (r.status !== 0) throw new Error(`could not list the files of ${root} with Git (${(r.stderr || r.error?.message || "").trim().split("\n")[0]}). MP9 needs a Git repository`);
+  return r.stdout.split("\n").filter(Boolean);
 }
 
 /**
@@ -202,9 +227,9 @@ function tracked(root) {
 export function problems(root = REPO) {
   /** @type {string[]} */
   const p = [];
-  const maps = loadMaps(root);
-  /** @type {{ key: string[], exempt: { file: string, reason: string }[] }} */
-  const index = JSON.parse(readFileSync(join(root, "maps", "index.json"), "utf8"));
+  /** @type {FlowMap[]} */
+  const maps = [];
+  for (const r of readMaps(root)) { if (r.map) maps.push(r.map); else p.push(`MP1 ${r.error}`); }
   for (const m of maps) {
     for (const x of mapProblems(m)) p.push(`${m.name}: ${x}`);
     try {
@@ -213,12 +238,23 @@ export function problems(root = REPO) {
       if (!m.seen?.by) p.push(`${m.name}: MP8 nobody is named as having confirmed this map`);
     } catch (e) { p.push(`MP8 ${/** @type {Error} */ (e).message}`); }
   }
+  /** @type {{ key: string[], exempt: { file: string, reason: string }[] }} */
+  let index;
+  const at = join(root, "maps", "index.json");
+  if (!existsSync(at)) return [...p, "MP9 maps/index.json is missing: it lists the key file patterns and the exemptions (format in docs/MAPS.md)"];
+  try { index = JSON.parse(readFileSync(at, "utf8")); } catch (e) { return [...p, `MP9 maps/index.json is not valid JSON: ${/** @type {Error} */ (e).message}`]; }
+  if (!index || !Array.isArray(index.key) || !index.key.every((k) => typeof k === "string") || !Array.isArray(index.exempt) || !index.exempt.every((x) => x && typeof x.file === "string")) return [...p, 'MP9 maps/index.json must hold "key": a list of patterns, and "exempt": a list of { file, reason }'];
   // MP9 every key file has a map, or a reason not to
-  const covered = new Set(maps.flatMap((m) => m.covers.map((c) => c.file)));
-  const files = tracked(root);
+  const covered = new Set(maps.flatMap((m) => (Array.isArray(m.covers) ? m.covers.map((c) => c?.file) : [])));
+  /** @type {string[]} */
+  let files;
+  try { files = tracked(root); } catch (e) { return [...p, `MP9 ${/** @type {Error} */ (e).message}`]; }
+  const all = new Set(files);
   for (const ex of index.exempt) {
-    if (!ex.reason || ex.reason.length < 12) p.push(`MP9 ${ex.file} is exempt without a reason`);
+    if (typeof ex.reason !== "string" || ex.reason.trim().length < 12) p.push(`MP9 ${ex.file} is exempt without a reason`);
     if (covered.has(ex.file)) p.push(`MP9 ${ex.file} is both covered by a map and exempt`);
+    if (!all.has(ex.file)) p.push(`MP9 ${ex.file} is exempt but does not exist: remove the exemption`);
+    else if (!index.key.some((k) => glob(k).test(ex.file))) p.push(`MP9 ${ex.file} is exempt but matches no key pattern: only a key file needs an exemption`);
   }
   const exempt = new Set(index.exempt.map((e) => e.file));
   for (const k of index.key) for (const f of files.filter((x) => glob(k).test(x))) if (!covered.has(f) && !exempt.has(f)) p.push(`MP9 ${f} is a key file (${k}) with no map. Add maps/<name>.json that covers it, or exempt it in maps/index.json with a reason.`);
@@ -233,6 +269,9 @@ export function touched(changed, root = REPO) {
 
 const isMain = (() => { try { return process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
+  try { main(); } catch (e) { process.stderr.write(`${/** @type {Error} */ (e).message}\n`); process.exit(3); }
+}
+function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   /** @param {string} flag */
   const value = (flag) => { const i = rest.indexOf(flag); return i >= 0 ? rest[i + 1] : undefined; };

@@ -3,7 +3,10 @@
   "key": [
     "skills/*/SKILL.md",
     ".github/workflows/*.yml",
-    "skills/*/assets/*.yml"
+    ".github/workflows/*.yaml",
+    "skills/*/assets/*.yml",
+    "skills/*/assets/*.yaml",
+    "skills/*/assets/*Jenkinsfile"
   ],
   "exempt": [
     {
@@ -13,6 +16,10 @@
     {
       "file": "skills/test-harness/assets/copilot-setup-steps.yml",
       "reason": "A list of install steps with no branch and no decision: there is nothing to walk."
+    },
+    {
+      "file": "skills/test-harness/assets/pre-commit-config.yaml",
+      "reason": "A list of independent checks that pre-commit runs one after another; each one passes or refuses the commit, with no branch or decision between them: there is nothing to walk."
     }
   ]
 }

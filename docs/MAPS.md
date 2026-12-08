@@ -12,7 +12,8 @@ into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps
 ## The protocol, in order
 
 1. **Every key skill, workflow and pipeline has a map.** `maps/index.json` lists which files are key
-   (`skills/*/SKILL.md`, `.github/workflows/*.yml`, `skills/*/assets/*.yml`) and which are exempt, each with a reason.
+   (`skills/*/SKILL.md`, workflows and CI templates ending in `.yml`, `.yaml` or `Jenkinsfile`) and which are exempt,
+   each with a reason.
 2. **The drawing is made from the map, never by hand.** `npm run docs` draws each map three ways: an SVG for
    Markdown, a walkable block for a page, and a section of the README. A test fails while any of them is stale.
 3. **A map names the text it describes and carries its digest.** `covers` lists files, or one section of a file.
@@ -61,7 +62,7 @@ into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps
 | MP6 | A step with a side effect cannot be reached without going through a gate on one of its `passes` lines (a map with no gate fails), and cannot run twice unless marked `repeatable`. |
 | MP7 | Every walk ends where it says and uses every answer. Together the walks take every line. |
 | MP8 | The map's digest equals the digest of the text it covers, and somebody is named as having confirmed it. |
-| MP9 | Every key file is covered by a map, or exempt with a reason. |
+| MP9 | Every key file is covered by a map, or exempt with a reason. An exempt file must exist and be a key file. MP9 lists files with Git, so it fails outside a Git repository. |
 
 ## On every commit
 

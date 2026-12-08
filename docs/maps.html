@@ -426,7 +426,9 @@ function walkMap(map, takes) {
   /** @type {Frame[]} */
   var frames = [{ kind: "start", node: map.start }];
   var cur = map.start, k = 0, reason = "", problem = "";
-  for (var n = 0; n < 60; n++) {
+  // each answer can carry the run once round every step; past that, the walk is going round a loop of `always` lines
+  var cap = map.nodes.length * (takes.length + 1) + 2;
+  for (var n = 0; n < cap; n++) {
     if (cur === "END") break;
     frames.push({ kind: "node", node: cur });
     var outs = [];
@@ -442,7 +444,7 @@ function walkMap(map, takes) {
     reason = map.edges[pick].stop || "";
     cur = map.edges[pick].to;
   }
-  if (!problem && cur !== "END") problem = "the walk did not reach END in 60 steps";
+  if (!problem && cur !== "END") problem = "the walk did not reach END in " + cap + " steps";
   if (!problem && k < takes.length) problem = "the walk reached END with answers left over";
   frames.push({ kind: "stop", reason: problem ? "map_dead_end" : reason });
   return { frames: frames, reason: problem ? "map_dead_end" : reason, problem: problem };

@@ -110,6 +110,7 @@ test("MP5 (R-7): a person step's waiting line must reach END without passing tha
 
 test("MP8: when the text a map covers changes, the map is stale until someone re-reads and confirms it; a section is watched alone", () => {
   const root = mkdtempSync(join(tmpdir(), "ath-maps-"));
+  spawnSync("git", ["init", "-q"], { cwd: root }); // MP9 lists files with Git (R-5)
   mkdirSync(join(root, "maps"));
   writeFileSync(join(root, "src.md"), "# Title\n\nintro\n\n## Steps\n\n1. work\n2. ask\n\n## Other\n\nnotes\n");
   writeFileSync(join(root, "maps", "index.json"), JSON.stringify({ format: "ath-maps/v1", key: [], exempt: [] }));
@@ -130,6 +131,7 @@ test("MP8: when the text a map covers changes, the map is stale until someone re
 
 test("MP8 (R-1): a watched section ends at the next real heading of its level or higher; a # line in a code block or a comment is not a heading; a heading found twice is refused", () => {
   const root = mkdtempSync(join(tmpdir(), "ath-maps-"));
+  spawnSync("git", ["init", "-q"], { cwd: root });
   mkdirSync(join(root, "maps"));
   writeFileSync(join(root, "maps", "index.json"), JSON.stringify({ format: "ath-maps/v1", key: [], exempt: [] }));
   const m = sound(); m.covers = [{ file: "src.md", section: "## Steps" }];
@@ -174,6 +176,54 @@ test("MP9: a key file with no map is named; an exemption needs a reason; this re
   index([{ file: ".github/workflows/deploy.yml", reason: "" }, { file: "skills/demo/SKILL.md", reason: "A stub with one step: nothing to walk." }]);
   assert.deepEqual(problems(root), ["MP9 .github/workflows/deploy.yml is exempt without a reason"]);
   assert.deepEqual(problems(), [], "this repository: every law, every digest, every key file");
+});
+
+test("MP9 (R-5): outside Git nothing passes; .yaml is a key file; an exemption names a real key file and gives a reason of at least 12 characters; a file is not both covered and exempt", () => {
+  const nogit = mkdtempSync(join(tmpdir(), "ath-maps-"));
+  mkdirSync(join(nogit, "maps"));
+  writeFileSync(join(nogit, "maps", "index.json"), JSON.stringify({ format: "ath-maps/v1", key: [".github/workflows/*.yml"], exempt: [] }));
+  assert.ok(problems(nogit).some((x) => /^MP9 could not list the files .*Git/.test(x)), problems(nogit).join(" | "));
+  const root = mkdtempSync(join(tmpdir(), "ath-maps-"));
+  spawnSync("git", ["init", "-q"], { cwd: root });
+  mkdirSync(join(root, ".github", "workflows"), { recursive: true }); mkdirSync(join(root, "maps"));
+  writeFileSync(join(root, ".github", "workflows", "deploy.yaml"), "name: deploy\n");
+  writeFileSync(join(root, "src.md"), "steps\n");
+  /** @param {any[]} exempt @param {any[]} [maps] */
+  const repo = (exempt, maps = []) => { writeFileSync(join(root, "maps", "index.json"), JSON.stringify({ format: "ath-maps/v1", key: [".github/workflows/*.yml", ".github/workflows/*.yaml"], exempt })); for (const m of maps) writeFileSync(join(root, "maps", `${m.name}.json`), JSON.stringify(m)); return problems(root); };
+  assert.ok(repo([]).some((x) => /^MP9 \.github\/workflows\/deploy\.yaml is a key file/.test(x)));
+  assert.deepEqual(repo([{ file: ".github/workflows/deploy.yaml", reason: "x".repeat(12) }]), [], "12 characters is a reason");
+  assert.deepEqual(repo([{ file: ".github/workflows/deploy.yaml", reason: "x".repeat(11) }]), ["MP9 .github/workflows/deploy.yaml is exempt without a reason"]);
+  assert.ok(repo([{ file: ".github/workflows/gone.yaml", reason: "nothing to walk here" }]).some((x) => /^MP9 \.github\/workflows\/gone\.yaml is exempt but does not exist/.test(x)));
+  assert.ok(repo([{ file: "src.md", reason: "nothing to walk here" }]).some((x) => /^MP9 src\.md is exempt but matches no key pattern/.test(x)));
+  const m = sound(); m.covers = [{ file: ".github/workflows/deploy.yaml" }]; m.seen = { digest: "", by: "a reader" };
+  writeFileSync(join(root, "maps", "tiny.json"), JSON.stringify(m)); m.seen.digest = digestOf(m, root);
+  assert.deepEqual(repo([], [m]), []);
+  assert.ok(repo([{ file: ".github/workflows/deploy.yaml", reason: "nothing to walk here" }], [m]).includes("MP9 .github/workflows/deploy.yaml is both covered by a map and exempt"));
+  writeFileSync(join(root, "maps", "index.json"), "{");
+  assert.ok(problems(root).some((x) => /^MP9 maps\/index\.json is not valid JSON/.test(x)));
+  spawnSync(process.execPath, ["-e", "require('fs').rmSync(process.argv[1])", join(root, "maps", "index.json")]);
+  assert.ok(problems(root).some((x) => /^MP9 maps\/index\.json is missing/.test(x)));
+});
+
+test("MP1 (R-5, R-17): an empty covers, a map that watches the maps, and a map with no steps are refused by name, never by a stack trace", () => {
+  breaks((m) => { m.covers = []; }, /^MP1 covers is empty/);
+  breaks((m) => { m.covers = [{ file: "maps/tiny.json" }]; }, /^MP1 covers maps\/tiny\.json: a map may not watch the maps/);
+  breaks((m) => { delete m.nodes; }, /^MP1 nodes must be a list/);
+  breaks((m) => { m.edges = "none"; }, /^MP1 edges must be a list/);
+  breaks((m) => { m.covers = [{ section: "## x" }]; }, /^MP1 covers: each entry names a file/);
+  const root = mkdtempSync(join(tmpdir(), "ath-maps-"));
+  spawnSync("git", ["init", "-q"], { cwd: root });
+  mkdirSync(join(root, "maps"));
+  writeFileSync(join(root, "maps", "index.json"), JSON.stringify({ format: "ath-maps/v1", key: [], exempt: [] }));
+  writeFileSync(join(root, "maps", "broken.json"), "{ not json");
+  assert.ok(problems(root).some((x) => /^MP1 maps\/broken\.json is not valid JSON/.test(x)), problems(root).join(" | "));
+});
+
+test("MP7 (R-14, R-17): a walk is not cut at a fixed length: 31 times round a loop reaches its end", () => {
+  const m = sound();
+  m.walks.push({ name: "long", takes: [...Array(31).fill("rejected"), "approved"], ends: "done_written" });
+  assert.deepEqual(mapProblems(m), []);
+  assert.equal(walkMap(m, m.walks[3].takes).reason, "done_written");
 });
 
 test("MP7, MP8: the drawing shows every step and every line of its map, and a commit that changes a covered file touches that map", () => {
