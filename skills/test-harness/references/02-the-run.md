@@ -143,8 +143,10 @@ harness run --target C3.a --expect "0 errors" --timeout-ms 600000 -- mypy src/
 # a result you already have
 harness record --format exit --target C3.a --exit-code 0 --output-file mypy.txt --expect "Success"
 
-# a proof (see 06-proof-lanes.md)
-harness record --format proof --target C1.p --engine lean4 --exit-code 0 --proof-file proofs/NoOverlap.lean
+# a proof (see 06-proof-lanes.md): the harness runs the checker, which must read each proof file
+harness run --target C1.p --engine lean4 --proof-file Proofs/NoOverlap.lean -- lake env lean Proofs/NoOverlap.lean
+# a checker run you already have: the exit code is typed in, and every gate report says so
+harness record --format proof --target C1.p --engine lean4 --exit-code $? --proof-file Proofs/NoOverlap.lean
 
 # a person's judgement, for a policy obligation (needs a terminal: an agent cannot record it)
 harness record --format judgement --target C4.a --verdict pass --by "Dana (release manager)" --note "walked the story on Safari"

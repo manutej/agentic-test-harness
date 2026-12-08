@@ -3,10 +3,12 @@
 // tests/fixtures/proofs/ (README there says which were run against a real checker).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { commandReads } from "../skills/test-harness/scripts/harness.mjs";
 import { scanProof, statementInSources } from "../skills/test-harness/scripts/lib/ledger.mjs";
-import { HERE } from "./helpers.mjs";
+import { HERE, baseContract, cli, signed, tmp, writeContract } from "./helpers.mjs";
 
 /** @param {string} name */
 const proofFixture = (name) => readFileSync(join(HERE, "fixtures", "proofs", name), "utf8");
@@ -50,4 +52,90 @@ test("PF1: a Kani function that is not a harness, a bodiless Dafny lemma and a T
   assert.equal(statementInSources(tla, [proofFixture("tla/escape-after-end.tla")], "tla"), false, "SANY stops at ====");
   assert.equal(statementInSources(tla, [proofFixture("tla/escape-conjoined.tla")], "tla"), false, "the definition goes on");
   assert.equal(statementInSources(tla, [proofFixture("tla/Mutex.tla")], "tla"), true, "a string inside the statement is part of it");
+});
+
+/**
+ * A project whose contract has one proven obligation C1.p beside the base contract's, signed; optionally a Git repository.
+ * @param {{ engine?: string, statement?: string, git?: boolean, bounds?: string }} [o]
+ */
+function proofProject(o = {}) {
+  const c = baseContract();
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: o.engine ?? "lean4", subject: "code", statement: o.statement ?? LEAN, ...(o.bounds ? { bounds: o.bounds } : {}) } });
+  const root = tmp();
+  if (o.git) {
+    for (const a of [["init", "-q", "-b", "main"], ["config", "user.email", "t@example.invalid"], ["config", "user.name", "t"]]) execFileSync("git", a, { cwd: root });
+    writeFileSync(join(root, ".gitignore"), "build/\n");
+  }
+  writeContract(root, signed(c));
+  return root;
+}
+/** @param {string} root @param {string} name @param {string} text */
+function putFile(root, name, text) { const f = join(root, name); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, text); return f; }
+/** @param {string} root @returns {any} the gate's verdict on C1.p */
+function gateOn(root) {
+  const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
+  const report = JSON.parse(readFileSync(join(root, ".harness", "gate.json"), "utf8"));
+  return { ...report.obligations.find((/** @type {any} */ x) => x.id === "C1.p"), notes: report.notes.join("\n"), code: g.code };
+}
+const CLEAN = "theorem add_zero' (n : Nat) : n + 0 = n := by simp\n";
+
+test("PF2: a proof file outside the repository or ignored by Git is refused; one edited after recording fails the gate", () => {
+  const root = proofProject({ git: true });
+  const outside = putFile(tmp(), "Outside.lean", CLEAN);
+  const r = cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", outside]);
+  assert.equal(r.code, 3);
+  assert.match(r.err, /outside the repository/);
+  const ignored = putFile(root, "build/Clean.lean", CLEAN);
+  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", ignored]).code, 3, "ignored by Git");
+  // outside Git the revision cannot move, so the gate reads the file again
+  const plain = proofProject();
+  const f = putFile(plain, "Proofs/A.lean", CLEAN);
+  assert.equal(cli(plain, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", f]).code, 0);
+  assert.equal(gateOn(plain).status, "pass");
+  writeFileSync(f, "theorem add_zero' (n : Nat) : n + 0 = n := by sorry\n");
+  const after = gateOn(plain);
+  assert.equal(after.status, "fail");
+  assert.match(after.detail, /changed or is gone since it was scanned/);
+});
+
+test("PF2: run --engine records a proof only when the command reads each proof file; a typed-in exit code is always listed as such", () => {
+  const root = proofProject();
+  const f = putFile(root, "Proofs/A.lean", CLEAN);
+  const other = putFile(root, "Proofs/B.lean", "theorem b : True := trivial\n");
+  const checker = putFile(root, "check.mjs", "process.exit(0)\n");
+  const no = cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", process.execPath, checker, other]);
+  assert.equal(no.code, 3, "the command reads another file");
+  assert.match(no.err, /does not read/);
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", "sh", "-c", "exit 0"]).code, 3, "sh -c names nothing");
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", process.execPath, checker, "Proofs/A.lean"]).code, 0);
+  const ran = gateOn(root);
+  assert.equal(ran.status, "pass");
+  assert.match(ran.detail, /checker run by the harness/);
+  assert.doesNotMatch(ran.notes, /typed in/);
+  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", f]).code, 0);
+  const typed = gateOn(root);
+  assert.match(typed.detail, /TYPED IN/);
+  assert.match(typed.notes, /Proof exit code typed in, not observed: C1\.p/);
+  // a failing checker run is a failing record, not a refusal
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", process.execPath, "-e", "process.exit(1)", "Proofs/A.lean"]).code, 0);
+  assert.equal(gateOn(root).status, "fail");
+});
+
+test("PF2: a file reached only through the package the command builds counts, and only for lake build, cargo verus and cargo kani", () => {
+  const root = proofProject();
+  putFile(root, "lakefile.toml", 'name = "p"\n');
+  const f = putFile(root, "Proofs/A.lean", CLEAN);
+  assert.equal(commandReads(root, ["lake", "build"], "Proofs/A.lean"), "package");
+  assert.equal(commandReads(root, ["lake", "env", "lean", "Proofs/A.lean"], "Proofs/A.lean"), "argument");
+  assert.equal(commandReads(root, ["lake", "env", "lean", "Check.lean"], "Proofs/A.lean"), "", "lake env runs one file, not the package");
+  assert.equal(commandReads(root, ["node", "-e", "0"], "Proofs/A.lean"), "", "any other program builds nothing");
+  assert.equal(commandReads(root, ["lean", "--root=Proofs", "x"], "Proofs/A.lean"), "folder");
+  putFile(root, "Proofs/inner/lakefile.lean", "");
+  putFile(root, "Proofs/inner/C.lean", CLEAN);
+  assert.equal(commandReads(root, ["lake", "build"], "Proofs/inner/C.lean"), "", "a nested package is not built by the outer one");
+  putFile(root, "crate/Cargo.toml", "[package]\n");
+  putFile(root, "crate/src/lib.rs", "");
+  assert.equal(commandReads(root, ["cargo", "verus", "build", "--manifest-path", "crate/Cargo.toml"], "crate/src/lib.rs"), "package");
+  assert.equal(commandReads(root, ["cargo", "build"], "crate/src/lib.rs"), "", "cargo build does not run the verifier");
+  assert.ok(f);
 });

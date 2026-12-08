@@ -39,6 +39,7 @@ import { DEPTHS, ENGINES, EXIT, SCOPES } from "./taxonomy.mjs";
  * @property {string[]} refusals             reasons the inputs cannot be trusted (found while loading)
  * @property {Set<string> | null} packItems  "<pack>/<item>" for every installed item, or null when no pack is installed
  * @property {string[]} [notes]              things the loader noticed that weaken the result (for example: no lock file)
+ * @property {Record<string, string | null>} [proofFiles]  PF2: the sha256 of each proof file named by a proof record, read now (null: missing)
  */
 
 /**
@@ -62,6 +63,21 @@ import { DEPTHS, ENGINES, EXIT, SCOPES } from "./taxonomy.mjs";
  * @property {string[]} candidates
  * @property {string[]} notes
  */
+
+/**
+ * PF2: the first proof file whose content now differs from what was scanned, or "" when all match or nothing was read.
+ * @param {Record<string, unknown>} p the record's proof part
+ * @param {Record<string, string | null> | undefined} now
+ * @returns {string}
+ */
+function changedProofFile(p, now) {
+  if (!now || !Array.isArray(p.files)) return "";
+  for (const f of /** @type {Array<{ path?: unknown, sha256?: unknown }>} */ (p.files)) {
+    const path = String(f.path ?? "");
+    if (path in now && now[path] !== f.sha256) return path;
+  }
+  return "";
+}
 
 /**
  * @param {ChainRecord[]} ledger
@@ -391,7 +407,8 @@ export function decide(input) {
       else if (p.statement_found !== true) put({ ...base, status: "fail", detail: `the proof files do not declare the contract's statement: nothing ties this checker run to the claim${typeof p.statement_why === "string" ? ` (${p.statement_why})` : ""}` });
       else if (forbidden === null) put({ ...base, status: "fail", detail: "the proof source was not scanned for unproven assumptions" });
       else if (forbidden.length > 0) put({ ...base, status: "fail", detail: `the proof rests on ${forbidden.join(", ")}: that is a hole, not a proof` });
-      else put({ ...base, status: "pass", detail: `checker exit 0, statement present, ${Number(p.scanned ?? 0) > 0 ? "scan clean" : "NO assumption scan exists for this engine"} (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` });
+      else if (changedProofFile(p, input.proofFiles)) put({ ...base, status: "fail", detail: `the proof file ${changedProofFile(p, input.proofFiles)} changed or is gone since it was scanned: run the checker and record again` });
+      else put({ ...base, status: "pass", detail: `${p.via === "run" ? "checker run by the harness" : "checker exit code TYPED IN"}, exit 0, statement present, ${Number(p.scanned ?? 0) > 0 ? "scan clean" : "NO assumption scan exists for this engine"} (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` });
       continue;
     }
     put({ ...base, status: "pass", detail: "pass" });
@@ -536,6 +553,9 @@ export function decide(input) {
   if (!ledger.some((r) => r.kind === "result")) notes.push("Nothing has been recorded yet: run your tests, then `harness record --format junit --file <report>`.");
   const holes = [...status.values()].filter((s) => s.status === "hole" || s.status === "quarantined");
   if (holes.length) notes.push(`${holes.length} obligation(s) are open holes or quarantined: ${holes.map((h) => h.id).join(", ")}.`);
+  // PF2: an exit code someone typed in is never by itself a checker run; every report says which proofs rest on one
+  const typed = [...status.values()].filter((s) => s.depth === "proven" && /TYPED IN/.test(s.detail)).map((s) => s.id);
+  if (typed.length) notes.push(`Proof exit code typed in, not observed: ${typed.join(", ")}. \`record --format proof\` stores the number it is given, in CI or not; \`harness run --engine\` runs the checker and records what it did.`);
   const engines = [...new Set(obligations.filter((o) => o.depth === "proven" && o.proof).map((o) => String(o.proof?.engine)))];
   for (const e of engines) if (ENGINES[e]) notes.push(`Proof engine ${e}: ${ENGINES[e].note}`);
   const candidates = contract.claims.filter((c) => c.status === "candidate").map((c) => c.id);

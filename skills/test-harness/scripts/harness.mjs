@@ -686,6 +686,55 @@ function advanceLock(root, which) {
   writeFileSync(p.lock, JSON.stringify(lock, null, 2) + "\n");
 }
 
+/**
+ * PF2: the proof files a record may name: files inside the repository that Git does not ignore, so the revision
+ * covers them. Paths are stored relative to the harness root, so the gate can read them again.
+ * @param {string} root
+ * @param {string[]} given
+ * @returns {Array<{ path: string, sha256: string, text: string }>}
+ */
+function proofSources(root, given) {
+  if (given.length === 0) throw new Refusal("--proof-file is required at least once: the source is scanned for sorry, admit, assume and the like");
+  const top = (() => { const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: root, encoding: "utf8" }); return r.status === 0 ? realOf(r.stdout.trim()) : realOf(root); })();
+  return given.map((g) => {
+    const f = source(g);
+    const real = realOf(resolve(g));
+    const rel = relative(top, real);
+    if (rel === "" || rel.startsWith("..") || resolve(top, rel) !== real) throw new Refusal([`${g} is outside the repository (${top}).`, "A proof file outside the repository is outside the code revision: it could change and the evidence would not go stale. Move it into the repository."]);
+    const ig = spawnSync("git", ["check-ignore", "-q", "--", real], { cwd: top, encoding: "utf8" });
+    if (ig.status === 0) throw new Refusal([`${g} is ignored by Git, so it is outside the code revision: it could change and the evidence would not go stale.`, "Keep proof files in tracked folders (not build output), or remove the ignore rule."]);
+    return { ...f, path: relative(realOf(root), real).replace(/\\/g, "/") };
+  });
+}
+
+/**
+ * EV6, EV9, PF1, PF2: the proof part of a record.
+ * @param {string} root
+ * @param {Contract} contract
+ * @param {string} target
+ * @param {string} engine
+ * @param {Array<{ path: string, sha256: string, text: string }>} files
+ * @param {"typed" | "run"} via typed: the exit code was typed in (record); run: the harness ran the checker (run --engine)
+ * @returns {Record<string, unknown>}
+ */
+function proofOf(root, contract, target, engine, files, via) {
+  const o = obligationsOf(contract).find((x) => x.id === target);
+  if (!o || o.depth !== "proven" || !o.proof) throw new Refusal(`${target} is not a proven obligation`);
+  if (!Object.hasOwn(ENGINES, engine)) throw new Refusal(`--engine must be one of ${Object.keys(ENGINES).join(", ")}`);
+  const claimed = statementHash(o.proof.statement);
+  const tie = tieStatement(engine, o.proof.statement, files);
+  const found = tie.found;
+  const extra = loadConfig(root).proof?.forbid[engine] ?? [];
+  const forbidden = [...new Set(files.flatMap((f) => scanProof(engine, f.text, extra)))].sort();
+  const scanned = ENGINES[engine].forbid.length + ENGINES[engine].patterns.length + extra.length;
+  if (scanned === 0) say(`Note: there is no assumption scan for ${engine}. Add markers under proof.forbid in .harness/config.json; the gate report will say the scan did not exist.`);
+  if (!found) say(`Note: the contract's statement is not a declaration the checker elaborates in these files: ${tie.why}.`, "The gate will not accept this record: the proof must declare exactly what the contract says, in code (not a comment, a string or dead code), followed by its proof.");
+  if (forbidden.length) say(`Note: the proof source contains ${forbidden.join(", ")}: that is an unproven assumption. The gate will fail this obligation.`);
+  if (engine !== o.proof.engine) say(`Note: the contract names ${o.proof.engine} for ${target}, not ${engine}. The gate will fail this obligation.`);
+  if (via === "typed") say("Note: the exit code was typed in, not observed. Every gate report lists this proof as typed in; `harness run --engine` runs the checker and records what it did.");
+  return { engine, via, statement_sha256: claimed, statement_found: found, ...(found ? {} : { statement_why: tie.why }), scanned, forbidden, files: files.map((f) => ({ path: f.path, sha256: f.sha256 })) };
+}
+
 /** @param {string} root @param {Flags} flags */
 function cmdRecord(root, flags) {
   const contract = loadContract(root);
@@ -772,23 +821,9 @@ function cmdRecord(root, flags) {
     const body = { kind: "result", rev, rev_override, rev_tops, target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: 0, skipped: 0 }, format, tool, seed, author, exit_code: code };
     if (out) body.source = { path: out.path, sha256: out.sha256 };
     if (format === "proof") {
-      const o = obs.get(target);
-      if (!o || o.depth !== "proven" || !o.proof) throw new Refusal(`${target} is not a proven obligation`);
       const engine = req(flags, "engine");
-      if (!Object.hasOwn(ENGINES, engine)) throw new Refusal(`--engine must be one of ${Object.keys(ENGINES).join(", ")}`);
-      const files = many(flags, "proof-file").map(source);
-      if (files.length === 0) throw new Refusal("--proof-file is required at least once: the source is scanned for sorry, admit, assume and the like");
-      const claimed = statementHash(o.proof.statement);
-      const tie = tieStatement(engine, o.proof.statement, files);
-      const found = tie.found;
-      const extra = loadConfig(root).proof?.forbid[engine] ?? [];
-      const forbidden = [...new Set(files.flatMap((f) => scanProof(engine, f.text, extra)))].sort();
-      const scanned = ENGINES[engine].forbid.length + ENGINES[engine].patterns.length + extra.length;
-      if (scanned === 0) say(`Note: there is no assumption scan for ${engine}. Add markers under proof.forbid in .harness/config.json; the gate report will say the scan did not exist.`);
-      body.proof = { engine, statement_sha256: claimed, statement_found: found, ...(found ? {} : { statement_why: tie.why }), scanned, forbidden, files: files.map((f) => ({ path: f.path, sha256: f.sha256 })) };
-      if (!found) say(`Note: the contract's statement is not a declaration the checker elaborates in these files: ${tie.why}.`, "The gate will not accept this record: the proof must declare exactly what the contract says, in code (not a comment, a string or dead code), followed by its proof.");
-      if (forbidden.length) say(`Note: the proof source contains ${forbidden.join(", ")}: that is an unproven assumption. The gate will fail this obligation.`);
-      if (engine !== o.proof.engine) say(`Note: the contract names ${o.proof.engine} for ${target}, not ${engine}. The gate will fail this obligation.`);
+      const files = proofSources(root, many(flags, "proof-file"));
+      body.proof = proofOf(root, contract, target, engine, files, "typed");
     }
     const r = put(root, body);
     const proofBad = format === "proof" && verdict === "pass" && (() => { const p = /** @type {any} */ (body.proof); return p.forbidden.length > 0 || p.statement_found !== true || p.engine !== obs.get(target)?.proof?.engine; })();
@@ -890,6 +925,39 @@ function cmdRecord(root, flags) {
   throw new Refusal("--format must be one of junit, exit, proof, mutation-pit, mutation-elements, mutation-summary, review, failfirst, judgement, retract");
 }
 
+/**
+ * PF2: how a command reads a proof file: "argument" (it names the file), "folder" (it names a folder that holds it),
+ * "package" (it builds the Lake package or Cargo crate that holds it: lake build, cargo verus, cargo kani), or ""
+ * when nothing on the command line reaches the file.
+ * @param {string} root the folder the command runs in
+ * @param {string[]} argv
+ * @param {string} file relative to root
+ * @returns {string}
+ */
+export function commandReads(root, argv, file) {
+  const abs = realOf(resolve(root, file));
+  const inside = (/** @type {string} */ dir) => { const r = relative(dir, abs); return r !== "" && !r.startsWith("..") && resolve(dir, r) === abs; };
+  const values = argv.slice(1).flatMap((a) => (a.includes("=") ? [a, a.slice(a.indexOf("=") + 1)] : [a]));
+  for (const v of values) { const p = realOf(resolve(root, v)); if (p === abs) return "argument"; }
+  for (const v of values) { const p = resolve(root, v); if (existsSync(p) && statSync(p).isDirectory() && inside(realOf(p))) return "folder"; }
+  const prog = (argv[0] ?? "").replace(/\\/g, "/").split("/").pop()?.replace(/\.(exe|cmd|bat)$/i, "") ?? "";
+  const sub = argv.slice(1).filter((a) => !a.startsWith("-"));
+  const builds = (prog === "lake" && sub[0] === "build") ? ["lakefile.lean", "lakefile.toml"] : (prog === "cargo" && (sub[0] === "verus" || sub[0] === "kani")) ? ["Cargo.toml"] : null;
+  if (!builds) return "";
+  // the package the command builds: its folder (lake -d DIR, cargo --manifest-path DIR/Cargo.toml), or the folder it runs in
+  const di = argv.findIndex((a) => a === "-d" || a === "--dir" || a === "--manifest-path");
+  const named = argv.find((a) => a.startsWith("--manifest-path=") || a.startsWith("--dir="))?.split("=")[1] ?? (di > 0 ? argv[di + 1] : undefined);
+  const pkg = realOf(named === undefined ? root : /Cargo\.toml$/.test(named) ? dirname(resolve(root, named)) : resolve(root, named));
+  if (!builds.some((m) => existsSync(join(pkg, m))) || !inside(pkg)) return "";
+  // the nearest package around the file must be that one (a nested package is not built by the outer build)
+  for (let d = dirname(abs); inside(pkg) || d === pkg; d = dirname(d)) {
+    if (d === pkg) return "package";
+    if (builds.some((m) => existsSync(join(d, m)))) return "";
+    if (dirname(d) === d) break;
+  }
+  return "";
+}
+
 /** @param {string} root @param {Flags} flags @param {string[]} rest */
 function cmdRun(root, flags, rest) {
   const contract = loadContract(root);
@@ -900,6 +968,22 @@ function cmdRun(root, flags, rest) {
   if (!(timeout > 0)) throw new Refusal("--timeout-ms must be a positive number of milliseconds");
   const started = Date.now();
   // X15: on Windows, npm, mvn, gradlew and pytest are often .cmd shims that only cmd.exe can start; every argument is quoted for it
+  // PF2: a proof run names its proof files, and each must be one the command really reads
+  const engine = opt(flags, "engine");
+  const proofFiles = engine === undefined ? null : proofSources(root, many(flags, "proof-file"));
+  if (engine === undefined && many(flags, "proof-file").length) throw new Refusal("--proof-file needs --engine: a proof run names its checker");
+  /** @type {Array<{ path: string, sha256: string, named: string }>} */
+  const ties = [];
+  if (proofFiles) {
+    const o = obligationsOf(contract).find((x) => x.id === target);
+    if (!o || o.depth !== "proven") throw new Refusal(`${target} is not a proven obligation: run it without --engine`);
+    const untied = [];
+    for (const f of proofFiles) {
+      const how = commandReads(root, rest, f.path);
+      if (how === "") untied.push(f.path); else ties.push({ path: f.path, sha256: f.sha256, named: how });
+    }
+    if (untied.length) throw new Refusal([`the command does not read ${untied.join(", ")}: it is not one of its arguments, under a folder it names, or in the Lake package or Cargo crate it builds.`, "Name each proof file in the command (lake env lean Proofs/Main.lean; verus src/lib.rs), or run the build that holds it (lake build; cargo verus build; cargo kani). Nothing was run or recorded."]);
+  }
   const plan = planRun(rest, process.platform, process.env, existsSync);
   const r = spawnSync(plan.file, plan.args, { cwd: root, encoding: "utf8", timeout, maxBuffer: 256 * 1024 * 1024, windowsVerbatimArguments: plan.windowsVerbatimArguments });
   const out = (r.stdout ?? "") + (r.stderr ?? "");
@@ -911,7 +995,13 @@ function cmdRun(root, flags, rest) {
   let verdict = timedOut ? "unknown" : r.error ? "error" : r.status === 0 ? "pass" : "fail";
   if (verdict === "pass" && expect !== undefined && !out.includes(expect)) verdict = "fail";
   const runRev = revDetailOf(root, flags);
-  const rec = put(root, { kind: "result", rev: runRev.rev, rev_tops: runRev.tops ?? undefined, target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: verdict === "error" ? 1 : 0, skipped: 0 }, format: "exit", tool: { name: rest[0], version: "", command: rest.join(" ") }, exit_code: r.status ?? -1, output_sha256: sha256(out), duration_ms: Date.now() - started, seed: opt(flags, "seed") ?? "", author: opt(flags, "author") ?? "" });
+  /** @type {Record<string, unknown> | undefined} */
+  let proof;
+  if (proofFiles && engine !== undefined) {
+    proof = { ...proofOf(root, contract, target, engine, proofFiles, "run"), command: rest, ties: ties.map((t) => ({ path: t.path, named: t.named })) };
+    if (ties.some((t) => t.named !== "argument")) say(`Note: ${ties.filter((t) => t.named !== "argument").map((t) => t.path).join(", ")} ${ties.filter((t) => t.named !== "argument").length === 1 ? "is" : "are"} only inside the package the command builds; a file the build does not import is not checked. Name it in the command to be sure.`);
+  }
+  const rec = put(root, { kind: "result", rev: runRev.rev, rev_tops: runRev.tops ?? undefined, target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: verdict === "error" ? 1 : 0, skipped: 0 }, format: proof ? "proof" : "exit", proof, tool: { name: rest[0], version: "", command: rest.join(" ") }, exit_code: r.status ?? -1, output_sha256: sha256(out), duration_ms: Date.now() - started, seed: opt(flags, "seed") ?? "", author: opt(flags, "author") ?? "" });
   // X12: a failing check's own output (its counterexample, its seed) is the most useful thing it printed: show its end
   if (verdict !== "pass") {
     const lines = out.replace(/\s+$/, "").split(/\r?\n/);
@@ -1017,7 +1107,15 @@ function cmdQuarantine(root, pos, flags) {
 /** @param {string} root @param {Flags} flags */
 function cmdGate(root, flags) {
   const a = loadAll(root, flags);
-  const report = decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, tops: a.tops, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems, notes: a.notes });
+  // PF2: proof files are read again, so one that changed without the revision moving does not count
+  /** @type {Record<string, string | null>} */
+  const proofFiles = {};
+  for (const r of a.ledger) for (const f of Array.isArray(/** @type {any} */ (r.proof)?.files) ? /** @type {any} */ (r.proof).files : []) {
+    const path = String(f.path ?? "");
+    if (path in proofFiles) continue;
+    try { proofFiles[path] = sha256(readFileSync(resolve(root, path))); } catch { proofFiles[path] = null; }
+  }
+  const report = decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, tops: a.tops, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems, notes: a.notes, proofFiles });
   // X-14: a read-only checkout must not turn the decision into "invalid": the report files are a copy of it, not it
   for (const [file, text] of /** @type {Array<[string, string]>} */ ([[a.p.gateMd, renderGate(report)], [a.p.gateJson, JSON.stringify(report, null, 2) + "\n"]])) {
     try { writeFileSync(file, text); } catch (e) { process.stderr.write(`note: could not write ${relative(root, file)} (${/** @type {NodeJS.ErrnoException} */ (e).code ?? "error"}); the decision is unaffected.\n`); }
@@ -1160,7 +1258,15 @@ function cmdIndex(root) {
 /** @param {string} root @param {Flags} flags */
 function cmdExportTnh(root, flags) {
   const a = loadAll(root, flags);
-  const report = decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, tops: a.tops, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems, notes: a.notes });
+  // PF2: proof files are read again, so one that changed without the revision moving does not count
+  /** @type {Record<string, string | null>} */
+  const proofFiles = {};
+  for (const r of a.ledger) for (const f of Array.isArray(/** @type {any} */ (r.proof)?.files) ? /** @type {any} */ (r.proof).files : []) {
+    const path = String(f.path ?? "");
+    if (path in proofFiles) continue;
+    try { proofFiles[path] = sha256(readFileSync(resolve(root, path))); } catch { proofFiles[path] = null; }
+  }
+  const report = decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, tops: a.tops, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems, notes: a.notes, proofFiles });
   const hardStop = new Set(obligationsOf(a.contract).filter((o) => o.hard_stop).map((o) => o.id));
   const x = exportTnh({ contract: a.contract, report, ledger: a.ledger, hardStop, before: num(flags, "before"), tau: a.config.review.tau, weights: a.config.review.weights });
   if (!x.ok) throw new Refusal(x.message);
@@ -1194,7 +1300,7 @@ Evidence (nothing is run unless you use \`run\`)
   record --format judgement --target <id> --verdict pass|fail --by WHO [--note TEXT]   (a person, at a terminal)
   record ... [--tool NAME] [--tool-version V] [--command CMD]   (any format: the tool that made the report; --scope S: how much a mutation run covered)
   record --format retract --id <ledger id> --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
-  run --target <id> [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] -- <command ...>
+  run --target <id> [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] [--engine E --proof-file F ...] -- <command ...>   (with --engine: a proof; the command must read each F)
 
 Rails
   keep add --title T [--target <id>] [--origin <ledger id>] [--oracle O] [--approved-by WHO] [--bin B]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO

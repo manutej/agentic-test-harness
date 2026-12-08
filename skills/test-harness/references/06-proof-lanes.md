@@ -30,12 +30,30 @@ A proof is the strongest depth and the easiest to misread. Three questions decid
 
 ## Recording
 
+Let the harness run the checker. It records the exit code it saw, the command and the hash of the output:
+
 ```bash
-lake build                                  # or: verus src/lib.rs · bend proofs/NoOverlap.bend --verdict
-harness record --format proof --target C1.p --engine lean4 --exit-code $? --proof-file proofs/NoOverlap.lean
+harness run --target C1.p --engine lean4 --proof-file Proofs/NoOverlap.lean -- lake env lean Proofs/NoOverlap.lean
 ```
 
-Pass every source file the proof depends on with repeated `--proof-file`. The harness:
+The command must read every `--proof-file`. `run` refuses, and runs nothing, unless each file is:
+
+1. an argument of the command (`lake env lean Proofs/NoOverlap.lean`, `verus src/lib.rs`); or
+2. inside a folder the command names; or
+3. inside the Lake package or Cargo crate the command builds: `lake build` (or `lake -d DIR build`),
+   `cargo verus ...`, `cargo kani ...` (or with `--manifest-path`). The record marks such a file `package`: a file the
+   build does not import is not checked, so name the file when you can.
+
+A checker run you already have can be recorded with `record`. Its exit code is typed in, so every gate report
+lists that proof as "typed in, not observed", in CI or not:
+
+```bash
+lake env lean Proofs/NoOverlap.lean; harness record --format proof --target C1.p --engine lean4 --exit-code $? --proof-file Proofs/NoOverlap.lean
+```
+
+Pass every source file the proof depends on with repeated `--proof-file`. Each must be inside the repository and
+not ignored by Git, so that the revision covers it; the gate also reads each file again and fails the proof if it
+changed since it was scanned. The harness:
 
 1. stores the hash of the contract's statement with the record, so a proof recorded before the statement changed
    stops counting;

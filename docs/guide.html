@@ -574,7 +574,7 @@ Evidence (nothing is run unless you use `run`)
   record --format judgement --target &lt;id&gt; --verdict pass|fail --by WHO [--note TEXT]   (a person, at a terminal)
   record ... [--tool NAME] [--tool-version V] [--command CMD]   (any format: the tool that made the report; --scope S: how much a mutation run covered)
   record --format retract --id &lt;ledger id&gt; --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
-  run --target &lt;id&gt; [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] -- &lt;command ...&gt;
+  run --target &lt;id&gt; [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] [--engine E --proof-file F ...] -- &lt;command ...&gt;   (with --engine: a proof; the command must read each F)
 
 Rails
   keep add --title T [--target &lt;id&gt;] [--origin &lt;ledger id&gt;] [--oracle O] [--approved-by WHO] [--bin B]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO
