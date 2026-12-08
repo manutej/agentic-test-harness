@@ -118,6 +118,18 @@ skill was installed into an empty scratch repository and driven from a subfolder
 | Frontmatter of the skill, the two custom agents and the three prompt files | none found | Meets the published fields and limits; `tests/docs.test.mjs` now holds them |
 | `allowed-tools` is absent, so Copilot asks before running the CLI | by design | Documented, with the reason |
 
+## Review round 5, 8 December 2026
+
+Five independent reviewers (contracts, proofs, contexts, workflows, recent changes) read the repository at `58d24ef`.
+Each finding was rebuilt by a builder that did not review it: reproduced with a failing test first, then fixed.
+The decisions taken before the build are in the plan: each fails closed and is easy to reverse.
+
+### Batch A: the gate and the contract
+
+| Id | Finding | Severity | Status |
+|---|---|---|---|
+| C1 | A misspelt or wrong-typed setting was dropped and the lenient default applied | P1 | fixed (CF1) |
+
 ## What no reviewer could check
 
 1. A real Maven, Gradle or PIT run (no access to Maven Central).

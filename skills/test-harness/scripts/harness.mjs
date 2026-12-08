@@ -120,6 +120,20 @@ export function defaultConfig(strict) {
   };
 }
 
+/**
+ * CF1: every key config.json may hold. "leaf" is a value, "map" an open map (any key), an object a closed section.
+ * @type {Record<string, any>}
+ */
+export const CONFIG_SHAPE = {
+  format: "leaf",
+  reuse: { require: "leaf" },
+  calibration: { fail_first: "leaf", min_runs: "leaf", mutation: { required: "leaf", min_score: "leaf" } },
+  review: { required: "leaf", min_reviewers: "leaf", tau: "leaf", weights: "map" },
+  generated: { require_seed: "leaf" },
+  evidence: { uncited_failures: "leaf" },
+  proof: { forbid: "map" },
+};
+
 /** @param {string} root @returns {Config} */
 function loadConfig(root) {
   const p = paths(root);
@@ -127,6 +141,22 @@ function loadConfig(root) {
   if (!existsSync(p.config)) return d;
   const raw = /** @type {Record<string, any>} */ (readJson(p.config));
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw new Refusal("config.json must be a JSON object");
+  // CF1: a misspelt key would be dropped and the lenient default would apply in its place, so every key is known or refused
+  /** @type {string[]} */
+  const unknown = [];
+  /** @param {Record<string, any>} obj @param {Record<string, any>} shape @param {string} where */
+  const walk = (obj, shape, where) => {
+    for (const [k, v] of Object.entries(obj)) {
+      const path = `${where}.${k}`;
+      if (!Object.hasOwn(shape, k)) { unknown.push(`${path} is not a setting (misspelt?). Settings: ${Object.keys(shape).join(", ")}`); continue; }
+      if (v === null) { unknown.push(`${path} is null: give a value, or leave the key out for the default`); continue; }
+      if (shape[k] === "leaf") continue;
+      if (typeof v !== "object" || Array.isArray(v)) { unknown.push(`${path} must be an object`); continue; }
+      if (shape[k] !== "map") walk(v, shape[k], path);
+    }
+  };
+  walk(raw, CONFIG_SHAPE, "config");
+  if (unknown.length) throw new Refusal([...unknown, "Fix .harness/config.json: the gate never guesses what a setting meant."]);
   /** @type {Config} */
   const c = {
     format: "ath-config/v1",

@@ -294,6 +294,34 @@ test("config: an invalid config is refused rather than silently defaulted", () =
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 3);
 });
 
+test("CF1: an unknown, misspelt, wrong-typed or null setting is refused and named, never replaced by the lenient default", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  const cfg = (/** @type {any} */ c) => writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", ...c }));
+  /** @type {Array<[any, RegExp]>} */
+  const cases = [
+    [{ review: { requierd: true } }, /review\.requierd/],
+    [{ reveiw: { required: true } }, /reveiw/],
+    [{ calibraton: { fail_first: "require" }, revew: { required: true } }, /calibraton/],
+    [{ review: true }, /config\.review must be an object/],
+    [{ calibration: { mutation: true } }, /config\.calibration\.mutation must be an object/],
+    [{ reuse: "require" }, /config\.reuse must be an object/],
+    [{ evidence: { uncited_failures: null } }, /uncited_failures/],
+    [{ calibration: { mutation: { required: null } } }, /mutation\.required/],
+    [{ review: null }, /config\.review is null/],
+  ];
+  for (const [c, named] of cases) {
+    cfg(c);
+    const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
+    assert.equal(g.code, 3, `${JSON.stringify(c)}: ${g.out}`);
+    assert.match(g.err, named, JSON.stringify(c));
+  }
+  cfg({ review: { required: true } });
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2, "spelt right, the setting is in force");
+  cfg({ review: { weights: { "any-lens": 2 } }, proof: { forbid: { lean4: ["native_decide"] } } });
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0, "the two open maps take any key");
+});
+
 test("X5: options are never dropped silently: --k=v works, a value may start with --, unknown options and missing values are refused", () => {
   const p = parseArgs(["run", "--target", "C1.a", "--expect=5 passed", "--exit-code", "-1", "--", "npm", "--version"]);
   assert.deepEqual(p.pos, ["run"]);

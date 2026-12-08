@@ -4,17 +4,20 @@
   "title": "ath-config/v1",
   "description": "How strict the gate is. off: say nothing. warn: list it under 'did not establish'. require: fail the gate.",
   "type": "object",
+  "additionalProperties": false,
   "required": ["format"],
   "properties": {
     "format": { "const": "ath-config/v1" },
-    "reuse": { "type": "object", "properties": { "require": { "enum": ["off", "warn", "require"], "default": "warn" } } },
+    "reuse": { "type": "object", "additionalProperties": false, "properties": { "require": { "enum": ["off", "warn", "require"], "default": "warn" } } },
     "calibration": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "fail_first": { "enum": ["off", "warn", "require"], "default": "warn" },
         "min_runs": { "type": "integer", "minimum": 1, "maximum": 20, "default": 1, "description": "Agreeing runs a service or product check needs on the same code before it counts." },
         "mutation": {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "required": { "type": "boolean", "default": false },
             "min_score": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.6 }
@@ -24,6 +27,7 @@
     },
     "review": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "required": { "type": "boolean", "default": false },
         "min_reviewers": { "type": "integer", "minimum": 1, "default": 1 },
@@ -31,10 +35,11 @@
         "weights": { "type": "object", "additionalProperties": { "type": "number", "minimum": 0 } }
       }
     },
-    "generated": { "type": "object", "properties": { "require_seed": { "type": "boolean", "default": true } } },
-    "evidence": { "type": "object", "properties": { "uncited_failures": { "enum": ["off", "warn", "require"], "default": "warn", "description": "What to do when a test that cites no obligation fails." } } },
+    "generated": { "type": "object", "additionalProperties": false, "properties": { "require_seed": { "type": "boolean", "default": true } } },
+    "evidence": { "type": "object", "additionalProperties": false, "properties": { "uncited_failures": { "enum": ["off", "warn", "require"], "default": "warn", "description": "What to do when a test that cites no obligation fails." } } },
     "proof": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "forbid": { "type": "object", "description": "Extra source text to report as an unproven assumption, per engine. Adds to the built-in list; cannot remove from it.", "additionalProperties": { "type": "array", "items": { "type": "string", "minLength": 2 } } }
       }

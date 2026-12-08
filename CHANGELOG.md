@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **format**.
+
+- `config.json`: an unknown or misspelt key, a section that is not an object, or a `null` value is now refused (CF1).
+  A config the old version read may now be refused: the message names the key.
+
 ## 0.1.0 — 2026-12-07
 
 First release.

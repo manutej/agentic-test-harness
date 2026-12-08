@@ -37,6 +37,7 @@ Harness                                   global laws G1-G7
 ├── Reuse                                 PK1-PK9
 ├── Export (to tnh)                       TN1-TN4
 └── Command line                          X1-X10, LK1, and the interface laws I1-I5
+    └── settings (config.json)            CF1
 ```
 
 ## Global laws
@@ -160,6 +161,7 @@ Harness                                   global laws G1-G7
 | X8 | A command that could not be started is refused, not recorded as evidence. | example | `tests/cli.test.mjs` |
 | X9 | The same report file is refused for different code. | example | `tests/cli.test.mjs` |
 | X10 | From any folder inside the project, a command finds it by walking up to the nearest `.harness/`. `init` creates the harness at the top of the repository, wherever it is typed (`--here`: in this folder). | example | `tests/cli.test.mjs` |
+| CF1 | Settings are a closed tree: an unknown or misspelt key, a section that is not an object, or a `null` value is refused and named, never replaced by a default. The schema closes the same sections. | example | `tests/cli.test.mjs` |
 | LK1 | Once a lock exists, every append moves its anchor: removing records afterwards leaves the lock pointing at a record that is gone. | example | `tests/cli.test.mjs` |
 
 ## Maps

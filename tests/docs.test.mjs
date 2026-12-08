@@ -11,6 +11,7 @@ import { DEPTHS, ENGINES, ORACLES, PACK_KINDS, QUALITIES, SCOPES, VERDICTS } fro
 import { record } from "../tools/build-demo.mjs";
 import { build } from "../tools/build-docs.mjs";
 import { install } from "../tools/install.mjs";
+import { CONFIG_SHAPE } from "../skills/test-harness/scripts/harness.mjs";
 import { REPO, cli, tmp } from "./helpers.mjs";
 
 const SKILL = join(REPO, "skills", "test-harness");
@@ -58,6 +59,20 @@ test("X4: every schema field name the validator accepts is in the schema, and th
   assert.deepEqual(Object.keys(c.$defs.claim.properties).sort(), keys("CLAIM_KEYS").sort());
   assert.deepEqual(Object.keys(c.$defs.obligation.properties).sort(), keys("OBLIGATION_KEYS").sort());
   assert.deepEqual(Object.keys(c.$defs.obligation.properties.proof.properties).sort(), keys("PROOF_KEYS").sort());
+});
+
+test("CF1, X4: the settings schema closes every section the loader closes, and opens only the two maps", () => {
+  const s = json("skills", "test-harness", "schemas", "config.schema.json");
+  /** @param {any} node @param {any} shape @param {string} where */
+  const same = (node, shape, where) => {
+    assert.equal(node.additionalProperties, false, `${where} is closed in the schema`);
+    assert.deepEqual(Object.keys(node.properties).sort(), Object.keys(shape).sort(), where);
+    for (const [k, v] of Object.entries(shape)) {
+      if (v === "map") assert.equal(typeof node.properties[k].additionalProperties, "object", `${where}.${k} is an open map`);
+      else if (v !== "leaf") same(node.properties[k], v, `${where}.${k}`);
+    }
+  };
+  same(s, CONFIG_SHAPE, "config");
 });
 
 test("X4: every law in docs/ONTOLOGY.md is named in the test file given for it", () => {
