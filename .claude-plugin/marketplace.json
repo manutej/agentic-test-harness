@@ -9,7 +9,7 @@
       "displayName": "Agentic Test Harness",
       "description": "Plan, write and gate tests as recorded evidence for claims. Regression, backend/API, UI from user stories, property-based and formal verification, with reusable shared test parts.",
       "author": { "name": "Manu Mulaveesala" },
-      "version": "0.1.0",
+      "version": "0.2.0",
       "homepage": "https://github.com/manutej/agentic-test-harness",
       "license": "MIT",
       "category": "testing",

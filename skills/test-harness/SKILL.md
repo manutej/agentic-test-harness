@@ -4,7 +4,7 @@ description: Plans, writes and gates tests as recorded evidence for claims. Use 
 license: MIT
 compatibility: Needs Node.js 18 or later to run the bundled CLI. No install, no network access, no model calls.
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
   homepage: https://github.com/manutej/agentic-test-harness
 ---
 

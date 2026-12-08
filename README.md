@@ -257,7 +257,7 @@ step in [`docs/maps.html`](docs/maps.html); the protocol is [`docs/MAPS.md`](doc
 | [`docs/REVIEW.md`](docs/REVIEW.md) | What independent reviewers found, round by round, and what was done about each finding. |
 | [`docs/DESIGN.md`](docs/DESIGN.md) | Why it is built this way. |
 
-## Honest status (v0.1.0)
+## Honest status (v0.2.0, not released)
 
 1. **Tested here:** the library and CLI (`npm test`), types (`npm run typecheck`), the Python example end to end
    with real pytest and Hypothesis output (`npm run example`), the Triple Noether Harness export against the tnh

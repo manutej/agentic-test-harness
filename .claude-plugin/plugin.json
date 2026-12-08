@@ -1,6 +1,6 @@
 {
   "name": "agentic-test-harness",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Plan, write and gate tests as recorded evidence for claims: regression, backend/API, UI from user stories, property-based and formal verification, with shared reusable test parts. Java and Python first.",
   "author": { "name": "Manu Mulaveesala", "url": "https://github.com/manutej" },
   "homepage": "https://github.com/manutej/agentic-test-harness",

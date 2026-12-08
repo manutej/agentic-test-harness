@@ -1,8 +1,64 @@
 # Changelog
 
-## Unreleased
+## 0.2.0, not released
 
 Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **format**.
+
+### Upgrading from 0.1.0: what can turn an old COMMIT into REJECT or INVALID, and what to do
+
+Each line names the law (`docs/ONTOLOGY.md`) and the finding. Read it before the first gate after upgrading.
+
+1. **Nothing checked (G3, C7).** A contract held only by holes and quarantines rejects: "nothing was checked". Add
+   one obligation a check can pass, and record its result.
+2. **One report is one run (G3, C2).** The same report file recorded twice counts once toward `min_runs`. Run the
+   tests again and record the new report.
+3. **Outside Git (G3, C9).** Only the passing runs after the last failure count toward `min_runs`. Run again.
+4. **A failing judgement is a veto (PJ1, C3).** A later pass does not erase it. A person retracts it; on a hard-stop
+   obligation a person changes the contract and signs it again (RT2).
+5. **Quarantine (Q1, Q2, LK2; C4, W-1, VA-3).** Entries without `added`, `via` and `cases` are refused (INVALID); an
+   entry longer than 90 days, or dated after today, is refused; a hand edit after the lock is refused. Only the cases
+   seen flaky are set aside: another failing case fails, and with nothing recorded at the current code, or only the
+   set-aside cases, the obligation fails. A person lifts each old entry and adds it again; record a run at the
+   current code.
+6. **An old lock (LK2).** A lock written by 0.1.0 has no `quarantine_sha256`; with a non-empty `quarantine.json` the
+   gate refuses until a person reads it and runs `harness lock`.
+7. **Writing the lock is a person's act (LK1, LK2, VA-4).** `harness lock` without a terminal is refused; scripts that
+   ran it stop. A person runs it and commits `lock.json`; CI runs only `lock --check`, which is unchanged.
+8. **Settings (CF1, CF2, CF3; C1, P-6, P-11).** An unknown or misspelt key, a `null`, or a section that is not an
+   object is refused (INVALID), named; so is a `proof.forbid` key that is not an engine. Fix the key named.
+9. **Contract (V10, V12, V13, V16; C10, C11, P-5, P-12, VP-1).** `judged` needs `approved_by`; a field off its depth
+   is refused; Kani, TLA+ and Bend need `bounds`; a model proof's bridge needs oracle `specified`, `reference` or
+   `relational`; a Lean 4 proof needs `theorem`, `module` and `context`. `harness check` names the field; fix it
+   and have a person sign again.
+10. **Typed-in exit codes (EV11, VA-9; PF8, VP-4).** A test pass recorded with `record --format exit --exit-code 0`,
+    and a proof recorded with `record --format proof`, no longer count. Use `harness run` (`run --engine` for
+    proofs), or a person sets `evidence.require_run` / `proof.require_run` to false, which every report prints.
+11. **Proof records (PF1 to PF12; P-1 to P-13, VP-1 to VP-13).** Every proof recorded by 0.1.0 fails ("scanned with
+    another marker list", no `pin` for Lean 4, no checker command). Run the checker again with
+    `harness run --engine`. A Bend statement must be the property's `def`, not `main`.
+12. **Reading reports (JU9, JU10, JU11, EV7, EV10, CT4; X-1, X-2, X-3, C5, X-7, VA-1, VA-2).** A jest `test.todo`,
+    and every pass of 0 ms in its file, is read as not run. A pytest-rerunfailures retry is "passed after retry",
+    not a pass. Playwright's `test.fail` is not a pass. A failure inside a cited node:test `describe` now counts for
+    its obligation. A pytest parameter id such as `test_x[K1]` no longer cites K1; Go's `TestC1_a__x` and PHPUnit's
+    `testC1_a__x` now cite C1.a. Record with retries off, keep todos out of the recorded run, and read the list of
+    uncited tests `record` prints.
+13. **Retractions (RT1, RT2; C8, VA-5, VA-6).** A ledger that retracts a failing result or judgement of a hard-stop
+    obligation at the current code is refused (INVALID). Take the retraction back (the refusal names it) or have a
+    person change and re-sign the contract.
+14. **Where the harness is found (X10, R-9).** Inside a Git repository, `.harness/` is no longer looked for above
+    the repository's top. Run `harness init` inside the repository, or pass `--root`.
+15. **Refusals at record time.** `record` refuses a review by an author of this revision's results (G4, W-14), a
+    mutation or fail-first report already recorded for other code (X9, C6), and `--rev unversioned` inside Git
+    (X11). These were already failing the gate, or were evidence for other code.
+16. **The revision (EV8; X-9, X-12, X-13).** In a repository with submodules, paths holding a line break, or several
+    `init --here` harnesses, the same code can get another revision id: earlier evidence reads as "no evidence for
+    this code". Run the tests and record again.
+
+Changes that can turn a REJECT into a COMMIT, each said in a line below: same-title tests are no longer read as
+retries (VA-2); a jest file's first `describe` no longer claims the file's other tests (VA-8); a retraction made at
+an older revision no longer strands the ledger (VA-5).
+
+### Every change
 
 - Quarantine (fix round E2, VA-3, law Q2): a quarantine is not a run. An obligation that is quarantined and has no
   result at the current code, or only results of its set-aside cases, now fails with "no evidence for this code"

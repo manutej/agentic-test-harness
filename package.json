@@ -1,6 +1,6 @@
 {
   "name": "agentic-test-harness",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A skill and a zero-dependency gate that let AI agents write tests without deciding that they passed. Java and Python first; GitHub Copilot and Claude ready.",
   "private": true,
   "type": "module",

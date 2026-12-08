@@ -402,6 +402,20 @@ test("X4 (R-11): the guide's Plate X and 09-ci-and-agents.md say which undeserve
   }
 });
 
+test("X4 (VB-4): one version everywhere; the changelog's first section is that version, and its upgrade list names every law that can turn an old commit into a reject or an invalid", () => {
+  const version = String(JSON.parse(read("package.json")).version);
+  const plugin = JSON.parse(read(".claude-plugin", "plugin.json"));
+  const market = JSON.parse(read(".claude-plugin", "marketplace.json"));
+  const skill = /^\s+version:\s*"([^"]+)"/m.exec(read("skills", "test-harness", "SKILL.md"))?.[1];
+  assert.deepEqual([plugin.version, ...market.plugins.map((/** @type {any} */ p) => p.version), skill, JSON.parse(read("package-lock.json")).version], [version, ...market.plugins.map(() => version), version, version]);
+  const log = read("CHANGELOG.md");
+  const first = /^## (.+)$/m.exec(log)?.[1] ?? "";
+  assert.ok(first === `${version}, not released` || first.startsWith(`${version} `), `first section "${first}" is version ${version}`);
+  const upgrade = log.slice(log.indexOf("### Upgrading from"), log.indexOf("### Every change"));
+  assert.ok(upgrade.length > 0, "the section has an upgrade list");
+  for (const law of ["G3", "PJ1", "Q1", "Q2", "LK1", "LK2", "CF1", "V10", "V12", "V16", "EV11", "PF8", "JU9", "JU10", "EV7", "EV10", "RT2", "X10", "EV8", "G4", "X9", "X11"]) assert.ok(new RegExp(`\\b${law}\\b`).test(upgrade), `the upgrade list names ${law}`);
+});
+
 const CHROME = findChrome();
 test("X4 (R-12): in the showcase every case and control is reachable by keyboard; arrows move between cases and steps without dropping focus or scrolling the page", { skip: !CHROME ? "no Chrome on this machine (set CHROME_BIN): the keyboard was not checked" : !(/** @type {any} */ (globalThis).WebSocket) ? "this Node has no WebSocket (Node 22 or later): the keyboard was not checked" : false }, async () => {
   const b = await openPage(join(REPO, "docs", "index.html"));
