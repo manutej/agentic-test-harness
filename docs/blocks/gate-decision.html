@@ -102,7 +102,7 @@
 /** @typedef {{ name: string, label: string, who: string, does: string, gate?: boolean, passes?: string[], effect?: boolean, repeatable?: boolean }} MapNode */
 /** @typedef {{ from: string, to: string, when: string, stop?: string, tone?: string }} MapEdge */
 /** @typedef {{ name: string, takes: string[], ends: string }} MapWalk */
-/** @typedef {{ format: string, name: string, kind: string, title: string, question: string, covers: { file: string, section?: string }[], seen: { digest: string, by: string }, start: string, nodes: MapNode[], edges: MapEdge[], walks: MapWalk[] }} FlowMap */
+/** @typedef {{ format: string, name: string, kind: string, title: string, question: string, covers: { file: string, section?: string, until?: string }[], seen: { digest: string, by: string }, start: string, nodes: MapNode[], edges: MapEdge[], walks: MapWalk[] }} FlowMap */
 /** @typedef {{ kind: "start" | "node" | "edge" | "stop", node?: string, edge?: number, reason?: string }} Frame */
 
 /**

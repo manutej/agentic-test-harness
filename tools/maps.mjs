@@ -57,123 +57,46 @@ export function loadMaps(root = REPO) {
   return readMaps(root).map((r) => { if (!r.map) throw new Error(`MP1 ${r.error}`); return r.map; });
 }
 
-/** HTML elements that never have a closing tag. */
-const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+/** MP8: a marker line as it is compared: without a trailing carriage return and trailing spaces. @param {string} l */
+const bare = (l) => l.replace(/\r$/, "").replace(/ +$/, "");
 
 /**
- * MP8 (R-1, VB-1): which lines of a Markdown text can be headings. The rule errs late: a line is a heading only when
- * Markdown would surely render it as one outside any block. So no line counts that is inside
- *   1. a fenced code block (\`\`\` or ~~~, closed by the same character at least as long, CommonMark);
- *   2. an HTML comment, `<?...?>`, `<!X...>` or `<![CDATA[...]]>`;
- *   3. a raw `<pre>`, `<script>`, `<style>` or `<textarea>`, up to its closing tag;
- *   4. an HTML block: a line that starts with a tag opens one, and it runs to the next blank line (CommonMark 6 and 7);
- *   5. an HTML element that was opened and not yet closed (`<details>`, `<div>` ...), even across blank lines, where
- *      Markdown may render a heading, but inside the element. Tags inside code spans do not count;
- *   6. front matter at the top of the file.
- * Anything unclosed runs to the end. Every doubt makes the section longer, which only makes a map go stale more often.
- * @param {string[]} lines @returns {boolean[]}
+ * MP8 (V2A-1): the watched text of one file. No line is interpreted: not as a heading, a fence, a list or HTML.
+ * `section` names the line where the watched text starts (included); `until` names the line where it stops (not
+ * included). Each named line must occur exactly once in the file as a whole line, compared after removing a trailing
+ * carriage return and trailing spaces. Without `section` the text starts at the top; without `until` it runs to the
+ * end. The text returned is exactly the lines between the two, as written (after CRLF is read as LF). Also used by the
+ * docs build, so the two cannot read the same range differently.
+ * @param {string} text @param {{ section?: string, until?: string }} cover @param {string} [where] names the file in a refusal
+ * @returns {string}
  */
-function headingLines(lines) {
-  /** @type {boolean[]} */
-  const can = [];
-  /** @type {{ ch: string, n: number } | null} */
-  let fence = null;
-  /** @type {string | null} the text that ends the construct we are in (a comment, a raw element, <?, <!, CDATA) */
-  let until = null;
-  let block = false; // inside an HTML block that ends at a blank line
-  /** @type {Map<string, number>} elements open across lines */
-  const open = new Map();
-  const inside = () => [...open.values()].some((n) => n > 0);
-  /** count the tags of a line that is not raw text; returns the end marker of a construct left open, if any @param {string} line */
-  const tags = (line) => {
-    let rest = line.replace(/(`+)[^`]*?\1/g, ""); // code spans are text
-    for (;;) {
-      const m = /<!--|<\?|<!\[CDATA\[|<![A-Za-z]|<(\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\s/>]|$)/.exec(rest);
-      if (!m) return null;
-      const after = rest.slice(m.index + m[0].length);
-      const ender = m[0] === "<!--" ? "-->" : m[0] === "<?" ? "?>" : m[0] === "<![CDATA[" ? "]]>" : m[0].startsWith("<!") ? ">" : null;
-      if (ender) {
-        const k = after.indexOf(ender);
-        if (k < 0) return ender;
-        rest = after.slice(k + ender.length);
-        continue;
-      }
-      const name = m[2].toLowerCase();
-      const gt = after.indexOf(">");
-      const selfClosing = gt >= 0 && after[gt - 1] === "/";
-      if (m[1] === "/") open.set(name, Math.max(0, (open.get(name) ?? 0) - 1));
-      else if (!VOID.has(name) && !selfClosing) {
-        if (["pre", "script", "style", "textarea"].includes(name)) {
-          const close = after.toLowerCase().indexOf(`</${name}`);
-          if (close < 0) return `</${name}`;
-          rest = after.slice(close + name.length + 2);
-          continue;
-        }
-        open.set(name, (open.get(name) ?? 0) + 1);
-      }
-      rest = gt >= 0 ? after.slice(gt + 1) : after;
-    }
+export function rangeOf(text, cover, where = "the text") {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const fix = "Update the map's covers to name a line that occurs once, re-read the map against the text, and confirm it (node tools/maps.mjs confirm <name> --by \"<your name>\")";
+  /** @param {"section" | "until"} k @returns {number | undefined} */
+  const find = (k) => {
+    const want = cover[k];
+    if (want === undefined) return undefined;
+    const role = k === "section" ? "start" : "stop";
+    if (want.includes("\n") || bare(want) === "") throw new Error(`the ${role} line (${k}) named for ${where} is blank or holds a line break: name one whole, non-blank line. ${fix}`);
+    const at = lines.flatMap((l, i) => (bare(l) === bare(want) ? [i] : []));
+    if (at.length === 0) throw new Error(`${where} has no line "${bare(want)}", the ${role} line (${k}) of the watched text: it was changed or removed. ${fix}`);
+    if (at.length > 1) throw new Error(`${where} has the ${role} line (${k}) "${bare(want)}" ${at.length} times (lines ${at.map((i) => i + 1).join(", ")}): the watched text would be a guess. ${fix}`);
+    return at[0];
   };
-  let i = 0;
-  // 6. front matter: a first line of --- up to the next --- or ...
-  if (lines[0] === "---") {
-    const close = lines.findIndex((l, k) => k > 0 && (l === "---" || l === "..."));
-    const last = close < 0 ? lines.length - 1 : close;
-    for (; i <= last; i++) can.push(false);
-  }
-  for (; i < lines.length; i++) {
-    const line = lines[i];
-    if (fence) {
-      const close = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
-      if (close && close[1][0] === fence.ch && close[1].length >= fence.n) fence = null;
-      can.push(false);
-      continue;
-    }
-    if (until) {
-      const k = line.toLowerCase().indexOf(until);
-      can.push(false);
-      if (k >= 0) until = tags(line.slice(k + until.length));
-      continue;
-    }
-    if (block && line.trim() === "") block = false;
-    const fenceOpen = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-    if (fenceOpen && !(fenceOpen[1][0] === "`" && fenceOpen[2].includes("`"))) { fence = { ch: fenceOpen[1][0], n: fenceOpen[1].length }; can.push(false); continue; }
-    const wasInside = block || inside();
-    // 4. an HTML block that ends at a blank line starts here; comments, <?, <!, CDATA and raw elements end at their marker (2, 3)
-    if (/^ {0,3}<\/?[A-Za-z]/.test(line) && !/^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)/i.test(line)) block = true;
-    can.push(!wasInside && !block);
-    until = tags(line);
-  }
-  return can;
+  const from = find("section") ?? 0, to = find("until") ?? lines.length;
+  if (to <= from) throw new Error(`${where}: the stop line (until) "${bare(cover.until ?? "")}" is at line ${to + 1}, not after the start line (section) "${bare(cover.section ?? "")}" at line ${from + 1}. ${fix}`);
+  return lines.slice(from, to).join("\n");
 }
 
-/**
- * One section of a Markdown text: from its heading line to the next real heading of the same or a higher level.
- * The heading must occur exactly once outside code blocks and comments. MP8. Also used by the docs build, so the two
- * cannot read the same section differently.
- * @param {string} text @param {string} heading the whole heading line, such as "## The loop" @param {string} [where] names the file in a refusal
- */
-export function sectionOf(text, heading, where = "the text") {
-  const h = /^(#{1,6}) \S/.exec(heading);
-  if (!h) throw new Error(`the section "${heading}" in ${where} is not a Markdown heading line (one to six # and a space)`);
-  const lines = text.replace(/\r\n/g, "\n").split("\n"), can = headingLines(lines);
-  const at = lines.flatMap((l, i) => (can[i] && l === heading ? [i] : []));
-  if (at.length === 0) throw new Error(`${where} has no heading "${heading}"`);
-  if (at.length > 1) throw new Error(`${where} has the heading "${heading}" ${at.length} times: make it unique, so the section watched is not a guess`);
-  const depth = h[1].length;
-  let end = lines.length;
-  for (let i = at[0] + 1; i < lines.length; i++) { const m = /^(#{1,6}) /.exec(lines[i]); if (can[i] && m && m[1].length <= depth) { end = i; break; } }
-  return lines.slice(at[0], end).join("\n");
-}
-
-/** The text a map says it describes: whole files, or one section of a Markdown file. MP8. @param {FlowMap} map @param {string} root */
+/** The text a map says it describes: whole files, or the lines between a start and a stop line. MP8. @param {FlowMap} map @param {string} root */
 export function coveredText(map, root = REPO) {
   return map.covers.map((c) => {
     const f = join(root, c.file);
     if (!existsSync(f)) throw new Error(`${map.name}: covers ${c.file}, which does not exist`);
     const text = readFileSync(f, "utf8").replace(/\r\n/g, "\n");
-    if (!c.section) return text;
-    try { return sectionOf(text, c.section, c.file); } catch (e) { throw new Error(`${map.name}: ${/** @type {Error} */ (e).message}`); }
+    if (c.section === undefined && c.until === undefined) return text;
+    try { return rangeOf(text, c, c.file); } catch (e) { throw new Error(`${map.name}: ${/** @type {Error} */ (e).message}`); }
   }).join("\n\u0000\n");
 }
 /** @param {FlowMap} map @param {string} [root] */
@@ -189,10 +112,10 @@ export function mapProblems(m) {
   const p = [];
   // MP1 the shape first, so that nothing below meets a missing list (R-17)
   for (const k of /** @type {const} */ (["nodes", "edges", "walks"])) if (!Array.isArray(m[k])) p.push(`MP1 ${k} must be a list`);
-  if (!Array.isArray(m.covers)) p.push("MP1 covers must be a list of { file, section? }");
+  if (!Array.isArray(m.covers)) p.push("MP1 covers must be a list of { file, section?, until? }");
   else if (m.covers.length === 0) p.push("MP1 covers is empty: name the text this map describes, or the map watches nothing");
   else for (const c of m.covers) {
-    if (!c || typeof c.file !== "string" || c.file.trim() === "" || (c.section !== undefined && typeof c.section !== "string")) p.push("MP1 covers: each entry names a file, and may name one section");
+    if (!c || typeof c.file !== "string" || c.file.trim() === "" || (c.section !== undefined && typeof c.section !== "string") || (c.until !== undefined && typeof c.until !== "string") || Object.keys(c).some((k) => !["file", "section", "until"].includes(k))) p.push("MP1 covers: each entry names a file, and may name the line where the watched text starts (section) and the line where it stops (until), as text");
     else {
       // VB-7: a path inside the repository, read the way the file system would read it
       const f = posix.normalize(c.file.replace(/\\/g, "/"));
@@ -396,7 +319,7 @@ function main() {
     if (p.length) { process.stderr.write(`${p.length} problem(s) in the maps:\n  ${p.join("\n  ")}\n`); process.exit(1); }
     process.stdout.write(`${loadMaps().length} maps hold: every law, every source unchanged since it was confirmed, every key file covered.\n`);
   } else if (cmd === "list") {
-    for (const m of loadMaps()) process.stdout.write(`${m.name.padEnd(18)} ${m.kind.padEnd(9)} ${m.covers.map((c) => c.file + (c.section ? ` (${c.section})` : "")).join(", ")}\n`);
+    for (const m of loadMaps()) process.stdout.write(`${m.name.padEnd(18)} ${m.kind.padEnd(9)} ${m.covers.map((c) => c.file + (c.section || c.until ? ` (${c.section ?? "top"} .. ${c.until ?? "end"})` : "")).join(", ")}\n`);
   } else if (cmd === "confirm") {
     const name = rest[0], by = value("--by");
     const m = loadMaps().find((x) => x.name === name);

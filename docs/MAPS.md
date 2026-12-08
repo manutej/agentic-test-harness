@@ -16,7 +16,8 @@ into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps
    each with a reason.
 2. **The drawing is made from the map, never by hand.** `npm run docs` draws each map three ways: an SVG for
    Markdown, a walkable block for a page, and a section of the README. A test fails while any of them is stale.
-3. **A map names the text it describes and carries its digest.** `covers` lists files, or one section of a file.
+3. **A map names the text it describes and carries its digest.** `covers` lists files, or the lines of a file between a
+   start line and a stop line, each named exactly as written.
 4. **Nine laws are checked**: eight on every map, one (MP9) on the repository. They are listed below.
 5. **On every commit, the hook checks first.** It checks what is staged, and refuses the commit while a map
    disagrees with its source; a merge that needs no conflict resolution is checked the same way (`pre-merge-commit`).
@@ -34,7 +35,7 @@ into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps
   "kind": "skill",
   "title": "The loop: one story, nine steps",
   "question": "What does an agent do, in what order, and where does it have to stop?",
-  "covers": [{ "file": "skills/test-harness/SKILL.md", "section": "## The loop" }],
+  "covers": [{ "file": "skills/test-harness/SKILL.md", "section": "## The loop", "until": "## Rules that are easy to break" }],
   "seen": { "digest": "…", "by": "who re-read it" },
   "start": "frame",
   "nodes": [{ "name": "sign", "label": "Stop for a person", "who": "person", "does": "A person reads the contract and signs it." }],
@@ -47,7 +48,7 @@ into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps
 | Field | Meaning |
 |---|---|
 | `kind` | `skill`, `workflow` or `pipeline`. |
-| `covers` | The text this map describes: whole files, or one Markdown section named by its heading line. |
+| `covers` | The text this map describes: whole files, or the lines between two lines of a file. `section` names the line where the watched text starts (included); `until` names the line where it stops (not included). Each must occur exactly once in the file as a whole line, compared without a trailing carriage return or trailing spaces. Without `section` the text starts at the top; without `until` it runs to the end of the file. |
 | `seen` | The digest of that text when the map was last read against it, and who read it. Written by `confirm`. |
 | `nodes` | The steps, in the order they are drawn. `who` is `agent`, `person`, `tools`, `cli` or `ci`. Mark a step `"gate": true` if it decides, and list in `"passes"` the conditions of its lines that let the run through. Mark a step `"effect": true` if it changes something outside the run. |
 | `edges` | The lines, in the order they are tried: the first whose condition holds is taken. A line to `END` names its `stop` reason. `always` is drawn without a label. |
@@ -64,7 +65,7 @@ into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps
 | MP5 | A step that asks a person has a line for `waiting` (nobody answered), and that line reaches END without coming back. |
 | MP6 | A step with a side effect cannot be reached without going through a gate on one of its `passes` lines, and cannot run twice unless marked `repeatable`. |
 | MP7 | Every walk ends where it says and uses every answer; together the walks take every line. |
-| MP8 | The map's digest equals the digest of the text it covers, and somebody is named as having confirmed it. A covered section is a heading found once, outside code blocks, comments and HTML, and ends at the next heading of its level. In doubt the section runs on. |
+| MP8 | The map's digest equals the digest of the text it covers, and somebody is named as having confirmed it. A covered part of a file runs from a named start line (included) to a named stop line (not included); each must occur exactly once in the file as a whole line, and no line is read as a heading, a fence or HTML. |
 | MP9 | On the repository, not on one map: every key file is covered by a map, or exempt with a reason; an exempt file exists and is a key file. Files are listed by Git. |
 
 ## On every commit
@@ -94,7 +95,8 @@ After any of them: `npm run docs`, then commit again.
 ## Add a map
 
 1. Write `maps/<name>.json`: the steps first, then the lines, then one walk for each way the run can end.
-2. Point `covers` at the narrowest text that defines the steps. One section is better than a whole file.
+2. Point `covers` at the narrowest text that defines the steps: name the line where it starts (`section`) and the
+   line just after it ends (`until`). A few lines are better than a whole file. Pick lines that occur once.
 3. `node tools/maps.mjs check` and fix what it names. A condition or stop reason too long to fit the drawing is
    named by `npm run docs` (or `node tools/maps.mjs draw`), not by `check`.
 4. `node tools/maps.mjs confirm <name> --by "your name"`, then `npm run docs`.
@@ -116,8 +118,9 @@ map pass there and commits through the hooks.
    `key` lists patterns (`*` stays inside one folder); every file Git lists that matches one needs a map or an
    exemption. An exemption names a file that exists and matches a key pattern, with a reason of 12 characters or more:
    here `.github/workflows/lint.yml` must exist; leave `exempt` empty (`[]`) if it does not.
-4. Write one complete map, `maps/release.json`. This one watches the section `## Steps` of `RELEASE.md` (write that
-   file first: a title, then `## Steps` with the steps). Copy it as it is, then change it to say what your file says:
+4. Write one complete map, `maps/release.json`. This one watches `RELEASE.md` from the line `## Steps` up to the line
+   `## Notes` (write that file first: a title, `## Steps` with the steps, then `## Notes`). Copy it as it is, then
+   change it to say what your file says:
    ```json
    {
      "format": "ath-map/v1",
@@ -128,7 +131,8 @@ map pass there and commits through the hooks.
      "covers": [
        {
          "file": "RELEASE.md",
-         "section": "## Steps"
+         "section": "## Steps",
+         "until": "## Notes"
        }
      ],
      "seen": {
@@ -236,8 +240,11 @@ docs build. There, `pre-commit` checks the maps only.
 
 1. A matching digest means the source has not changed since someone read the map. It does not mean the map is right.
 2. Confirming is a statement by the person named. Nothing proves they read it.
-3. A map covers the text its author chose. A step that lives in another file is not watched.
-4. MP6 knows a side effect only where the author marked it `effect`. In `the-loop`, `sign` and `run` write files and
+3. A map covers the text its author chose. A step that lives in another file, or above the start line or below the
+   stop line, is not watched. The tool does not know where a Markdown section ends: whoever writes the map names
+   the stop line, and moves it (then confirms the map) when steps are added below it.
+4. Line endings: a file is read with CRLF as LF, so turning every CRLF into LF (or back) does not make a map stale.
+5. MP6 knows a side effect only where the author marked it `effect`. In `the-loop`, `sign` and `run` write files and
    are not marked, because a person signs and the run only appends evidence. `ci-gate` and `gate-decision` mark no
    effect and no gate: their report is written whatever the verdict.
 6. The hook copies what is staged with `git checkout-index`, which applies smudge filters. In a Git LFS repository

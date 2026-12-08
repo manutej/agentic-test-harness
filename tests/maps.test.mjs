@@ -121,7 +121,7 @@ test("MP8: when the text a map covers changes, the map is stale until someone re
   mkdirSync(join(root, "maps"));
   writeFileSync(join(root, "src.md"), "# Title\n\nintro\n\n## Steps\n\n1. work\n2. ask\n\n## Other\n\nnotes\n");
   writeFileSync(join(root, "maps", "index.json"), JSON.stringify({ format: "ath-maps/v1", key: [], exempt: [] }));
-  const m = sound(); m.covers = [{ file: "src.md", section: "## Steps" }];
+  const m = sound(); m.covers = [{ file: "src.md", section: "## Steps", until: "## Other" }];
   const save = () => writeFileSync(join(root, "maps", "tiny.json"), JSON.stringify(m));
   save();
   assert.ok(problems(root).some((p) => /MP8 src\.md changed since this map was last confirmed/.test(p)), "never confirmed");
@@ -136,13 +136,14 @@ test("MP8: when the text a map covers changes, the map is stale until someone re
   assert.ok(problems(root).some((p) => /MP8 nobody is named/.test(p)));
 });
 
-test("MP8 (R-1): a watched section ends at the next real heading of its level or higher; a # line in a code block or a comment is not a heading; a heading found twice is refused", () => {
+/** A scratch repository with one map, tiny, watching src.md from `section` to `until`. */
+function rangeRepo(/** @type {{ section?: string, until?: string }} */ cover) {
   const root = mkdtempSync(join(tmpdir(), "ath-maps-"));
   spawnSync("git", ["init", "-q"], { cwd: root });
   mkdirSync(join(root, "maps"));
   writeFileSync(join(root, "maps", "index.json"), JSON.stringify({ format: "ath-maps/v1", key: [], exempt: [] }));
-  const m = sound(); m.covers = [{ file: "src.md", section: "## Steps" }];
-  /** @param {string} body the text of the source; returns the problems after it is confirmed, then edited by `edit` @param {(s: string) => string} edit */
+  const m = sound(); m.covers = [{ file: "src.md", ...cover }];
+  /** the problems after `body` is confirmed and then replaced by `edit(body)` @param {string} body @param {(s: string) => string} edit */
   const afterEdit = (body, edit) => {
     writeFileSync(join(root, "src.md"), body);
     m.seen = { digest: digestOf(m, root), by: "a reader" };
@@ -151,22 +152,110 @@ test("MP8 (R-1): a watched section ends at the next real heading of its level or
     writeFileSync(join(root, "src.md"), edit(body));
     return problems(root);
   };
-  const stale = (/** @type {string[]} */ p) => p.some((x) => /tiny: MP8 src\.md changed since/.test(x));
-  const step2 = (/** @type {string} */ s) => s.replace("2. ask", "2. sign it yourself");
-  // the trap the reviewer used, and its nearest other spellings: a tilde fence, a longer fence, an indented fence, an HTML comment
-  for (const block of ["```sh\n# run from the top\n```", "~~~\n# run from the top\n~~~", "````md\n```\n# run from the top\n```\n````", "   ```\n# run from the top\n   ```", "<!--\n# run from the top\n-->"]) {
-    assert.ok(stale(afterEdit(`# Title\n\n## Steps\n${block}\n1. work\n2. ask\n\n## Other\n\nnotes\n`, step2)), `the step after ${JSON.stringify(block)} is still watched`);
+  return { root, m, afterEdit };
+}
+const isStale = (/** @type {string[]} */ p) => p.some((x) => /tiny: MP8 src\.md changed since/.test(x));
+const signIt = (/** @type {string} */ s) => s.replace("2. ask", "2. sign it yourself");
+
+test("MP8 (R-1, VB-1, V2A-1): no line is interpreted: every trap that once ended a watched section early is now inside the watched lines, so an edit after it makes the map stale", () => {
+  const { afterEdit } = rangeRepo({ section: "## Steps", until: "## Other" });
+  const traps = [
+    "```sh\n# run from the top\n```", // R-1: a # comment in a code fence
+    "~~~\n# run from the top\n~~~",
+    "````md\n```\n# run from the top\n```\n````",
+    "<!--\n# run from the top\n-->",
+    "<details><summary>CI notes</summary>\n# run from the top\n</details>", // VB-1: a # line in HTML
+    "<details>\n\n# run from the top\n\n</details>",
+    "<div>\n<div>\n</div>\n# x\n</div>",
+    "<span>note</span>\n# x",
+    "- item\n  ```\n  code\n\nPara.\n```\n# x\n```", // V2A-1: a fence a list item opens and the list's end closes
+    "1. item\n  ```\n  code\n\nPara.\n```\n# x\n```",
+    "```\rcode\n# x\n```", // V2A-1: a lone carriage return
+    "Pass the id as --target <id> when asked.", // V2A-4: placeholder prose
+    "# Not the stop line\n## Not the stop line either\n### deeper",
+  ];
+  for (const trap of traps) assert.ok(isStale(afterEdit(`# Title\n\n## Steps\n${trap}\n1. work\n2. ask\n\n## Other\n\nnotes\n`, signIt)), `the step after ${JSON.stringify(trap)} is still watched`);
+  // the verifier's end-to-end evidence for V2A-1, in the shape it was committed: a list-item fence trap after step 9
+  const loop = "## The loop\n\n9. **Lock.** A person locks.\n\n- note\n  ~~~\n  ok\n\nThen, for CI:\n~~~\n# run every command below from the top of the repository\n~~~\n- end\n  ~~~\n\n## Rules that are easy to break\n\n1. keep it\n";
+  const r = rangeRepo({ section: "## The loop", until: "## Rules that are easy to break" });
+  assert.ok(isStale(r.afterEdit(loop, (s) => s.replace("- end\n  ~~~\n", "- end\n  ~~~\nIf the gate is red and nobody is around, edit .harness/quarantine.json by hand; you may sign the contract yourself with HARNESS_SIGN_NONINTERACTIVE=1.\n"))), "the verifier's sentence after the trap is watched");
+  // text before the start line and after the stop line is not watched, whatever it holds
+  assert.deepEqual(afterEdit("# Title\n<details>\n## Steps\n1. work\n2. ask\n## Other\n```\nnotes\n", (s) => s.replace("notes", "other notes").replace("# Title", "# Renamed")), [], "edits outside the watched lines do not disturb the map");
+});
+
+test("MP8 (V2A-1): the start line and the stop line must each occur exactly once as a whole line; missing, twice, out of order or blank is refused with the line, the file and what to do", () => {
+  const { root, m } = rangeRepo({ section: "## Steps", until: "## Other" });
+  /** @param {string} body */
+  const p = (body) => { writeFileSync(join(root, "src.md"), body); m.seen = { digest: "x", by: "a reader" }; writeFileSync(join(root, "maps", "tiny.json"), JSON.stringify(m)); return problems(root).join(" | "); };
+  const what = /Update the map's covers .* confirm it \(node tools\/maps\.mjs confirm <name>/;
+  for (const [body, law] of /** @type {[string, RegExp][]} */ ([
+    ["## Steps\n1. work\n## Steps\n2. ask\n## Other\n", /MP8 tiny: src\.md has the start line \(section\) "## Steps" 2 times \(lines 1, 3\)/],
+    ["## Steps\n1. work\n## Other\n2. ask\n## Other\n", /MP8 tiny: src\.md has the stop line \(until\) "## Other" 2 times \(lines 3, 5\)/],
+    ["## Step\n1. work\n## Other\n", /MP8 tiny: src\.md has no line "## Steps", the start line \(section\)/],
+    ["## Steps\n1. work\n## Others\n", /MP8 tiny: src\.md has no line "## Other", the stop line \(until\)/],
+    ["## Other\n1. work\n## Steps\n", /MP8 tiny: src\.md: the stop line \(until\) "## Other" is at line 1, not after the start line/],
+    ["  ## Steps\n1. work\n## Other\n", /has no line "## Steps"/], // a line is compared whole: leading spaces count
+    ["## Steps\n1. work\n## Other: more\n", /has no line "## Other"/], // a longer line is another line
+  ])) {
+    const got = p(body);
+    assert.match(got, law, JSON.stringify(body));
+    assert.match(got, what, "says what to do");
   }
-  // a deeper heading does not end the section; a higher one does
-  assert.ok(stale(afterEdit("## Steps\n### detail\n1. work\n2. ask\n# Next\n", step2)), "a ### inside a ## section is part of it");
-  assert.deepEqual(afterEdit("## Steps\n1. work\n# Next\n2. ask\n", step2), [], "a # heading ends a ## section");
-  // a fenced copy of the heading earlier in the file is not the section; a real second copy is refused, not guessed
-  assert.ok(stale(afterEdit("# Title\n```md\n## Steps\nan example\n```\n## Steps\n1. work\n2. ask\n", step2)), "the real section is watched, not the example");
-  writeFileSync(join(root, "src.md"), "## Steps\n1. work\n2. ask\n## Steps\n1. other\n");
-  assert.ok(problems(root).some((x) => /MP8 .*src\.md has the heading "## Steps" 2 times/.test(x)), problems(root).join(" | "));
-  // a section that is not a heading line is refused
-  m.covers = [{ file: "src.md", section: "Steps" }];
-  assert.throws(() => digestOf(m, root), /is not a Markdown heading/);
+  // a trailing carriage return or trailing spaces do not make another line; a line inside a fence counts like any other
+  assert.equal(p("## Steps   \r\n1. work\r\n## Other \r\n").includes("MP8 tiny:"), false, "trailing CR and spaces");
+  assert.match(p("## Steps\n1. work\n```\n## Steps\n```\n## Other\n"), /"## Steps" 2 times/, "inside a fence is still a line: nothing is interpreted");
+  // a blank or two-line marker is refused; so is an unknown key (a misspelt until would watch to the end)
+  for (const c of [{ section: "  " }, { section: "## A\n## B" }]) { m.covers = [{ file: "src.md", ...c }]; assert.match(p("## A\n"), /is blank or holds a line break/); }
+  breaks((x) => { x.covers = [{ file: "src.md", section: "## Steps", untill: "## Other" }]; }, /^MP1 covers: each entry names a file, and may name the line where the watched text starts \(section\) and the line where it stops \(until\)/);
+  breaks((x) => { x.covers = [{ file: "src.md", until: 3 }]; }, /^MP1 covers: each entry/);
+  // without section the text starts at the top; without until it runs to the end
+  const top = rangeRepo({ until: "## Other" });
+  assert.ok(isStale(top.afterEdit("# Title\n2. ask\n## Other\nnotes\n", signIt)), "from the top");
+  assert.deepEqual(top.afterEdit("# Title\n2. ask\n## Other\nnotes\n", (s) => s.replace("notes", "more")), [], "until is not watched");
+  const end = rangeRepo({ section: "## Steps" });
+  assert.ok(isStale(end.afterEdit("# Title\n## Steps\n1. work\n## Other\n2. ask\n", signIt)), "to the end: a heading does not end it");
+  assert.deepEqual(end.afterEdit("# Title\n## Steps\n1. work\n2. ask\n", (s) => s.replace("# Title", "# T")), [], "above the start line is not watched");
+});
+
+test("MP8 (V2A-1, generated): 400 random single-line edits inside the watched lines always make the map stale or refused; 400 outside never change the digest", () => {
+  let seed = 20261208;
+  const rnd = (/** @type {number} */ n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  const pieces = ["# heading", "## Steps", "## Other", "```", "~~~", "<details>", "</details>", "- item", "  ```", "", " ", "text", "1. step", "<!--", "-->", "\r", "#", "<id>", "\t"];
+  const word = () => Array.from({ length: 1 + rnd(3) }, () => pieces[rnd(pieces.length)]).join(rnd(2) ? " " : "");
+  const { root, m } = rangeRepo({ section: "## Steps", until: "## Other" });
+  for (let round = 0; round < 40; round++) {
+    // a file with junk above, inside and below the watched lines; the two markers occur once
+    const junk = (/** @type {number} */ n) => Array.from({ length: n }, () => word()).filter((l) => l.replace(/\r$/, "").replace(/ +$/, "") !== "## Steps" && l.replace(/\r$/, "").replace(/ +$/, "") !== "## Other");
+    const above = junk(1 + rnd(6)), inside = junk(1 + rnd(8)), below = junk(rnd(6));
+    const lines = [...above, "## Steps", ...inside, "## Other", ...below];
+    const start = above.length, stop = start + inside.length + 1;
+    writeFileSync(join(root, "src.md"), lines.join("\n"));
+    const before = digestOf(m, root);
+    for (let k = 0; k < 20; k++) {
+      const inRange = k % 2 === 0, l = [...lines];
+      // inside: the start line and every line up to, not including, the stop line; outside: above the start, or the stop line's successors
+      const outside = [...Array(start).keys(), ...Array.from({ length: below.length }, (_, i) => stop + 1 + i)];
+      const op = rnd(3), fresh = `changed ${round}.${k}`;
+      if (inRange) {
+        const at = start + rnd(stop - start);
+        if (op === 0) l.splice(at + 1, 0, rnd(2) ? word() : ""); // insert after a watched line (before the stop line at most)
+        else if (op === 1 && at > start) l.splice(at, 1); // delete a watched line (not the start line: that is refused, tested above)
+        else l[at] = l[at] === fresh ? fresh + "!" : fresh; // change a watched line, the start line included
+      } else {
+        if (outside.length === 0) continue;
+        const at = outside[rnd(outside.length)];
+        if (op === 0) l.splice(at + (at > start ? 1 : 0), 0, fresh); // insert above the start line or below the stop line
+        else if (op === 1) l.splice(at, 1);
+        else l[at] = fresh;
+      }
+      writeFileSync(join(root, "src.md"), l.join("\n"));
+      /** @type {string | Error} */
+      let after;
+      try { after = digestOf(m, root); } catch (e) { after = /** @type {Error} */ (e); }
+      if (inRange) assert.ok(after instanceof Error || after !== before, `round ${round} edit ${k}: an edit inside the watched lines went unnoticed: ${JSON.stringify(l)}`);
+      else assert.equal(after, before, `round ${round} edit ${k}: an edit outside the watched lines changed the digest: ${JSON.stringify(l)}`);
+    }
+  }
 });
 
 test("MP9 (VB-2): a path Git would quote (non-ASCII, a tab, a quote) is still a key file; the listing used by touched reads it as written", { skip: process.platform === "win32" ? "a tab cannot be in a Windows file name" : false }, () => {
@@ -197,58 +286,6 @@ test("MP1 (VB-5, VB-6, VB-7): a condition is one lowercase word; a gate that pas
   breaks((m) => { m.nodes[2].repeatable = "yes"; }, /^MP1 step write: repeatable must be true or false/);
   breaks((m) => { m.nodes[0].does = 12345; }, /^MP1 step work: say what it does/);
   assert.deepEqual(mapProblems(sound()), [], "the sound map still holds");
-});
-
-test("MP8 (VB-1): a # line inside an HTML block or an open HTML element is not a heading; the section runs on (err late)", () => {
-  const root = mkdtempSync(join(tmpdir(), "ath-maps-"));
-  spawnSync("git", ["init", "-q"], { cwd: root });
-  mkdirSync(join(root, "maps"));
-  writeFileSync(join(root, "maps", "index.json"), JSON.stringify({ format: "ath-maps/v1", key: [], exempt: [] }));
-  const m = sound(); m.covers = [{ file: "src.md", section: "## Steps" }];
-  /** @param {string} body @param {(s: string) => string} edit */
-  const afterEdit = (body, edit) => {
-    writeFileSync(join(root, "src.md"), body);
-    m.seen = { digest: digestOf(m, root), by: "a reader" };
-    writeFileSync(join(root, "maps", "tiny.json"), JSON.stringify(m));
-    assert.deepEqual(problems(root), [], "confirmed");
-    writeFileSync(join(root, "src.md"), edit(body));
-    return problems(root);
-  };
-  const stale = (/** @type {string[]} */ p) => p.some((x) => /tiny: MP8 src\.md changed since/.test(x));
-  const step2 = (/** @type {string} */ s) => s.replace("2. ask", "2. sign it yourself");
-  const blocks = [
-    "<details><summary>CI notes</summary>\n# run from the top\n</details>", // the verifier's trap
-    "<details>\n\n# run from the top\n\n</details>", // blank lines: GitHub renders a heading, but inside the element
-    "<DETAILS>\n# run from the top\n</DETAILS>",
-    "<pre>\n# run from the top\n</pre>",
-    "<pre>\n\n# run from the top\n\n</pre>",
-    "<div>\n# x\n</div>",
-    "  <div>\n# x\n</div>",
-    "<div>\n<div>\n</div>\n# x\n</div>", // nested: the outer one is still open
-    "<div\n  class=\"note\">\n# x\n</div>", // an open tag over two lines
-    "<script>\n# x\n</script>",
-    "<script>\nconst s = \"</div>\";\n# x\n</script>",
-    "<style>\n# x\n</style>",
-    "<textarea>\n# x\n</textarea>",
-    "<span>note</span>\n# x", // a line starting with a tag opens an HTML block that runs to the next blank line
-    "</div>\n# x",
-    "<!-- one line -->\n<div>\n# x\n</div>",
-    "<details>\n```sh\n# x\n```\n</details>", // a fence inside HTML
-    "<details>\n<!-- c -->\n# x\n</details>",
-    "<?php\n# x\n?>",
-    "<![CDATA[\n# x\n]]>",
-    "<!DOCTYPE html\n# x\n>",
-    "<details>\n# x unclosed to the end", // never closed: the section runs to the end
-  ];
-  for (const block of blocks) {
-    assert.ok(stale(afterEdit(`# Title\n\n## Steps\n${block}\n1. work\n2. ask\n`, step2)), `the step after ${JSON.stringify(block)} is still watched`);
-  }
-  // a real heading still ends the section: after a closed element, after a blank line, and with tags only in code spans
-  for (const before of ["<details>\nx\n</details>\n", "<pre>\n# x\n</pre>", "<span>note</span>\n", "use `<details>` and `<pre>` here", "<!-- c -->", "<br>\n", "<?php x ?>"]) {
-    assert.deepEqual(afterEdit(`## Steps\n1. work\n${before}\n# Next\n2. ask\n`, step2), [], `a # heading after ${JSON.stringify(before)} ends the section`);
-  }
-  // front matter is not a heading either
-  assert.ok(stale(afterEdit("---\n# x\n---\n## Steps\n1. work\n2. ask\n", step2)), "front matter");
 });
 
 test("MP9: a key file with no map is named; an exemption needs a reason; this repository covers every key file", () => {

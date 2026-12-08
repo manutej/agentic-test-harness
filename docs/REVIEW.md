@@ -280,3 +280,10 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | W-2 (fix round E3) | Person-made records never reached a CI gate that makes its own ledger | P2 | fixed (13c5d05, 11af6b5: `.harness/attested.jsonl`, laws AT1-AT10; judgements, reviews, fail-first records, waivers, retractions and flake evidence are committed with the code and read by every gate; the desk-to-CI walk is in `09-ci-and-agents.md` and in `tests/attested.test.mjs`) |
 | VP-6 (fix round E3) | A waiver could not reach the recommended CI set-up | P2 | fixed (13c5d05: the waiver is written to `.harness/attested.jsonl`; a CI gate with a fresh ledger honours it, checker-free with `proof.require_run` relaxed and with real Lean 4.15 running in the CI job, AT5) |
 | VA-7 (fix round E3) | In CI a quarantine rejected even when the check passed | P2 | fixed (13c5d05, 11af6b5: `quarantine add` writes the runs its flake evidence rests on to `.harness/attested.jsonl`, read only as flake evidence; the quarantine holds in CI, and another failing case still fails, AT6) |
+
+### Fix round E4a: core (after the second verification `verify2-core.md`)
+
+| Id | Finding | Severity | Status |
+|---|---|---|---|
+| V2A-1 | A fence opened in a list item (and a lone CR) still ended a watched section early: the third spelling of R-1 | P1 | fixed (MP8 no longer reads Markdown: a map names the start line `section` and the stop line `until`, each found once as a whole line; the digest is of exactly the lines between, so an edit between them cannot pass unnoticed; the heading, fence and HTML inference is removed; tried through the hook in a scratch clone) |
+| V2A-4 | `<placeholder>` prose stretched a watched section, or hid its heading | P3 | fixed with V2A-1 (no line is interpreted; held by the V2A-1 trap list) |

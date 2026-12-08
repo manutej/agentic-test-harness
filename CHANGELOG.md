@@ -70,6 +70,15 @@ made at a desk now counts in a CI gate that makes its own ledger (W-2, VP-6, VA-
 
 ### Every change
 
+- **format** Maps (fix round E4a, V2A-1, law MP8): `ath-map/v1` gains `until` in a `covers` entry. A watched part
+  of a file now runs from the line named in `section` (included) to the line named in `until` (not included); no line
+  is read as a heading, a fence, a list or HTML any more, so no edit between the two lines can pass unnoticed (a `#`
+  in a code fence, in HTML or in a fence opened by a list item ended a section early three times). Each named line
+  must occur exactly once in the file as a whole line (compared without a trailing carriage return or trailing
+  spaces); missing, twice or out of order is refused, naming the line, the file and what to do. An unknown key in a
+  `covers` entry is refused. What to do: a map with a `section` and no `until` now watches to the end of the file, so
+  it reports stale once; add `until` (the line after the watched text, such as the next heading), re-read the map
+  and confirm it. In this repository the-loop gained `"until": "## Rules that are easy to break"` (same digest).
 - **format** New file `.harness/attested.jsonl` and `.harness/.gitattributes` (fix round E3, W-2, VP-6, VA-7, laws
   AT1 to AT10): the records only a person or a reviewer makes travel with the code, so the recommended "CI records,
   CI gates" set-up can meet a `policy` obligation, a required review, `fail_first: require`, a quarantine and a
@@ -150,7 +159,8 @@ made at a desk now counts in a CI gate that makes its own ledger (W-2, VP-6, VA-
   by `maps check` and `touched`. A repository with such a key file and no map is refused once: map it or exempt it.
 - Maps (fix round E2, VB-1, law MP8): a `#` line inside HTML (a `<details>`, `<pre>`, `<div>`, `<script>` block, an
   element not yet closed, front matter) no longer ends a watched section; in doubt the section runs on. A map whose
-  section held such a line may report stale once: re-read it and confirm it.
+  section held such a line may report stale once: re-read it and confirm it. (Replaced in fix round E4a: no line is
+  interpreted; see `until` above.)
 - **format** contract (fix round E1, VP-1): a Lean 4 proof names `theorem` (full name), `module` and `context`, and
   may list accepted `axioms`; all signed. A contract without them is refused, each field named: add them and sign
   again. The harness asks Lean itself what the theorem means (PF8): `run --engine lean4` builds the module, compiles

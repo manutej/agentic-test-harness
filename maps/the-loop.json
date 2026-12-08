@@ -7,7 +7,8 @@
   "covers": [
     {
       "file": "skills/test-harness/SKILL.md",
-      "section": "## The loop"
+      "section": "## The loop",
+      "until": "## Rules that are easy to break"
     }
   ],
   "seen": {
