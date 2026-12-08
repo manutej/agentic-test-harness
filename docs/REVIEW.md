@@ -266,3 +266,6 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | VA-18 | A node:test suite titled like an unknown id blocks the record | P3 | fixed (one line in `12-javascript.md`: by design, as for a test's own leading bracket) |
 | VB-11 | The upgrade refusal said quarantine.json was edited when the lock was simply old | P3 | fixed (an old lock is named as old; a person reads quarantine.json and writes the lock) |
 | VB-8 | The showcase recording changed when a CI variable other than GitHub's was set | P3 | fixed (`CI_VARS` exported; the recorder blanks every one; R-2 passes with GitLab, Jenkins, Azure, CircleCI and Buildkite variables set) |
+| VB-5 | MP1's list of always words could be dodged by punctuation or a look-alike letter | P3 | fixed (a condition is one lowercase word) |
+| VB-6 | MP6 held for a gate that never refuses; ci-gate and gate-decision had one | P3 | fixed (MP1 refuses a gate passing on `always` or on every line; those two maps no longer mark a gate or an effect: the report is written whatever the verdict) |
+| VB-7 | MP1 checked no paths or types (`../../etc/hostname`, `./maps/x`, `gate: "no"`) | P3 | fixed (paths normalised and kept inside the repository; marks are booleans; `does` is text) |

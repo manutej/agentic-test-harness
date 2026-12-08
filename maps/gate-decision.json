@@ -37,18 +37,13 @@
       "name": "decide",
       "label": "Decide",
       "who": "cli",
-      "does": "A refusal makes it invalid. Else a failed hard-stop claim halts. Else any failure rejects. Else it commits.",
-      "gate": true,
-      "passes": [
-        "always"
-      ]
+      "does": "A refusal makes it invalid. Else a failed hard-stop claim halts. Else any failure rejects. Else it commits."
     },
     {
       "name": "report",
       "label": "Write the report",
       "who": "cli",
-      "does": "GATE.md and gate.json: the verdict, what failed, what is open, and what was not established.",
-      "effect": true
+      "does": "GATE.md and gate.json: the verdict, what failed, what is open, and what was not established."
     }
   ],
   "edges": [

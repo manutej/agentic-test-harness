@@ -67,18 +67,13 @@
       "name": "gate",
       "label": "Gate",
       "who": "cli",
-      "does": "One process and one exit code. Never pass --rev or --as-of to this command.",
-      "gate": true,
-      "passes": [
-        "always"
-      ]
+      "does": "One process and one exit code. Never pass --rev or --as-of to this command."
     },
     {
       "name": "publish",
       "label": "Publish the report",
       "who": "ci",
-      "does": "GATE.md goes into the job summary and is kept as an artifact, whatever the verdict.",
-      "effect": true
+      "does": "GATE.md goes into the job summary and is kept as an artifact, whatever the verdict."
     }
   ],
   "edges": [

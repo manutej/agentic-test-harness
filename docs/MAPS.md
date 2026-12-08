@@ -56,7 +56,7 @@ into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps
 
 | Law | What must hold |
 |---|---|
-| MP1 | Well formed: a title and a question; named, labelled steps (none called END); lines between real steps, each with a condition, and a stop reason on every line to END; only the word `always` means always; `covers` names at least one file outside `maps/`; a gate lists the lines that pass. |
+| MP1 | Well formed: a title and a question; named, labelled steps (none called END); lines between real steps, each with a condition, and a stop reason on every line to END; each condition one lowercase word, and only `always` means always; `covers` names at least one file inside the repository and outside `maps/`; a gate lists the lines that pass, and refuses on at least one. |
 | MP2 | Every step can be reached, and from every step the run can end. |
 | MP3 | The first line that holds wins: `always` comes last; no condition is listed twice at one step. |
 | MP4 | Every way back carries a condition that can turn false: no loop is made of `always` lines alone. |

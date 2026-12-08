@@ -51,7 +51,7 @@ test("MP3: the first line that holds wins, so always comes last and no condition
 });
 
 test("MP4: a way back without a condition never leaves the loop", () => {
-  breaks((m) => { m.edges = [{ from: "work", to: "ask", when: "always" }, { from: "ask", to: "work", when: "always" }, { from: "write", to: "END", when: "always", stop: "done" }]; m.nodes[1].who = "agent"; m.nodes[1].passes = ["always"]; }, /^MP4 step (work|ask) is on a way back made only of lines marked always/);
+  breaks((m) => { m.edges = [{ from: "work", to: "ask", when: "always" }, { from: "ask", to: "work", when: "always" }, { from: "write", to: "END", when: "always", stop: "done" }]; m.nodes[1].who = "agent"; delete m.nodes[1].gate; delete m.nodes[1].passes; }, /^MP4 step (work|ask) is on a way back made only of lines marked always/);
 });
 
 test("MP5: a step that asks a person needs a line for nobody answering", () => {
@@ -181,6 +181,22 @@ test("MP9 (VB-2): a path Git would quote (non-ASCII, a tab, a quote) is still a 
   for (const n of names) assert.ok(p.some((x) => x.startsWith(`MP9 .github/workflows/${n} is a key file`)), `${JSON.stringify(n)} is named: ${p.join(" | ")}`);
   spawnSync("git", ["add", "-A"], { cwd: root });
   assert.deepEqual(gitPaths(root, ["diff", "--cached", "--name-only"]).filter((f) => f.startsWith(".github/")).sort(), names.map((n) => `.github/workflows/${n}`).sort(), "git diff -z, split on NUL");
+});
+
+test("MP1 (VB-5, VB-6, VB-7): a condition is one lowercase word; a gate that passes on always or on every line is refused; paths and types are checked", () => {
+  // VB-5: punctuation and look-alike letters cannot dodge the rule for always
+  for (const w of ["always.", "always!", "Always (no matter what)", "\u0430lways", "every time"]) breaks((m) => { m.edges[0].when = w; }, /^MP1 the line work to ask .*one lowercase word/);
+  // VB-6: a gate that never refuses
+  breaks((m) => { m.nodes[1].passes = ["approved", "rejected", "waiting"]; }, /^MP1 step ask is a gate that passes on every line/);
+  breaks((m) => { m.edges.splice(1, 0, { from: "ask", to: "write", when: "always" }); m.edges = m.edges.filter((/** @type {any} */ e) => !(e.from === "ask" && e.when === "approved")); m.nodes[1].passes = ["always"]; }, /^MP1 step ask is a gate that passes on always/);
+  // VB-7: paths
+  for (const f of ["../../etc/hostname", "/etc/hostname", "./maps/tiny.json", "docs/../maps/x.json", "C:/x.md", "\\\\server\\x.md"]) breaks((m) => { m.covers = [{ file: f }]; }, /^MP1 covers /);
+  // VB-7: types
+  breaks((m) => { m.nodes[1].gate = "no"; }, /^MP1 step ask: gate must be true or false/);
+  breaks((m) => { m.nodes[2].effect = 1; }, /^MP1 step write: effect must be true or false/);
+  breaks((m) => { m.nodes[2].repeatable = "yes"; }, /^MP1 step write: repeatable must be true or false/);
+  breaks((m) => { m.nodes[0].does = 12345; }, /^MP1 step work: say what it does/);
+  assert.deepEqual(mapProblems(sound()), [], "the sound map still holds");
 });
 
 test("MP8 (VB-1): a # line inside an HTML block or an open HTML element is not a heading; the section runs on (err late)", () => {

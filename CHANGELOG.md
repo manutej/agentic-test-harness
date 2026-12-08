@@ -93,6 +93,10 @@ an older revision no longer strands the ledger (VA-5).
   or kept case fails with "exit code TYPED IN" (it committed before). A typed fail still fails. What to do: record
   with `harness run --target <id> -- <command>`, which runs the command; or a person sets `evidence.require_run` to
   false, which every report then prints with the targets typed in. The shipped CI templates never typed an exit code.
+- **format** maps (fix round E2, VB-5, VB-6, VB-7, law MP1): a condition is one lowercase word; a gate that passes on
+  `always` or on every line is refused; `covers` paths are normalised and must stay inside the repository; `gate`,
+  `effect` and `repeatable` are booleans. `ci-gate` and `gate-decision` no longer mark a gate or an effect. A map in
+  another repository that used such a gate is refused once: mark the lines that pass, or drop the gate.
 - Upgrade message (fix round E2, VB-11): a lock written by 0.1.0 with a non-empty `quarantine.json` is refused as "written
   by an older version", not as a hand edit; a person reads `quarantine.json` and runs `harness lock`.
 - Documents (fix round E2, VA-10, VA-17, VA-18): "one report is one run" holds byte for byte only; strict calibration

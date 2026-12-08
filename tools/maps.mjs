@@ -17,7 +17,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { walkMap } from "./docs/map-walk.mjs";
 
@@ -193,7 +193,12 @@ export function mapProblems(m) {
   else if (m.covers.length === 0) p.push("MP1 covers is empty: name the text this map describes, or the map watches nothing");
   else for (const c of m.covers) {
     if (!c || typeof c.file !== "string" || c.file.trim() === "" || (c.section !== undefined && typeof c.section !== "string")) p.push("MP1 covers: each entry names a file, and may name one section");
-    else if (/^maps\//.test(c.file.replace(/\\/g, "/"))) p.push(`MP1 covers ${c.file}: a map may not watch the maps, whose digests it would change by being confirmed`);
+    else {
+      // VB-7: a path inside the repository, read the way the file system would read it
+      const f = posix.normalize(c.file.replace(/\\/g, "/"));
+      if (f.startsWith("/") || /^[A-Za-z]:/.test(f) || f === ".." || f.startsWith("../")) p.push(`MP1 covers ${c.file}: name a file inside the repository, relative to its top`);
+      else if (/^maps\//.test(f)) p.push(`MP1 covers ${c.file}: a map may not watch the maps, whose digests it would change by being confirmed`);
+    }
   }
   if (Array.isArray(m.nodes) && m.nodes.some((n) => !n || typeof n !== "object")) p.push("MP1 every step is an object");
   if (Array.isArray(m.edges) && m.edges.some((e) => !e || typeof e !== "object")) p.push("MP1 every line is an object");
@@ -211,18 +216,27 @@ export function mapProblems(m) {
   for (const n of m.nodes) {
     if (/^end$/i.test(String(n.name).trim())) p.push(`MP1 a step is named ${n.name}: END is where a run stops, so no step may take that name`);
     if (blank(n.label)) p.push(`MP1 step ${n.name} has no label`);
+    // VB-7: the marks the laws read are true or false, never a word that happens to be truthy
+    for (const k of /** @type {const} */ (["gate", "effect", "repeatable"])) if (n[k] !== undefined && typeof n[k] !== "boolean") p.push(`MP1 step ${n.name}: ${k} must be true or false`);
     if (n.gate) {
       const whens = m.edges.filter((e) => e.from === n.name).map((e) => e.when);
       if (!Array.isArray(n.passes) || n.passes.length === 0) p.push(`MP1 step ${n.name} is a gate and names no passing condition: list in "passes" the lines that let the run through`);
-      else for (const w of n.passes) if (!whens.includes(w)) p.push(`MP1 step ${n.name} passes on "${w}", which is not one of its lines`);
+      else {
+        for (const w of n.passes) if (!whens.includes(w)) p.push(`MP1 step ${n.name} passes on "${w}", which is not one of its lines`);
+        // VB-6: a gate refuses on some line, or it is not a gate and MP6 would hold for nothing
+        if (n.passes.includes("always")) p.push(`MP1 step ${n.name} is a gate that passes on always: it never refuses. Name the lines that let the run through, or do not mark it a gate`);
+        else if (whens.length > 0 && whens.every((w) => (n.passes ?? []).includes(w))) p.push(`MP1 step ${n.name} is a gate that passes on every line: it never refuses. Name the lines that let the run through, or do not mark it a gate`);
+      }
     }
     if (!WHO.includes(n.who)) p.push(`MP1 step ${n.name}: who is ${n.who}; use ${WHO.join(", ")}`);
-    if (!n.does || n.does.length > 132) p.push(`MP1 step ${n.name}: say what it does in at most 132 characters`);
+    if (typeof n.does !== "string" || n.does.trim() === "" || n.does.length > 132) p.push(`MP1 step ${n.name}: say what it does in at most 132 characters`);
   }
   for (const e of m.edges) {
     if (!has.has(e.from)) p.push(`MP1 a line leaves "${e.from}", which is not a step`);
     if (e.to !== "END" && !has.has(e.to)) p.push(`MP1 a line goes to "${e.to}", which is not a step`);
     if (blank(e.when)) p.push(`MP1 the line ${e.from} to ${e.to} has no condition`);
+    // VB-5: a condition is one lowercase word, so punctuation or a look-alike letter cannot stand in for always
+    else if (typeof e.when !== "string" || !/^[a-z][a-z0-9_]*$/.test(e.when)) p.push(`MP1 the line ${e.from} to ${e.to} is marked "${String(e.when)}": a condition is one lowercase word (letters a-z, digits, _), such as approved or report_exists`);
     else if (e.when !== "always" && ALWAYS_LIKE.includes(e.when.trim().toLowerCase())) p.push(`MP1 the line ${e.from} to ${e.to} is marked "${e.when}": write always for a line that is always taken, or name a condition that can turn false`);
     if (e.to === "END" && !e.stop) p.push(`MP1 the line ${e.from} to END (${e.when}) names no stop reason`);
   }

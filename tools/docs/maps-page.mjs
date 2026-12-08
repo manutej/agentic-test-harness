@@ -12,7 +12,7 @@ import { Words, words } from "./facts.mjs";
 
 /** The nine laws in brief. docs/MAPS.md shows the same table (a test compares them); docs/ONTOLOGY.md states them in full. */
 export const LAWS = [
-  ["MP1", "Well formed: a title and a question; named, labelled steps (none called END); lines between real steps, each with a condition, and a stop reason on every line to END; only the word <code>always</code> means always; <code>covers</code> names at least one file outside <code>maps/</code>; a gate lists the lines that pass."],
+  ["MP1", "Well formed: a title and a question; named, labelled steps (none called END); lines between real steps, each with a condition, and a stop reason on every line to END; each condition one lowercase word, and only <code>always</code> means always; <code>covers</code> names at least one file inside the repository and outside <code>maps/</code>; a gate lists the lines that pass, and refuses on at least one."],
   ["MP2", "Every step can be reached, and from every step the run can end."],
   ["MP3", "The first line that holds wins: <code>always</code> comes last; no condition is listed twice at one step."],
   ["MP4", "Every way back carries a condition that can turn false: no loop is made of <code>always</code> lines alone."],
