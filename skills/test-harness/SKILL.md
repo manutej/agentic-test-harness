@@ -62,7 +62,7 @@ Depth is the axis the pyramid leaves out. `harness guide <word>` explains a word
    voids the signature.
 4. **Write the checks.** Name each test for the obligation it holds: `test_C1_b__overlap_is_symmetric` (Python),
    `C1_b__overlapIsSymmetric` (Java), `TestC1_b__OverlapIsSymmetric` (Go), `testC1_b__overlapIsSymmetric` (PHPUnit),
-   or `[C1.b] overlap is symmetric` where the runner reports free text.
+   or `[C1.b] overlap is symmetric` where the runner reports free text (JavaScript: `references/12-javascript.md`).
    A `describe` or parent test whose title starts with `[C1.b]` cites it for the tests inside it.
    Expected values come from the contract, never from output you just observed. Make checks deterministic: inject
    the clock, the random source and the scheduler.
@@ -112,6 +112,7 @@ Depth is the axis the pyramid leaves out. `harness guide <word>` explains a word
 | Who may edit what; planner, author, prover, breaker, reviewer | `references/03-roles.md` |
 | pytest, Hypothesis, mutmut, Selenium for Python | `references/04-python.md` |
 | JUnit 5, jqwik, PIT, Selenium, REST Assured | `references/05-java.md` |
+| node:test, jest, vitest, mocha, Playwright: reports, citing, todo and retries | `references/12-javascript.md` |
 | Lean 4, Verus, Bend and the other proof lanes | `references/06-proof-lanes.md` |
 | User stories to browser checks; form and API field checks | `references/07-ui-and-service.md` |
 | Packs: reuse, capture, share across repositories | `references/08-reuse-and-packs.md` |

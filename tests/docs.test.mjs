@@ -329,3 +329,9 @@ test("X4: 02-the-run.md says to record with retries off, for each runner whose r
   const limits = read("skills", "test-harness", "references", "10-limits.md");
   for (const runner of ["vitest", "Playwright", "retryTimes"]) assert.ok(limits.includes(runner), runner);
 });
+
+test("X4: the JavaScript reference covers each runner's report command, citation, todo, known failing and retry", () => {
+  const js = read("skills", "test-harness", "references", "12-javascript.md");
+  for (const s of ["--test-reporter=junit", "jest-junit", "--reporter=junit", "mocha-junit-reporter", "PLAYWRIGHT_JUNIT_OUTPUT_FILE", "[C1.a]", "test.todo", "test.failing", "it.fails", "test.fail", "retryTimes", "--retries=0", "mocha 12"]) assert.ok(js.includes(s), s);
+  assert.ok(read("skills", "test-harness", "SKILL.md").includes("references/12-javascript.md"));
+});

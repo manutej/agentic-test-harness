@@ -7,7 +7,8 @@
  *       JU6 a <property name="claim" value="C1.a"/> inside a testcase is read as a citation (pytest record_property) ·
  *       JU9 a suite that holds more distinct cases than its `tests` count wrote cases that are not tests (jest-junit's
  *       test.todo): its passes that took no time cannot be told apart from those and are read as not run ·
- *       JU10 a case written more than once in one report (a rerun plugin) is one case: passed after retry is not a pass.
+ *       JU10 a case written more than once in one report (a rerun plugin) is one case: passed after retry is not a pass ·
+ *       JU11 Playwright's <property name="fail"> (test.fail, expected to fail) is read as skipped, like pytest's xfail.
  */
 
 /** @typedef {"pass" | "fail" | "error" | "skipped"} CaseStatus */
@@ -111,6 +112,8 @@ export function parseJUnit(xml) {
     if (name === "property") {
       const a = attrs(m[3] ?? "");
       if (a.name === "claim" && a.value) cur.claims.push(...a.value.split(/[\s,]+/).filter(Boolean));
+      // JU11: Playwright marks test.fail with this property and writes the expected failure as a pass; like pytest's xfail it is not one
+      if (a.name === "fail" && cur.status === "pass") { cur.status = "skipped"; cur.message = "expected to fail (Playwright test.fail): a known failure is not a pass"; }
       continue;
     }
     // JU7: Surefire writes flakyFailure / flakyError for a test that failed and then passed on a rerun. That is a failure on record.

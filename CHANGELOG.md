@@ -18,7 +18,9 @@ Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **form
 - **format** `gate.json`: new field `kept_retired` (key, title, by, reason); GATE.md lists retired kept cases (W-7).
 - JUnit reader: a suite holding more cases than its `tests` count (jest-junit's `test.todo`) has its zero-time passes
   read as not run (JU9, X-1). A citation at the start of a suite name (node:test `describe` or parent test) covers the
-  cases inside it that cite nothing (EV10, X-2).
+  cases inside it that cite nothing (EV10, X-2). Playwright's `test.fail` is read as skipped (JU11). A bracket right
+  after a test name is a parameter id and cites nothing (EV7, C5); `TestC1_a__` and `testC1_a__` cite C1.a (CT4, X-7).
+- New reference `12-javascript.md`; `init` prints a JUnit recipe per detected ecosystem (X-5, W-9).
 - **format** ledger result records: a case may carry `"passed_after_retry": true` (status `fail`). A case written more
   than once in one report (pytest-rerunfailures) is now one case; flake evidence is read across records only, so a
   ledger written before this change no longer yields flake evidence from a rerun inside one report (JU10, Q3, X-3).

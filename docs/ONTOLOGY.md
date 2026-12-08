@@ -28,7 +28,7 @@ Harness                                   global laws G1-G7
 ├── Evidence                              what the tools printed
 │   ├── canonical form                    CAN1-CAN5
 │   ├── chain                             CH1-CH8
-│   ├── report readers                    JU1-JU10, EV3-EV5, EV7, EV10
+│   ├── report readers                    JU1-JU11, EV3-EV5, EV7, EV10
 │   ├── verdict                           EV1-EV2
 │   ├── proof scan and statement tie      EV6, EV9
 │   ├── retraction                        RT1-RT3
@@ -122,6 +122,7 @@ Harness                                   global laws G1-G7
 | JU7 | A test that failed and then passed on a rerun (`flakyFailure`, `flakyError`) is a failure on record. | example | `tests/primitives.test.mjs` |
 | JU8 | The reader accounts for every `testcase` element; a mismatch means the report is refused. | example | `tests/primitives.test.mjs` |
 | JU10 | A case written more than once in one report (pytest-rerunfailures) is one case, named as before: the worst attempt decides, and when every attempt reads as a pass it passed after retry, which is a fail. A Surefire or nextest `flakyFailure` is marked passed after retry too (real pytest-rerunfailures 16.7 output). | example | `tests/readers.test.mjs` |
+| JU11 | Playwright's `<property name="fail">` (`test.fail`, expected to fail) with no failure is read as skipped, like pytest's xfail: a known failure is not a pass (real Playwright 1.65 output). | example | `tests/readers.test.mjs` |
 | JU9 | A suite that holds more distinct cases than its `tests` count wrote cases that are not tests (jest-junit's `test.todo`): its passes that took no time are read as not run, and `record` says why (real jest-junit 17 output). | example | `tests/readers.test.mjs` |
 | EV1 | Zero cases is an error, never a pass. | example | `tests/ledger.test.mjs` |
 | EV2 | The worst case decides: error over fail over skipped over pass. | example | `tests/ledger.test.mjs` |
@@ -194,7 +195,7 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 | X7 | A report the reader cannot fully account for is refused whole. | example | `tests/cli.test.mjs` |
 | X8 | A command that could not be started is refused, not recorded as evidence. | example | `tests/cli.test.mjs` |
 | X9 | The same report file is refused for different code: JUnit, PIT, mutation-elements and fail-first reports alike. | example | `tests/cli.test.mjs` |
-| X10 | From any folder inside the project, a command finds it by walking up to the nearest `.harness/`, never past the top of the Git repository. `init` creates the harness at the top of the repository, wherever it is typed (`--here`: in this folder), and recognises the test files of the common runners, skipping virtualenvs and vendored code. | example | `tests/cli.test.mjs` |
+| X10 | From any folder inside the project, a command finds it by walking up to the nearest `.harness/`, never past the top of the Git repository. `init` creates the harness at the top of the repository, wherever it is typed (`--here`: in this folder), and recognises the test files of the common runners, skipping virtualenvs and vendored code. For each ecosystem it detects it prints how that runner writes JUnit XML and how a test cites there (`tests/readers.test.mjs` holds the recipe table). | example | `tests/cli.test.mjs` |
 | LK2 | The lock covers `quarantine.json`: `quarantine add` and `lift` move it; any other edit is refused by the gate and is drift for `lock --check`. | example | `tests/cli.test.mjs` |
 | X11 | `--rev unversioned` is refused inside Git: it would switch the gate to judging the latest run only. | example | `tests/cli.test.mjs` |
 | CF1 | Settings are a closed tree: an unknown or misspelt key, a section that is not an object, or a `null` value is refused and named, never replaced by a default. The schema closes the same sections. | example | `tests/cli.test.mjs` |

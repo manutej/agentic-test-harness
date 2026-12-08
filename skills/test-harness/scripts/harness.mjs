@@ -442,6 +442,22 @@ function addDays(iso, days) {
 
 // ───────────────────────────────────────────────────────────────── commands
 
+/** The project files `init` recognises, and what each says about the project. */
+export const DETECT = /** @type {Array<[string, string]>} */ ([["package.json", "Node / TypeScript"], ["Cargo.toml", "Rust"], ["pom.xml", "JVM (Maven)"], ["build.gradle", "JVM (Gradle)"], ["build.gradle.kts", "JVM (Gradle)"], ["go.mod", "Go"], ["pyproject.toml", "Python"], ["pytest.ini", "Python (pytest)"], ["setup.py", "Python"], ["setup.cfg", "Python"], ["requirements.txt", "Python"], ["tox.ini", "Python"], ["playwright.config.ts", "Playwright"], ["playwright.config.js", "Playwright"], ["openapi.yaml", "OpenAPI"], ["openapi.json", "OpenAPI"]]);
+
+/** W-9: for each detected ecosystem, how its runner writes a JUnit report, and how a test cites an obligation there. */
+export const JUNIT_RECIPES = /** @type {Record<string, string>} */ ({
+  "Node / TypeScript": 'node --test --test-reporter=junit --test-reporter-destination=reports/junit.xml (jest: jest-junit; vitest: --reporter=junit --outputFile=reports/junit.xml). Name tests "[C1.a] rejects overlap". Every runner: references/12-javascript.md',
+  "Playwright": 'npx playwright test --reporter=junit --retries=0 (PLAYWRIGHT_JUNIT_OUTPUT_FILE=reports/playwright.xml). Name tests "[C1.a] rejects overlap": references/12-javascript.md',
+  "Python": "pytest --junitxml=reports/pytest.xml (no --reruns). Name tests test_C1_a__rejects_overlap: references/04-python.md",
+  "Python (pytest)": "pytest --junitxml=reports/pytest.xml (no --reruns). Name tests test_C1_a__rejects_overlap: references/04-python.md",
+  "JVM (Maven)": "mvn clean test writes target/surefire-reports. Name tests C1_a__rejectsOverlap: references/05-java.md",
+  "JVM (Gradle)": "gradle clean test writes build/test-results/test. Name tests C1_a__rejectsOverlap: references/05-java.md",
+  "Go": "gotestsum --junitfile reports/go.xml, or go test -v 2>&1 | go-junit-report > reports/go.xml. Name tests TestC1_a__RejectsOverlap",
+  "Rust": "cargo nextest run with a junit path in .config/nextest.toml (it shows retries). Name tests C1_a__rejects_overlap, with #[allow(non_snake_case)]",
+  "OpenAPI": "record the JUnit report of the API test runner you use: references/07-ui-and-service.md",
+});
+
 /** @param {string} root @param {Flags} flags */
 function cmdInit(root, flags) {
   const p = paths(root);
@@ -464,7 +480,7 @@ function cmdInit(root, flags) {
   writeFileSync(p.quarantine, "[]\n");
   // what a branch should not carry: the per-run ledger and the reports generated from it (see references/02-the-run.md)
   writeFileSync(join(p.dir, ".gitignore"), "ledger.jsonl\n*.lock\nGATE.md\ngate.json\ntnh/\n");
-  const hints = [["package.json", "Node / TypeScript"], ["Cargo.toml", "Rust"], ["pom.xml", "JVM (Maven)"], ["build.gradle", "JVM (Gradle)"], ["build.gradle.kts", "JVM (Gradle)"], ["go.mod", "Go"], ["pyproject.toml", "Python"], ["pytest.ini", "Python (pytest)"], ["setup.py", "Python"], ["setup.cfg", "Python"], ["requirements.txt", "Python"], ["tox.ini", "Python"], ["playwright.config.ts", "Playwright"], ["playwright.config.js", "Playwright"], ["openapi.yaml", "OpenAPI"], ["openapi.json", "OpenAPI"]];
+  const hints = DETECT;
   const found = hints.filter(([f]) => existsSync(join(root, f))).map(([, n]) => n);
   // look at the code itself: which languages, and are there any tests at all?
   const seen = { py: 0, java: 0, tests: 0, visited: 0 };
@@ -502,6 +518,7 @@ function cmdInit(root, flags) {
     return missing;
   })();
   say(`Created ${p.dir} (contract.json, config.json, quarantine.json).`, found.length ? `Detected: ${[...new Set(found)].join(", ")}.` : "No known project files detected; any runner that writes JUnit XML will work.",
+    ...[...new Set(found)].map((label) => `  ${label}: ${JUNIT_RECIPES[label] ?? "any runner that writes JUnit XML"}`),
     ...(seen.tests === 0 ? ["No tests found: no file name here looks like a test file this scan knows (test_*.py, *_test.go, *Test.java, *.test.ts ...). If you have tests, carry on from step 2; if not, that is a fine place to start: read references/11-starting-from-zero.md in the skill folder.",
       ...(seen.py > 0 ? ["  Python: pip install pytest hypothesis   then   pytest --junitxml=reports/pytest.xml"] : []),
       ...(seen.java > 0 ? ["  Java: add junit-jupiter (and jqwik) as test dependencies; Maven writes target/surefire-reports, Gradle build/test-results/test"] : [])] : [`Found ${seen.tests} test file(s): cite obligations in the names of the tests that matter first; the rest keep running as they are.`]),
@@ -512,7 +529,7 @@ function cmdInit(root, flags) {
     "  3. harness map          see where each claim is checked, and how strongly",
     "  4. harness reuse search <words>   find a pattern or relation before writing a new one",
     "  5. A person reads the contract and signs: harness sign --by \"<name>\"",
-    "  6. Name tests after what they check: test_C1_a__rejects_overlap (Python), C1_a__rejectsOverlap (Java).",
+    "  6. Name tests after what they check: test_C1_a__rejects_overlap (Python), C1_a__rejectsOverlap (Java), \"[C1.a] rejects overlap\" (JavaScript, or any runner that reports free text).",
     "  7. Run them, then: harness record --format junit --file <report or folder> --seed <seed> --author <who wrote the checks>",
     "  8. harness gate",
     "  9. harness lock         anchor the contract, settings and kept cases; commit .harness/",

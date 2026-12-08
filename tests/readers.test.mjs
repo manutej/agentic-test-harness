@@ -9,6 +9,7 @@ import { citationHint } from "../skills/test-harness/scripts/lib/contract.mjs";
 import { parseJUnit } from "../skills/test-harness/scripts/lib/junit.mjs";
 import { groupJUnit, verdictOf } from "../skills/test-harness/scripts/lib/ledger.mjs";
 import { decide, flakyCases } from "../skills/test-harness/scripts/lib/gate.mjs";
+import { DETECT, JUNIT_RECIPES } from "../skills/test-harness/scripts/harness.mjs";
 import { chainOf, cli, fixture, gateInput, greenLedger, result, signed, tmp, writeContract } from "./helpers.mjs";
 
 const SIGN = { HARNESS_SIGN_NONINTERACTIVE: "1" };
@@ -168,4 +169,24 @@ test("CT4 Go's TestC1_a__ and PHPUnit's testC1_a__ cite C1.a; the hint for a nea
   assert.equal(citationHint("test_c1_a__adds", known), "the id must be in capitals: C1_a__");
   assert.equal(citationHint("TestC1_a_adds", known), "two underscores after the id: TestC1_a__");
   assert.equal(citationHint("TestSub", known), "");
+});
+
+test("JU11 Playwright's test.fail (expected to fail) is not a pass, as pytest's xfail is not", () => {
+  const cases = parseJUnit(fixture("playwright-junit.real.xml"));
+  const expected = cases.find((c) => c.name === "[C1.a] expected to fail");
+  assert.equal(expected?.status, "skipped");
+  assert.match(expected?.message ?? "", /expected to fail/);
+  assert.equal(cases.find((c) => c.name === "[C1.a] adds")?.status, "pass");
+  assert.equal(cases.find((c) => c.name === "[C3.a] fixme")?.status, "skipped");
+});
+
+test("X10: init says how the detected ecosystem writes JUnit XML and how to cite in it", () => {
+  const root = tmp();
+  writeFileSync(join(root, "package.json"), "{}");
+  const r = cli(root, ["init", "--as-of", "2026-12-08"]);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /\[C1\.a\] rejects overlap/);
+  assert.match(r.out, /--test-reporter=junit/);
+  assert.match(r.out, /12-javascript\.md/);
+  for (const [file, label] of DETECT) assert.ok(JUNIT_RECIPES[label], `${file}: ${label} has a JUnit recipe`);
 });

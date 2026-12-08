@@ -45,6 +45,12 @@ them apart. It then reads the case as not passed, or says plainly that it cannot
    passed after retry, not a pass). Surefire, Gradle and cargo-nextest write `flakyFailure` and `rerunFailure` (the
    same). vitest `retry`, Playwright `retries` and jest `retryTimes` write a test that passed on a later attempt as a
    plain pass: the reader cannot know. Record with retries off.
+3. **A known-failing marker is a pass in some JavaScript reports.** jest `test.failing` and vitest `it.fails` are
+   written as plain passes: do not cite an obligation in one. Playwright's `test.fail` carries a marker and is read
+   as not passed. mocha-junit-reporter leaves skipped tests out unless `includePending` is set.
+4. **Go, Rust, PHP, Ruby and .NET recipes are from each tool's documentation.** Their reports in the test fixtures
+   are hand-written in the documented shape (Go: from a real `go test -v` run). Only Python, the JavaScript runners
+   in `12-javascript.md`, Gradle with JUnit 4 and cargo were run by a reviewer.
 
 ## About this release
 
