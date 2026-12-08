@@ -595,6 +595,31 @@ test("G3 (W-8, X-10): stale evidence names what changed at the top of the reposi
   assert.match(cli(root, ["gate", "--as-of", "2026-12-07"]).out, /top of the repository: src\//);
 });
 
+test("X10 (R-8): init recognises the test files of Go, Django, Rust, Kotlin, Ruby and modern JavaScript, and skips a virtualenv", () => {
+  /** @type {Array<[string, string[]]>} */
+  const layouts = [
+    ["go", ["calc/a_test.go"]],
+    ["django", ["app/tests.py"]],
+    ["rust", ["tests/it.rs"]],
+    ["kotlin", ["src/test/kotlin/FooTest.kt"]],
+    ["js", ["src/a.test.mts", "src/b.spec.cjs"]],
+    ["ruby", ["spec/user_spec.rb"]],
+  ];
+  for (const [name, files] of layouts) {
+    const root = tmp();
+    for (const f of files) { mkdirSync(join(root, f, ".."), { recursive: true }); put(root, f, "// test\n"); }
+    const r = cli(root, ["init", "--as-of", "2026-12-07"]);
+    assert.match(r.out, new RegExp(`Found ${files.length} test file\\(s\\)`), `${name}: ${r.out}`);
+  }
+  const venv = tmp();
+  mkdirSync(join(venv, "env", "lib", "python3.12", "site-packages", "numpy", "tests"), { recursive: true });
+  put(venv, "env/pyvenv.cfg", "home = /usr/bin\n");
+  for (let i = 0; i < 5; i++) put(venv, `env/lib/python3.12/site-packages/numpy/tests/test_${i}.py`, "def test(): pass\n");
+  const v = cli(venv, ["init", "--as-of", "2026-12-07"]);
+  assert.match(v.out, /No tests found/, "a virtualenv's tests are not this repository's tests");
+  assert.match(v.out, /no file name here looks like a test/);
+});
+
 test("W-8: init keeps the report and cache folders it suggests out of the revision, once", () => {
   const root = tmp();
   execFileSync("git", ["init", "-q", "-b", "main"], { cwd: root });

@@ -460,21 +460,25 @@ function cmdInit(root, flags) {
   const found = hints.filter(([f]) => existsSync(join(root, f))).map(([, n]) => n);
   // look at the code itself: which languages, and are there any tests at all?
   const seen = { py: 0, java: 0, tests: 0, visited: 0 };
-  /** @param {string} dir @param {number} depth */
-  const walk = (dir, depth) => {
+  // R-8: test file names across the common runners; folders that hold someone else's code are skipped
+  const skipDirs = [".git", ".harness", "node_modules", "target", "build", "dist", ".venv", "venv", "__pycache__", ".github", ".claude", ".agents", "site-packages", ".tox", "vendor", ".gradle"];
+  const testName = /^test_.*\.py$|_test\.py$|^tests?\.py$|_test\.go$|(Test|Tests|IT|Spec)\.(java|kt|scala|groovy)$|\.(test|spec)\.[cm]?[jt]sx?$|_spec\.rb$/;
+  /** @param {string} dir @param {number} depth @param {boolean} inTests */
+  const walk = (dir, depth, inTests) => {
     if (depth > 14 || seen.visited > 20000) return;
     /** @type {import("node:fs").Dirent[]} */
     let entries = [];
     try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    if (depth > 0 && entries.some((e) => e.name === "pyvenv.cfg")) return; // a Python virtualenv, whatever its name
     for (const e of entries) {
-      if (e.isDirectory()) { if (![".git", ".harness", "node_modules", "target", "build", "dist", ".venv", "venv", "__pycache__", ".github", ".claude", ".agents"].includes(e.name)) walk(join(dir, e.name), depth + 1); continue; }
+      if (e.isDirectory()) { if (!skipDirs.includes(e.name)) walk(join(dir, e.name), depth + 1, inTests || e.name === "tests"); continue; }
       seen.visited++;
       if (e.name.endsWith(".py")) seen.py++;
       if (e.name.endsWith(".java")) seen.java++;
-      if (/^test_.*\.py$|_test\.py$|(Test|Tests|IT)\.java$|\.(test|spec)\.[jt]sx?$/.test(e.name)) seen.tests++;
+      if (testName.test(e.name) || (inTests && e.name.endsWith(".rs"))) seen.tests++;
     }
   };
-  walk(root, 0);
+  walk(root, 0, false);
   if (seen.py > 0 && !found.some((n) => n.startsWith("Python"))) found.push("Python");
   if (seen.java > 0 && !found.some((n) => n.startsWith("JVM"))) found.push("Java");
   // W-8: a report or cache folder inside the repository changes the revision, so the folders the next steps write are ignored
@@ -490,7 +494,7 @@ function cmdInit(root, flags) {
     return missing;
   })();
   say(`Created ${p.dir} (contract.json, config.json, quarantine.json).`, found.length ? `Detected: ${[...new Set(found)].join(", ")}.` : "No known project files detected; any runner that writes JUnit XML will work.",
-    ...(seen.tests === 0 ? ["No tests found in this repository. That is a fine place to start: read references/11-starting-from-zero.md in the skill folder.",
+    ...(seen.tests === 0 ? ["No tests found: no file name here looks like a test file this scan knows (test_*.py, *_test.go, *Test.java, *.test.ts ...). If you have tests, carry on from step 2; if not, that is a fine place to start: read references/11-starting-from-zero.md in the skill folder.",
       ...(seen.py > 0 ? ["  Python: pip install pytest hypothesis   then   pytest --junitxml=reports/pytest.xml"] : []),
       ...(seen.java > 0 ? ["  Java: add junit-jupiter (and jqwik) as test dependencies; Maven writes target/surefire-reports, Gradle build/test-results/test"] : [])] : [`Found ${seen.tests} test file(s): cite obligations in the names of the tests that matter first; the rest keep running as they are.`]),
     ...(ignoreAdded.length ? [`Added to .gitignore: ${ignoreAdded.join(" ")} (a report or cache inside the repository would change the code revision and make your evidence stale).`] : []),
