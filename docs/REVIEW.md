@@ -261,3 +261,6 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | VB-9 | The Rust proof prefix regular expression took exponential time in the number of attributes | P3 | fixed (linear form; `PREFIX` exported; a test with 200 attributes per syntax answers within 50 ms; the old form did not finish in 120 s) |
 | VA-11 | The citation hint suggested `UNITTESTC1_a__` for `UnitTestC1_a__x` | P3 | fixed (the hint says where the id starts; the suggested names are tested to cite). `test_c1_a__` keeps its pinned Python wording |
 | VA-14 | A retry hid a real failure in the obligation's detail | P3 | fixed (the real failure is named first) |
+| VA-10 | "One report is one run" promised more than its wording (a one-byte edit or per-class files count as more runs) | P3 | fixed (documents: the same bytes count once; a rerun is trusted to be a rerun; 10-limits item 12) |
+| VA-17 | 09 said strict calibration cannot commit in CI | P3 | fixed (a mutation run CI makes meets fail-first and mutation; remedy 3 for flaky checks says what works today) |
+| VA-18 | A node:test suite titled like an unknown id blocks the record | P3 | fixed (one line in `12-javascript.md`: by design, as for a test's own leading bracket) |

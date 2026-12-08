@@ -46,7 +46,9 @@ With node:test, run the folder or let it find the tests. A wrong path can make i
    1. node:test writes the `describe` as its own suite in the report. The harness reads the citation from there.
    2. jest, vitest, mocha and Playwright put the `describe` title into each test's name. A bracket that is not at
       the very start of the name counts only when its claim is in the contract, so a typo there is not refused:
-      it is just not a citation. `record` lists the tests that cite nothing; read that list. jest-junit also names
+      it is just not a citation. `record` lists the tests that cite nothing; read that list. A suite title that starts with a bracket is a
+      citation like a test's: node:test's `describe("[HTTP1.1] keep-alive")` makes `record` refuse an id that is not
+      in the contract. Start such a title with a word. jest-junit also names
       each file's suite after the file's first `describe`; that name cites nothing, so a test outside a cited
       `describe` cites only what its own title cites.
 3. The identifier form (`C1_a__rejects_overlap`) works too, but titles are free text, so the bracket is clearer.

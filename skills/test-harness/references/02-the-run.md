@@ -275,7 +275,10 @@ is refused. A person lifts it and adds it again.
 
 `off` says nothing, `warn` lists it under "did not establish", `require` makes it a failure. `min_runs` is how many
 agreeing runs a `service` or `product` check needs on the same code before it counts; 2 is the cheapest test of
-determinism. A run is a report file: recording the same file twice is one run, so run the tests again. `harness init --strict` starts with everything required and `min_runs` 2. Every gate report prints the
+determinism. A run is a report file: the same bytes count once, so recording the same file twice is one run; run the tests
+again. A rerun is trusted to be a rerun: a report edited by one byte, or one run written as several files (Gradle and
+Maven write one per class) and recorded in separate commands, counts as more than one. Record all files of one run in
+one command, and let CI record its own runs. `harness init --strict` starts with everything required and `min_runs` 2. Every gate report prints the
 settings in force. A key the gate does not know (a typo such as `requierd`), a section that is not an object, or a
 `null` value is refused with exit 3 and named: the gate never falls back to the lenient default in its place. Start lenient on an existing codebase and tighten one line at a time; the report
 shows what each setting is letting through.

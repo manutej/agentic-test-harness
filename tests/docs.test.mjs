@@ -416,6 +416,17 @@ test("X4 (VB-4): one version everywhere; the changelog's first section is that v
   for (const law of ["G3", "PJ1", "Q1", "Q2", "LK1", "LK2", "CF1", "V10", "V12", "V16", "EV11", "PF8", "JU9", "JU10", "EV7", "EV10", "RT2", "X10", "EV8", "G4", "X9", "X11"]) assert.ok(new RegExp(`\\b${law}\\b`).test(upgrade), `the upgrade list names ${law}`);
 });
 
+test("X4 (VA-10, VA-17, VA-18): the documents promise what the gate does about one run, about CI and about a suite named like an id", () => {
+  const run = read("skills", "test-harness", "references", "02-the-run.md");
+  const limits = read("skills", "test-harness", "references", "10-limits.md");
+  for (const t of [run, limits]) { assert.match(t, /same bytes count once/); assert.match(t, /rerun is trusted to\s+be a rerun/); }
+  const ci = read("skills", "test-harness", "references", "09-ci-and-agents.md");
+  assert.doesNotMatch(ci, /`init --strict`, a quarantine/, "09 no longer says strict calibration cannot commit in CI");
+  assert.match(ci, /mutation run the CI job makes/);
+  assert.match(limits, /required\s+fail-first and mutation can/);
+  assert.match(read("skills", "test-harness", "references", "12-javascript.md"), /\[HTTP1\.1\] keep-alive/);
+});
+
 const CHROME = findChrome();
 test("X4 (R-12): in the showcase every case and control is reachable by keyboard; arrows move between cases and steps without dropping focus or scrolling the page", { skip: !CHROME ? "no Chrome on this machine (set CHROME_BIN): the keyboard was not checked" : !(/** @type {any} */ (globalThis).WebSocket) ? "this Node has no WebSocket (Node 22 or later): the keyboard was not checked" : false }, async () => {
   const b = await openPage(join(REPO, "docs", "index.html"));

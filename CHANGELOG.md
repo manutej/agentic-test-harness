@@ -93,6 +93,9 @@ an older revision no longer strands the ledger (VA-5).
   or kept case fails with "exit code TYPED IN" (it committed before). A typed fail still fails. What to do: record
   with `harness run --target <id> -- <command>`, which runs the command; or a person sets `evidence.require_run` to
   false, which every report then prints with the targets typed in. The shipped CI templates never typed an exit code.
+- Documents (fix round E2, VA-10, VA-17, VA-18): "one report is one run" holds byte for byte only; strict calibration
+  can be met in CI by a mutation run CI records; a quarantine commits in CI only when CI's own runs show the flake;
+  a node:test suite titled with an unknown bracketed id makes `record` refuse.
 - Messages (fix round E2, VA-11, VA-14): the citation hint for `UnitTestC1_a__x` or `shouldC1_a__x` says where the
   id starts (`UnitTest_C1_a__`) instead of suggesting `UNITTESTC1`; an obligation with a real failure and a retried
   case names the failure first.

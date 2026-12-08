@@ -96,7 +96,7 @@ committed, survives CI: it is caught only by review of `.harness/` (CODEOWNERS) 
 
 1. a judgement of a `policy` obligation (a person, at a terminal);
 2. a review (`record --format review`);
-3. a fail-first run with a planted bug or an old revision (`record --format failfirst`);
+3. a fail-first run with a planted bug or an old revision (`record --format failfirst`), when it is made by hand;
 4. a retraction;
 5. the flake evidence a quarantine needs: two runs at one revision, one passing and one failing, recorded in the
    ledger the gate reads;
@@ -105,14 +105,19 @@ committed, survives CI: it is caught only by review of `.harness/` (CODEOWNERS) 
 
 With "CI records, CI gates" the ledger is made fresh by each CI run, so none of these reaches the CI gate. `quarantine.json`
 is committed and does reach it, but the flake evidence behind it does not. So, under the default set-up, a contract
-with a `policy` obligation, `review.required`, `"fail_first": "require"`, `init --strict`, a quarantine, or a proof
-that needs a waiver, does not commit in CI. The gate says so in each such failure, and names this section.
+with a `policy` obligation, `review.required`, a quarantine, or a proof that needs a waiver, does not commit in CI.
+The gate says so in each such failure, and names this section. `"fail_first": "require"` and `mutation.required`
+(and so `init --strict`'s calibration) can be met in CI: a check has shown it can fail when it killed a planted bug,
+so a mutation run the CI job makes and records itself (the PIT lines in `assets/ci-github-actions.yml`) is enough.
 
 What to do, until the harness can carry person-made records into CI:
 
 1. Leave those settings off for CI, and keep `policy` obligations out of contracts gated there; or
 2. use the weaker set-up below, which commits the ledger, so local records reach CI; or
-3. for a flaky check, have the CI job run it twice and record both runs, so the evidence is CI's own;
+3. for a flaky check: a quarantine commits in CI only when the CI job's own runs show the flake (the same case
+   passing in one recorded run and failing in another, at that code). Running it twice helps only when the flake
+   shows in that job; when both runs pass, today the quarantined obligation is refused for want of flake evidence.
+   Lifting the quarantine once the check is fixed is the way out;
 4. for a proof scan marker that is a false alarm: for Lean 4 under the default settings, the markers that only
    change what the text means (an instance `variable`, `namespace`, `notation` ...) do not count, because Lean itself
    is asked what the theorem means, so they need no waiver. For a word the scan reads in a string (`"no sorry here"`),
