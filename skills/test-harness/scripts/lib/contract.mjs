@@ -345,7 +345,12 @@ export function citationHint(name, known) {
   const near = /(?<![A-Za-z0-9])((?:[Tt]est)?)([A-Za-z]{1,10}\d+)_([a-z0-9]+)_/.exec(name);
   if (!near) return "";
   const [, prefix, id, suffix] = near;
-  if (id !== id.toUpperCase()) return `the id must be in capitals: ${prefix}${id.toUpperCase()}_${suffix}__`;
+  if (id !== id.toUpperCase()) {
+    // VA-11: a camel-case word before the id (UnitTestC1_a__, shouldC1_a__) is not part of it: say where the id starts
+    const tail = /[A-Z]{1,10}\d+$/.exec(id);
+    if (tail && tail.index > 0) { const word = id.slice(0, tail.index); return `${word} is not part of the id: write ${prefix}${word}_${tail[0]}_${suffix}__ (an underscore before the id), or Test${tail[0]}_${suffix}__`; }
+    return `the id must be in capitals: ${prefix}${id.toUpperCase()}_${suffix}__`;
+  }
   if (!name.includes(`${prefix}${id}_${suffix}__`)) return `two underscores after the id: ${prefix}${id}_${suffix}__`;
   return known.has(`${id}.${suffix}`) ? "" : `${id}.${suffix} is not in the contract`;
 }

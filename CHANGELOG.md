@@ -93,6 +93,9 @@ an older revision no longer strands the ledger (VA-5).
   or kept case fails with "exit code TYPED IN" (it committed before). A typed fail still fails. What to do: record
   with `harness run --target <id> -- <command>`, which runs the command; or a person sets `evidence.require_run` to
   false, which every report then prints with the targets typed in. The shipped CI templates never typed an exit code.
+- Messages (fix round E2, VA-11, VA-14): the citation hint for `UnitTestC1_a__x` or `shouldC1_a__x` says where the
+  id starts (`UnitTest_C1_a__`) instead of suggesting `UNITTESTC1`; an obligation with a real failure and a retried
+  case names the failure first.
 - Proofs (fix round E2, VB-9, law PF1): the Rust declaration prefix no longer takes exponential time on a line with
   many attributes (about 35 would hang `record` or `run`). A Rust attribute holding a `]` outside one nested pair of
   brackets no longer ties a statement: write the attribute on its own line.

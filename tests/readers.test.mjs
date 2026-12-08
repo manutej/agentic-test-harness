@@ -200,6 +200,15 @@ test("Q3 (VA-13): two passing attempts of one case inside one record (the old la
   assert.deepEqual(flakyCases(chainOf(bodies), "C2.a"), [], "a rerun hid a failure; it is not a real pass");
 });
 
+test("JU10 (VA-14): a retry does not hide a real failure in the same obligation: the detail names the failure first", () => {
+  const name = (/** @type {string} */ n) => `tests.test_r › ${n}`;
+  const rec = result("C1.a", "fail", { cases: [{ name: name("test_C1_a__flaky"), status: "fail", passed_after_retry: true }, { name: name("test_C1_a__real"), status: "fail" }] });
+  const g = decide(gateInput({ bodies: [...greenLedger().slice(1), rec] }));
+  const d = g.obligations.find((o) => o.id === "C1.a")?.detail ?? "";
+  assert.match(d, /^failed: tests\.test_r › test_C1_a__real/, d);
+  assert.match(d, /passed only after a retry/);
+});
+
 test("Q3 flake evidence is the same case passing in one record and failing in another; a retry inside one report is never evidence", () => {
   const name = "tests.test_ok › test_C2_a__always_fails";
   // the layout of a ledger written before JU10: three attempts of one case inside one record
@@ -254,6 +263,14 @@ test("CT4 Go's TestC1_a__ and PHPUnit's testC1_a__ cite C1.a; the hint for a nea
   assert.equal(citationHint("test_c1_a__adds", known), "the id must be in capitals: C1_a__");
   assert.equal(citationHint("TestC1_a_adds", known), "two underscores after the id: TestC1_a__");
   assert.equal(citationHint("TestSub", known), "");
+  // VA-11: a camel-case prefix other than Test or test is not part of the id: the hint says where the id starts, and
+  // the name it suggests really cites C1.a
+  for (const [name, want] of [["UnitTestC1_a__x", "UnitTest_C1_a__"], ["shouldC1_a__x", "should_C1_a__"], ["myTestC1_a__x", "myTest_C1_a__"]]) {
+    const hint = citationHint(name, known);
+    assert.ok(hint.includes(want) && !/UNITTEST|SHOULDC|MYTEST/.test(hint), `${name}: ${hint}`);
+    const cited = groupJUnit(`<testsuite><testcase classname="t" name="${want}x"/></testsuite>`, { known }).byTarget.get("C1.a") ?? [];
+    assert.equal(cited.length, 1, `the suggested ${want}x cites C1.a`);
+  }
 });
 
 test("JU11 Playwright's test.fail (expected to fail) is not a pass, as pytest's xfail is not", () => {

@@ -343,7 +343,9 @@ function judgeResults(results, elsewhere, latestOnly = false, tops = null) {
   const retried = [...new Set(results.flatMap((r) => casesOf(r).filter((c) => c.passed_after_retry === true).map((c) => c.name)))];
   if (retried.length > 0 && passes < results.length) {
     const last = results[results.length - 1];
-    return { ok: false, detail: `passed only after a retry, which is not a clean pass: ${retried.slice(0, 3).join("; ")}${retried.length > 3 ? ` and ${retried.length - 3} more` : ""}. Record a run with retries off; if the same case then passes in one run and fails in another, that is a flake a person may quarantine`, last };
+    // VA-14: a real failure in the same records is named first: the retry is not the only thing wrong
+    const real = [...new Set(results.flatMap((r) => casesOf(r).filter((c) => c.status !== "pass" && c.passed_after_retry !== true && c.name !== "").map((c) => c.name)))];
+    return { ok: false, detail: `${real.length ? `failed: ${real.slice(0, 3).join("; ")}${real.length > 3 ? ` and ${real.length - 3} more` : ""}. Also ` : ""}passed only after a retry, which is not a clean pass: ${retried.slice(0, 3).join("; ")}${retried.length > 3 ? ` and ${retried.length - 3} more` : ""}. Record a run with retries off; if the same case then passes in one run and fails in another, that is a flake a person may quarantine`, last };
   }
   if (passes > 0 && passes < results.length) {
     return sameCaseDisagrees(results)
