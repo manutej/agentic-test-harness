@@ -610,3 +610,12 @@ test("G6 what only a person records locally is named as such when it is missing:
   }
   assert.doesNotMatch(why, /commit/i, "nothing here suggests the gate could commit");
 });
+
+test("G5 (R-14): a kept case quarantined until today is still a kept case that is not running, on the expiry day itself", () => {
+  const kept = [{ kind: "kept", key: "K1", title: "t" }];
+  const flaky = [...greenLedger(), result("K1"), result("K1", "fail"), result("K1")];
+  const q = [{ target: "K1", reason: "r", owner: "o", expires: "2026-12-31", added: "2026-12-07", via: "terminal", cases: [""] }];
+  const on = decide(gateInput({ keptBodies: kept, bodies: flaky, quarantine: q, asOf: "2026-12-31" }));
+  assert.equal(on.decision, "reject");
+  assert.match(JSON.stringify(on.kept), /quarantined until 2026-12-31/, "on its last day the quarantine still holds, so the kept case is named as not running");
+});

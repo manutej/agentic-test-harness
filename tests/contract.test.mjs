@@ -215,3 +215,12 @@ test("R-13: an empty approver, an empty novel and a bridge to a static check are
   });
   assert.ok(laws(staticBridge).includes("V13"), "a check that runs no code is no bridge");
 });
+
+test("V11 (R-14): an empty novel is refused on a hole and on a policy obligation too, not only where a check runs", () => {
+  for (const extra of [{ depth: "hole", reason: "r", owner: "o", expires: "2027-01-01" }, { depth: "policy", judge: "ana" }]) {
+    const c = mutated((x) => { const o = x.claims[0].obligations[0]; for (const k of ["oracle", "approved_by", "uses", "judge", "proof", "reason", "owner", "expires"]) delete o[k]; Object.assign(o, extra, { novel: "" }); });
+    assert.ok(laws(c).includes("V11"), `${extra.depth}: ${laws(c).join(", ")}`);
+    const ok = mutated((x) => { const o = x.claims[0].obligations[0]; for (const k of ["oracle", "approved_by", "uses", "judge", "proof", "reason", "owner", "expires"]) delete o[k]; Object.assign(o, extra, { novel: "nothing in the pack fits" }); });
+    assert.ok(!laws(ok).includes("V11"), `${extra.depth} with a novel reason: ${laws(ok).join(", ")}`);
+  }
+});
