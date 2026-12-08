@@ -80,7 +80,7 @@ ${drawingCss(TOKENS, PAGE_FONTS)}
 <section class="plate" id="cases" aria-labelledby="cases-h">
   <div class="ph"><p class="eyebrow">Plate I <span class="src"><code>tools/build-demo.mjs</code><code>examples/</code></span></p><h2 id="cases-h">See it decide</h2>
   <p>Pick the question you would ask. Each step is a real command with the output the CLI printed. The grid shows where every obligation stands after that step. Use the buttons, or the left and right arrow keys.</p></div>
-  <div class="picker" role="tablist" aria-label="Example cases">
+  <div class="picker" id="picker" role="tablist" aria-label="Example cases">
 ${g.cases.map((c) => `    <button class="case" role="tab" type="button" aria-selected="false">${iconHtml(c.icon, 22)}<b>${esc(c.asks)}</b><span>${esc(c.title)}</span></button>`).join("\n")}
   </div>
   <p class="blurb" id="blurb"></p>

@@ -13,6 +13,7 @@ import { build } from "../tools/build-docs.mjs";
 import { install } from "../tools/install.mjs";
 import { CONFIG_SHAPE } from "../skills/test-harness/scripts/harness.mjs";
 import { REPO, cli, tmp } from "./helpers.mjs";
+import { findChrome, open as openPage } from "./browser.mjs";
 
 const SKILL = join(REPO, "skills", "test-harness");
 /** @param {...string} p */
@@ -397,4 +398,51 @@ test("X4 (R-11): the guide's Plate X and 09-ci-and-agents.md say which undeserve
     assert.match(t, /committed lock/);
     assert.match(t, /forged signature|signature written by hand/);
   }
+});
+
+const CHROME = findChrome();
+test("X4 (R-12): in the showcase every case and control is reachable by keyboard; arrows move between cases and steps without dropping focus or scrolling the page", { skip: !CHROME ? "no Chrome on this machine (set CHROME_BIN): the keyboard was not checked" : !(/** @type {any} */ (globalThis).WebSocket) ? "this Node has no WebSocket (Node 22 or later): the keyboard was not checked" : false }, async () => {
+  const b = await openPage(join(REPO, "docs", "index.html"));
+  assert.ok(b);
+  try {
+    const state = () => b.eval(`(() => { const c = [...document.querySelectorAll(".case")]; const a = document.activeElement; return { sel: c.findIndex((x) => x.getAttribute("aria-selected") === "true"), focus: c.indexOf(a), tag: a.tagName, onStep: a.matches("#steplist li.on"), count: document.getElementById("count").textContent, y: scrollY, n: c.length }; })()`);
+    // the case tabs: one tab stop, arrows move and keep focus, Home and End
+    await b.eval(`document.querySelector(".case").focus()`);
+    await b.key("ArrowRight");
+    let s = await state();
+    assert.deepEqual([s.sel, s.focus], [1, 1], "ArrowRight on a case selects and focuses the next case");
+    await b.key("End"); s = await state();
+    assert.deepEqual([s.sel, s.focus], [s.n - 1, s.n - 1], "End");
+    await b.key("ArrowRight"); s = await state();
+    assert.deepEqual([s.sel, s.focus], [0, 0], "past the last case, the first");
+    await b.key("ArrowLeft"); s = await state();
+    assert.deepEqual([s.sel, s.focus], [s.n - 1, s.n - 1], "ArrowLeft wraps too");
+    await b.key("Home"); s = await state();
+    assert.deepEqual([s.sel, s.focus], [0, 0], "Home");
+    // the steps: arrows move on and focus stays on the current step, twice in a row
+    await b.eval(`document.querySelector("#steplist li").focus()`);
+    await b.key("ArrowRight"); s = await state();
+    assert.equal(s.count.replace(/ of \d+/, ""), "Step 2");
+    assert.ok(s.onStep, `focus stays on the current step, not ${s.tag}`);
+    await b.key("ArrowRight"); s = await state();
+    assert.equal(s.count.replace(/ of \d+/, ""), "Step 3", "a second ArrowRight still works");
+    assert.ok(s.onStep);
+    // Enter on a step far down the list does not scroll the page
+    await b.eval(`scrollTo(0, 400)`);
+    const y = (await state()).y;
+    await b.eval(`[...document.querySelectorAll("#steplist li")].at(-1).focus({ preventScroll: true })`);
+    await b.key("Enter"); s = await state();
+    assert.ok(s.onStep && s.y === y, `Enter keeps focus on the step and the page where it was (scrollY ${y} -> ${s.y})`);
+    // Play re-draws the steps; focus on a step stays on a step
+    await b.eval(`document.querySelector("#steplist li").focus(); document.getElementById("play").click()`);
+    s = await state();
+    assert.ok(s.onStep, `during Play focus stays on the current step, not ${s.tag}`);
+    await b.eval(`document.getElementById("play").click()`);
+    // Tab reaches the selected case, the step controls and the steps
+    await b.eval(`document.body.focus(); document.activeElement.blur()`);
+    /** @type {string[]} */
+    const seen = [];
+    for (let i = 0; i < 40; i++) { await b.key("Tab"); seen.push(await b.eval(`(() => { const a = document.activeElement; return a.id || (a.classList.contains("case") ? "case" : a.closest("#steplist") ? "step" : a.tagName); })()`)); }
+    for (const want of ["case", "step", "next", "play"]) assert.ok(seen.includes(want), `Tab reaches ${want}: ${seen.join(" ")}`);
+  } finally { b.close(); }
 });

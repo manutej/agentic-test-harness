@@ -33,7 +33,10 @@
     const C = DATA[sc], S = C.steps[st];
     document.querySelectorAll(".case").forEach((b, i) => { b.setAttribute("aria-selected", String(i === sc)); b.tabIndex = i === sc ? 0 : -1; });
     $("blurb").textContent = C.blurb;
-    $("steplist").innerHTML = C.steps.map((x, i) => `<li tabindex="0" data-i="${i}" class="${i === st ? "on" : i < st ? "done" : ""}"><div><h3>${x.code === null ? esc(x.cmd) : esc(x.cmd.split(" ").slice(0, 3).join(" "))}<span class="who ${WHO[x.who][0]}">${WHO[x.who][1]}</span></h3>${i === st ? `<p>${esc(x.say)}</p>` : ""}</div></li>`).join("");
+    // the list is drawn again: a reader whose focus was on a step keeps it, on the current step, without a scroll
+    const list = $("steplist"), keep = list.contains(document.activeElement);
+    list.innerHTML = C.steps.map((x, i) => `<li tabindex="0" data-i="${i}" class="${i === st ? "on" : i < st ? "done" : ""}"><div><h3>${x.code === null ? esc(x.cmd) : esc(x.cmd.split(" ").slice(0, 3).join(" "))}<span class="who ${WHO[x.who][0]}">${WHO[x.who][1]}</span></h3>${i === st ? `<p>${esc(x.say)}</p>` : ""}</div></li>`).join("");
+    if (keep) list.querySelector(".on").focus({ preventScroll: true });
     const pre = $("term"), body = S.out.split("\n").map(colour).join("\n");
     const prompt = S.code === null ? "#" : "$";
     clearInterval(typing);
@@ -58,8 +61,15 @@
   const stop = () => { clearInterval(timer); timer = 0; $("play").textContent = "Play"; };
 
   document.querySelectorAll(".case").forEach((b, i) => b.addEventListener("click", () => { stop(); pick(i); }));
+  // the case picker is a tab list with one tab stop: arrows, Home and End move the selection and the focus with it
+  $("picker").addEventListener("keydown", (e) => {
+    const n = DATA.length, to = { ArrowRight: sc + 1, ArrowDown: sc + 1, ArrowLeft: sc - 1, ArrowUp: sc - 1, Home: 0, End: n - 1 }[e.key];
+    if (to === undefined || !e.target.closest(".case")) return;
+    e.preventDefault(); stop(); pick(to);
+    document.querySelectorAll(".case")[sc].focus({ preventScroll: true });
+  });
   $("steplist").addEventListener("click", (e) => { const li = e.target.closest("li"); if (li) { stop(); go(Number(li.dataset.i)); } });
-  $("steplist").addEventListener("keydown", (e) => { const li = e.target.closest("li"); if (li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); stop(); go(Number(li.dataset.i)); $("steplist").querySelector(".on").focus(); } });
+  $("steplist").addEventListener("keydown", (e) => { const li = e.target.closest("li"); if (li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); stop(); go(Number(li.dataset.i)); $("steplist").querySelector(".on").focus({ preventScroll: true }); } });
   $("prev").addEventListener("click", () => { stop(); go(st - 1); });
   $("next").addEventListener("click", () => { stop(); next(); });
   $("play").addEventListener("click", () => { if (timer) return stop(); $("play").textContent = "Pause"; next(); timer = setInterval(next, 3600); });

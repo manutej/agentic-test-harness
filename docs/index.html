@@ -306,7 +306,7 @@ td.v.no{color:var(--red)}td.v.in{color:var(--brass)}
 <section class="plate" id="cases" aria-labelledby="cases-h">
   <div class="ph"><p class="eyebrow">Plate I <span class="src"><code>tools/build-demo.mjs</code><code>examples/</code></span></p><h2 id="cases-h">See it decide</h2>
   <p>Pick the question you would ask. Each step is a real command with the output the CLI printed. The grid shows where every obligation stands after that step. Use the buttons, or the left and right arrow keys.</p></div>
-  <div class="picker" role="tablist" aria-label="Example cases">
+  <div class="picker" id="picker" role="tablist" aria-label="Example cases">
     <button class="case" role="tab" type="button" aria-selected="false"><svg class="dw ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g class="ic"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h6M9 16h4"/></g></svg><b>Can this change merge?</b><span>Ship a story</span></button>
     <button class="case" role="tab" type="button" aria-selected="false"><svg class="dw ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g class="ic"><ellipse cx="12" cy="13.5" rx="4.5" ry="5.5"/><path d="M12 8V5.5M10 6L8.5 4M14 6l1.5-2M7.5 11.5H4M7.6 15.5H4.5M16.5 11.5H20M16.4 15.5h3.1M12 10v9"/></g></svg><b>What happens when the code changes?</b><span>A bug slips in</span></button>
     <button class="case" role="tab" type="button" aria-selected="false"><svg class="dw ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g class="ic"><path d="M5 3v18M19 3v18M5 7h14M5 12h14M5 17h14M9.7 7v10M14.3 7v10"/></g></svg><b>Can an agent mark its own work?</b><span>An agent cuts corners</span></button>
@@ -582,7 +582,10 @@ node agentic-test-harness/tools/install.mjs --target copilot --dest /path/to/you
     const C = DATA[sc], S = C.steps[st];
     document.querySelectorAll(".case").forEach((b, i) => { b.setAttribute("aria-selected", String(i === sc)); b.tabIndex = i === sc ? 0 : -1; });
     $("blurb").textContent = C.blurb;
-    $("steplist").innerHTML = C.steps.map((x, i) => `<li tabindex="0" data-i="${i}" class="${i === st ? "on" : i < st ? "done" : ""}"><div><h3>${x.code === null ? esc(x.cmd) : esc(x.cmd.split(" ").slice(0, 3).join(" "))}<span class="who ${WHO[x.who][0]}">${WHO[x.who][1]}</span></h3>${i === st ? `<p>${esc(x.say)}</p>` : ""}</div></li>`).join("");
+    // the list is drawn again: a reader whose focus was on a step keeps it, on the current step, without a scroll
+    const list = $("steplist"), keep = list.contains(document.activeElement);
+    list.innerHTML = C.steps.map((x, i) => `<li tabindex="0" data-i="${i}" class="${i === st ? "on" : i < st ? "done" : ""}"><div><h3>${x.code === null ? esc(x.cmd) : esc(x.cmd.split(" ").slice(0, 3).join(" "))}<span class="who ${WHO[x.who][0]}">${WHO[x.who][1]}</span></h3>${i === st ? `<p>${esc(x.say)}</p>` : ""}</div></li>`).join("");
+    if (keep) list.querySelector(".on").focus({ preventScroll: true });
     const pre = $("term"), body = S.out.split("\n").map(colour).join("\n");
     const prompt = S.code === null ? "#" : "$";
     clearInterval(typing);
@@ -607,8 +610,15 @@ node agentic-test-harness/tools/install.mjs --target copilot --dest /path/to/you
   const stop = () => { clearInterval(timer); timer = 0; $("play").textContent = "Play"; };
 
   document.querySelectorAll(".case").forEach((b, i) => b.addEventListener("click", () => { stop(); pick(i); }));
+  // the case picker is a tab list with one tab stop: arrows, Home and End move the selection and the focus with it
+  $("picker").addEventListener("keydown", (e) => {
+    const n = DATA.length, to = { ArrowRight: sc + 1, ArrowDown: sc + 1, ArrowLeft: sc - 1, ArrowUp: sc - 1, Home: 0, End: n - 1 }[e.key];
+    if (to === undefined || !e.target.closest(".case")) return;
+    e.preventDefault(); stop(); pick(to);
+    document.querySelectorAll(".case")[sc].focus({ preventScroll: true });
+  });
   $("steplist").addEventListener("click", (e) => { const li = e.target.closest("li"); if (li) { stop(); go(Number(li.dataset.i)); } });
-  $("steplist").addEventListener("keydown", (e) => { const li = e.target.closest("li"); if (li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); stop(); go(Number(li.dataset.i)); $("steplist").querySelector(".on").focus(); } });
+  $("steplist").addEventListener("keydown", (e) => { const li = e.target.closest("li"); if (li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); stop(); go(Number(li.dataset.i)); $("steplist").querySelector(".on").focus({ preventScroll: true }); } });
   $("prev").addEventListener("click", () => { stop(); go(st - 1); });
   $("next").addEventListener("click", () => { stop(); next(); });
   $("play").addEventListener("click", () => { if (timer) return stop(); $("play").textContent = "Pause"; next(); timer = setInterval(next, 3600); });
