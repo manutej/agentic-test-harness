@@ -130,6 +130,24 @@ test("EV8: the revision changes when tracked or untracked content changes, and i
   assert.notEqual(currentRev(dir), d2);
 });
 
+test("EV8 (X-9): another package's harness files do not move this package's revision; code hidden in its .harness/ does", () => {
+  const dir = tmp();
+  const git = (/** @type {string[]} */ a) => execFileSync("git", a, { cwd: dir, encoding: "utf8" });
+  git(["init", "-q", "-b", "main"]); git(["config", "user.email", "t@example.invalid"]); git(["config", "user.name", "t"]);
+  for (const pkg of ["a", "b"]) { mkdirSync(join(dir, "packages", pkg, ".harness"), { recursive: true }); writeFileSync(join(dir, "packages", pkg, "app.py"), "x = 1\n"); writeFileSync(join(dir, "packages", pkg, ".harness", "contract.json"), "{}\n"); }
+  git(["add", "."]); git(["commit", "-q", "-m", "init"]);
+  const a = join(dir, "packages", "a");
+  const before = currentRev(a);
+  const bh = join(dir, "packages", "b", ".harness");
+  writeFileSync(join(bh, "MAP.md"), "# map\n");
+  writeFileSync(join(bh, "lock.json"), "{}\n");
+  mkdirSync(join(bh, "packs", "local"), { recursive: true });
+  writeFileSync(join(bh, "packs", "local", "pack.json"), "{}\n");
+  assert.equal(currentRev(a), before, "harness map, lock and capture in package b leave package a's evidence alone");
+  writeFileSync(join(bh, "impl.py"), "def f(): pass\n");
+  assert.notEqual(currentRev(a), before, "a file that is not a harness file is code, wherever it hides");
+});
+
 test("EV7: pytest parametrize ids in brackets are not citations; a retired kept key is dropped quietly", () => {
   const xml = '<testsuite><testcase classname="t" name="test_C1_a__request[HTTP1.1]"/><testcase classname="t" name="test_C1_b__x[V2.0-True]"/><testcase classname="t" name="[K9] old kept case"/><testcase classname="t" name="test_K9__old_kept_case"/></testsuite>';
   const g = groupJUnit(xml, { known, retired: new Set(["K9"]) });

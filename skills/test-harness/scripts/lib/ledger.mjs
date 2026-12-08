@@ -215,7 +215,8 @@ export function statementInSources(statement, sources) {
 
 /**
  * The revision evidence is bound to: a fingerprint of the CONTENT of every file git tracks or would track
- * (tracked, staged or not, and untracked-but-not-ignored), anywhere in the repository, outside this root's .harness/.
+ * (tracked, staged or not, and untracked-but-not-ignored), anywhere in the repository, outside this root's .harness/
+ * and outside the harness files of any other .harness/ folder (another package's `init --here`).
  * EV8: it follows content, not history. Committing, staging, or committing only .harness/ does not move it; editing,
  * adding or deleting a file does; a clean checkout of the same content has the same revision; files git was told to
  * stop watching (skip-worktree, assume-unchanged) are hashed anyway; a git failure is an error, never a clean tree.
@@ -240,7 +241,10 @@ export function revisionOf(cwd) {
   if (inside.error || inside.status !== 0 || inside.stdout.trim() !== "true") return { rev: "unversioned", tops: null };
   const top = git(["rev-parse", "--show-toplevel"]).stdout.trim();
   const prefix = git(["rev-parse", "--show-prefix"]).stdout.trim();
-  const scope = ["--", ".", `:(exclude)${prefix}.harness`];
+  // X-9: this harness's own folder is outside the revision (nothing else may live there: the gate refuses strays).
+  // Another package's harness (init --here) is outside it too, but only its own files: anything else hidden there is code.
+  const harnessFiles = ["contract.json", "config.json", "ledger.jsonl", "kept.jsonl", "quarantine.json", "lock.json", "GATE.md", "gate.json", "MAP.md", "INDEX.md", ".gitignore", "*.lock", "packs/**", "tnh/**"];
+  const scope = ["--", ".", `:(exclude)${prefix}.harness`, ...harnessFiles.map((f) => `:(exclude,glob)**/.harness/${f}`)];
   /** @param {string[]} args @param {string} [input] @returns {string} */
   const run = (args, input) => {
     const r = git(args, top, input);

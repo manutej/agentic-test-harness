@@ -143,6 +143,7 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | W-8 | Stale evidence never named the file that changed, and `init` set the trap | P2 | fixed: results record a digest per top-level entry (`rev_tops`) and the gate names what changed; `init` adds `reports/` (and Python caches) to `.gitignore`; capture examples keep drafts outside the repository |
 | X-10 | Gate output redirected into the repository rejected its own green, naming no file | P2 | fixed with W-8 (the new file is named), and documented in `09-ci-and-agents.md` |
 | X-6 | Any skipped case rejects its obligation, but the docs said only an all-skipped one does | P2 | fixed (decision 2: the behaviour stays; `04-python.md`, README and the showcase corrected; a gate test pins 2 pass + 1 skip) |
+| X-9 | Two `init --here` harnesses in one repository made each other's evidence stale | P2 | fixed (EV8: another package's harness files are outside the revision; any other file under a `.harness/` folder still counts). Not built: a per-package `revision.paths` setting, a design choice left open |
 
 ## What no reviewer could check
 

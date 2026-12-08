@@ -35,6 +35,11 @@ A team that wants the ledger in Git (one long-lived branch, or an audit trail) r
 harness init            # or: harness init --strict
 ```
 
+`init` creates `.harness/` at the top of the repository, from any folder. `init --here` gives one package of a larger
+repository a harness of its own. Its revision still covers the whole repository: an edit anywhere makes every
+package's evidence stale. Another package's harness files (its contract, map, lock, packs) do not count as code;
+anything else written under a `.harness/` folder does.
+
 Then rewrite `.harness/contract.json`:
 
 ```json
