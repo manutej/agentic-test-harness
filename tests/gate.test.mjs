@@ -180,6 +180,17 @@ test("G7 order: shuffling the ledger records of different targets never changes 
     assert.equal(canon(got.obligations), canon(want.obligations));
     assert.ok(Math.abs((got.soft.score ?? 0) - (want.soft.score ?? 0)) < 1e-12, "the review score is order independent");
   }
+  // C12: order must not matter when a record fails either: a failing result, a mutation run and an uncited count in the mix
+  const red = [...base, result("C2.a", "fail"), result("K1", "fail"), { kind: "mutation", rev: REV, totals: { killed: 3, survived: 1, timeout: 0, no_coverage: 0 }, kills_by_target: { "C1.a": 2, "C2.a": 1 } }, { kind: "uncited", rev: REV, source_key: "pytest:r.xml", total: 2, failed: 1, names: ["x"] }];
+  const wantRed = decide(gateInput({ bodies: red, keptBodies }));
+  assert.equal(wantRed.decision, "reject");
+  for (let i = 0; i < 200; i++) {
+    const got = decide(gateInput({ bodies: shuffled(red, r), keptBodies }));
+    assert.equal(got.decision, wantRed.decision);
+    assert.equal(canon(got.obligations), canon(wantRed.obligations));
+    assert.equal(canon(got.kept), canon(wantRed.kept));
+    assert.equal(canon(got.failures), canon(wantRed.failures));
+  }
 });
 
 test("G2 (generated): adding a failing result for any evidence obligation never yields commit (seed 7, 300 runs)", () => {

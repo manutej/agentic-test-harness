@@ -146,6 +146,7 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | X-9 | Two `init --here` harnesses in one repository made each other's evidence stale | P2 | fixed (EV8: another package's harness files are outside the revision; any other file under a `.harness/` folder still counts). Not built: a per-package `revision.paths` setting, a design choice left open |
 | R-8 | `init` said "No tests found" for Go, Django, Rust, Kotlin and modern JavaScript tests, and counted a virtualenv's | P2 | fixed (X10: wider names, `tests/*.rs`, folders with `pyvenv.cfg` and vendored code skipped; the message says what it looked for) |
 | R-9 | Looking for `.harness/` crossed the repository boundary and used an outer project's harness | P2 | fixed (X10: the walk stops at the top of the Git repository; outside Git it still goes up) |
+| C12 | G7's test shuffled an all-green ledger only | P3 | fixed (the G7 test also shuffles failing results, a mutation run and an uncited count) |
 
 ## What no reviewer could check
 
