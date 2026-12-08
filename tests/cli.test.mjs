@@ -536,6 +536,27 @@ test("G3 determinism (C2): the same report recorded twice is one run, and record
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0, "a real rerun differs byte for byte and counts");
 });
 
+test("X9 (C6, X-8): any report file is refused for different code: mutation-elements and fail-first reports too", () => {
+  const root = project();
+  const git = (/** @type {string[]} */ a) => execFileSync("git", a, { cwd: root, encoding: "utf8" });
+  git(["init", "-q", "-b", "main"]); git(["config", "user.email", "t@example.invalid"]); git(["config", "user.name", "t"]);
+  put(root, ".gitignore", "reports/\n");
+  put(root, "app.py", "x = 1\n");
+  mkdirSync(join(root, "reports"));
+  const mut = put(root, "reports/m.json", JSON.stringify({ schemaVersion: "1", files: { "app.py": { mutants: [{ id: "1", status: "Killed", killedBy: ["t1"] }, { id: "2", status: "Survived" }] } }, testFiles: { "t.py": { tests: [{ id: "t1", name: "[C1.a] x" }] } } }));
+  const ff = put(root, "reports/ff.xml", '<testsuite><testcase classname="t" name="[C1.a] x"><failure message="expected refusal"/></testcase></testsuite>');
+  git(["add", "."]); git(["commit", "-q", "-m", "one"]);
+  assert.equal(cli(root, ["record", "--format", "mutation-elements", "--file", mut]).code, 0);
+  assert.equal(cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", ff]).code, 0);
+  put(root, "app.py", "x = 2\n");
+  const m2 = cli(root, ["record", "--format", "mutation-elements", "--file", mut]);
+  assert.equal(m2.code, 3, m2.out);
+  assert.match(m2.err, /already recorded for other code/);
+  const f2 = cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", ff]);
+  assert.equal(f2.code, 3, f2.out);
+  assert.match(f2.err, /already recorded for other code/);
+});
+
 test("EV8: a file git was told to stop watching still moves the revision", () => {
   const root = tmp();
   const git = (/** @type {string[]} */ a) => execFileSync("git", a, { cwd: root, encoding: "utf8" });

@@ -546,7 +546,7 @@ function cmdRecord(root, flags) {
   const rev_override = opt(flags, "rev") !== undefined ? true : undefined;
   const { known, retired } = knownTargets(root, contract);
   /**
-   * X9: the same report file must not be recorded twice for different code. This is the usual accident with a
+   * X9: the same report file (any kind: JUnit, mutation, fail-first) must not be recorded twice for different code. This is the usual accident with a
    * report folder the build does not clean: the tests did not run, and yesterday's file is still there.
    * @param {Array<{ path: string, sha256: string }>} files
    */
@@ -656,6 +656,7 @@ function cmdRecord(root, flags) {
     let src;
     if (format === "mutation-elements") {
       const s = source(req(flags, "file"));
+      refuseStale([s]);
       /** @type {unknown} */
       let doc;
       try { doc = JSON.parse(s.text); } catch { throw new Refusal(`${s.path} is not valid JSON`); }
@@ -703,13 +704,14 @@ function cmdRecord(root, flags) {
   if (format === "failfirst") {
     const target = mustKnow(req(flags, "target"));
     const srcs = reportFiles(many(flags, "file"));
-    const src = srcs.length === 1 ? srcs[0] : { path: `${srcs.length} report files`, sha256: sha256(srcs.map((x) => x.sha256).join("\n")) };
+    refuseStale(srcs);
+    const src = srcs.length === 1 ? { path: srcs[0].path, sha256: srcs[0].sha256 } : { path: `${srcs.length} report files`, sha256: sha256(srcs.map((x) => x.sha256).join("\n")), files: srcs.map((x) => ({ path: x.path, sha256: x.sha256 })) };
     const cases = srcs.flatMap((one) => groupJUnit(one.text, { known, retired }).byTarget.get(target) ?? []);
     if (cases.length === 0) throw new Refusal(`${src.path} has no case citing ${target}`);
     const v = verdictOf(cases);
     if (v === "pass") throw new Refusal(`${target} passed on the base revision: it does not test the change (a new check must fail first)`);
     if (v !== "fail") throw new Refusal(`${target} was ${v} on the base revision, not a failing assertion: fail-first needs a real failure, not a crash or a skip`);
-    const r = put(root, { kind: "failfirst", rev, target, base_rev: req(flags, "base-rev"), verdict: v, source: { path: src.path, sha256: src.sha256 } });
+    const r = put(root, { kind: "failfirst", rev, target, base_rev: req(flags, "base-rev"), verdict: v, source: src });
     say(`${target}  failed first on ${String(r.base_rev).slice(0, 12)}  ${r.id.slice(0, 12)}`);
     return EXIT.commit;
   }

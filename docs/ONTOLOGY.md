@@ -176,7 +176,7 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 | X6 | Run through a symbolic link, the CLI still runs. | example | `tests/cli.test.mjs` |
 | X7 | A report the reader cannot fully account for is refused whole. | example | `tests/cli.test.mjs` |
 | X8 | A command that could not be started is refused, not recorded as evidence. | example | `tests/cli.test.mjs` |
-| X9 | The same report file is refused for different code. | example | `tests/cli.test.mjs` |
+| X9 | The same report file is refused for different code: JUnit, PIT, mutation-elements and fail-first reports alike. | example | `tests/cli.test.mjs` |
 | X10 | From any folder inside the project, a command finds it by walking up to the nearest `.harness/`. `init` creates the harness at the top of the repository, wherever it is typed (`--here`: in this folder). | example | `tests/cli.test.mjs` |
 | LK2 | The lock covers `quarantine.json`: `quarantine add` and `lift` move it; any other edit is refused by the gate and is drift for `lock --check`. | example | `tests/cli.test.mjs` |
 | CF1 | Settings are a closed tree: an unknown or misspelt key, a section that is not an object, or a `null` value is refused and named, never replaced by a default. The schema closes the same sections. | example | `tests/cli.test.mjs` |
