@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { commandReads, outputProves } from "../skills/test-harness/scripts/harness.mjs";
-import { tieStatement } from "../skills/test-harness/scripts/lib/proof.mjs";
+import { leanAxioms, tieStatement } from "../skills/test-harness/scripts/lib/proof.mjs";
 import { scanListHash, scanProof, statementInSources } from "../skills/test-harness/scripts/lib/ledger.mjs";
 import { HERE, REV, baseContract, cli, gateInput, greenLedger, signed, tmp, writeContract } from "./helpers.mjs";
 import { decide } from "../skills/test-harness/scripts/lib/gate.mjs";
@@ -266,4 +266,39 @@ test("PF5 (P-7): a person can waive a marker in one exact file; the waiver is re
   const changed = gateOn(root);
   assert.equal(changed.status, "fail", "the waiver was for the old content");
   assert.match(changed.notes, /Scan marker waived by Ana/, "and it is still listed");
+});
+
+test("PF6 (P-8): Lean's #print axioms output is read; an axiom from a file not passed (real lake build, exit 0) fails the proof", () => {
+  assert.deepEqual(leanAxioms(LEAN, proofFixture("lean/imported-axiom.out")), { theorem: "add_zero'", list: ["cheat"], extra: ["cheat"] });
+  assert.deepEqual(leanAxioms(LEAN, proofFixture("lean/standard-axioms.out"))?.extra, []);
+  assert.equal(leanAxioms(LEAN, "info: ././Proofs/Real.lean:2:0: 'Foo.add_zero'' depends on axioms: [sorryAx]")?.extra[0], "sorryAx", "behind lake's prefix, in a namespace");
+  assert.equal(leanAxioms(LEAN, "'add_zero' does not depend on any axioms"), null, "another theorem's line");
+  const root = proofProject();
+  const main = putFile(root, "Proofs/Main.lean", proofFixture("lean/real-looking-main.lean"));
+  assert.deepEqual(scanProof("lean4", proofFixture("lean/real-looking-main.lean")), [], "the scan of the file alone is clean: the axiom is elsewhere");
+  const out = putFile(root, "main.out", proofFixture("lean/imported-axiom.out"));
+  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", main, "--axioms-file", out]).code, 0);
+  const g = gateOn(root);
+  assert.equal(g.status, "fail");
+  assert.match(g.detail, /rests on cheat/);
+  // run captures the output itself
+  const printer = putFile(root, "lean.mjs", `process.stdout.write(${JSON.stringify(proofFixture("lean/standard-axioms.out"))})`);
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", main, "--", process.execPath, printer, "Proofs/Main.lean"]).code, 0);
+  assert.match(gateOn(root).detail, /axioms propext/);
+  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", main]).code, 0);
+  assert.match(gateOn(root).detail, /axioms NOT checked/, "without the output, the pass says so");
+});
+
+test("PF6 (P-8): a folder given as --proof-file stands for the engine's files in it, at any depth, that Git does not ignore", () => {
+  const root = proofProject({ git: true });
+  writeFileSync(join(root, ".gitignore"), ".lake/\n");
+  putFile(root, "Proofs/A.lean", CLEAN);
+  putFile(root, "Proofs/sub/B.lean", "theorem b : True := trivial\n");
+  putFile(root, "Proofs/notes.txt", "sorry\n");
+  putFile(root, "Proofs/.lake/packages/dep/Dep.lean", "theorem d : True := sorry\n");
+  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", join(root, "Proofs")]).code, 0);
+  const rec = readFileSync(join(root, ".harness", "ledger.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).pop();
+  assert.deepEqual(rec.proof.files.map((/** @type {any} */ f) => f.path), ["Proofs/A.lean", "Proofs/sub/B.lean"]);
+  assert.deepEqual(rec.proof.forbidden, [], "the ignored dependency is not scanned");
+  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "other", "--exit-code", "1", "--proof-file", join(root, "Proofs")]).code, 3, "an engine with no extensions cannot take a folder");
 });

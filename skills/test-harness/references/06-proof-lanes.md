@@ -133,6 +133,62 @@ None of these engines checks Java or Python source. For a Java or Python codebas
 `subject: "model"`: you prove the rule on a model written in the prover's language, and a `generated` obligation
 on the real code is the bridge.
 
+## Recipe: a Lean 4 project
+
+Run for real with Lean 4.15.0 and its Lake, on a project with no dependencies. Not run with Mathlib.
+
+1. Keep `lean-toolchain`, `lakefile.toml` (or `lakefile.lean`) and `lake-manifest.json` tracked in Git. They are
+   then part of the revision: changing the Lean version or a dependency makes old evidence stale.
+2. End the file that holds the contract's theorem with `#print axioms <theorem>`:
+
+   ```lean
+   theorem no_overlap (s : Schedule) (h : Built s) : ∀ a b, a ∈ s → b ∈ s → a ≠ b → ¬ overlaps a b := by
+     ...
+   #print axioms no_overlap
+   ```
+
+3. Build everything, with warnings as errors. Plain `lake build` exits 0 when a file uses `sorry` (it is only a
+   warning); `--wfail` makes it fail:
+
+   ```bash
+   lake build --wfail
+   ```
+
+4. Let the harness check the file, naming it in the command so the record is tied to it:
+
+   ```bash
+   harness run --target C1.p --engine lean4 --proof-file Proofs/NoOverlap.lean -- lake env lean Proofs/NoOverlap.lean
+   ```
+
+   The output holds Lean's `#print axioms` line. The harness reads it: the proof fails when the theorem depends on
+   anything beyond `propext`, `Classical.choice` and `Quot.sound`. That catches `sorryAx` and an `axiom` declared
+   in an imported file the scan never saw. Without that line the pass says "axioms NOT checked".
+5. Pass more files with repeated `--proof-file`, or a folder (`--proof-file Proofs`): a folder stands for its
+   `.lean` files at any depth that Git does not ignore (so `.lake/` is left out). Each must still be read by the
+   command; `lake build --wfail` as the command reaches every file of the package it builds.
+6. Recording a run you already have: `record --format proof ... --axioms-file lean.out`, where `lean.out` is what
+   `lake env lean` printed. The exit code is then typed in, and the report says so.
+
+## Recipe: a Verus crate
+
+**Not run here: no Verus binary was available.** Written from Verus's documentation and the `verus_builtin_macros`
+source. Try it on a branch first.
+
+1. Put the proofs inside `verus! { ... }` (or mark each item `#[verus_verify]` in attribute mode). An item outside
+   both is not verified, and the statement tie refuses it.
+2. Write the contract's statement from `proof fn` (or `fn`) up to the body's `{`, with its `requires` and
+   `ensures`.
+3. Check the crate root, naming it in the command. Modules it declares are read through it:
+
+   ```bash
+   harness run --target C2.p --engine verus --proof-file src/lib.rs --proof-file src/proofs.rs -- verus src/lib.rs --crate-type=lib
+   ```
+
+   `src/proofs.rs` is not an argument here, so `run` refuses it. Use the crate build instead, which reaches every
+   file of the crate: `harness run --target C2.p --engine verus --proof-file src -- cargo verus build`.
+4. The record marks a file reached only through the crate as `package`: a module the crate does not declare is not
+   checked. Prefer naming files.
+
 ## Which lane for which claim
 
 1. **Pure rules over data** (intervals, permissions, pricing, state machines): prove on a model in Lean 4 or Bend,

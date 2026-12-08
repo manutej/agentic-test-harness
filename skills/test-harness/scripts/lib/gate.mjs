@@ -65,6 +65,17 @@ import { DEPTHS, ENGINES, EXIT, SCOPES } from "./taxonomy.mjs";
  */
 
 /**
+ * PF6: what Lean's #print axioms said, as recorded.
+ * @param {Record<string, unknown>} p
+ * @returns {{ checked: boolean, list: string[], extra: string[] }}
+ */
+function axiomsOf(p) {
+  const a = /** @type {any} */ (p.axioms);
+  if (!a || !Array.isArray(a.list) || !Array.isArray(a.extra)) return { checked: false, list: [], extra: [] };
+  return { checked: true, list: a.list.map(String), extra: a.extra.map(String) };
+}
+
+/**
  * PF2: the first proof file whose content now differs from what was scanned, or "" when all match or nothing was read.
  * @param {Record<string, unknown>} p the record's proof part
  * @param {Record<string, string | null> | undefined} now
@@ -412,9 +423,10 @@ export function decide(input) {
       else if (forbidden === null) put({ ...base, status: "fail", detail: "the proof source was not scanned for unproven assumptions" });
       else if (forbidden.length > 0) put({ ...base, status: "fail", detail: `the proof rests on ${forbidden.join(", ")}: that is a hole, not a proof` });
       else if (p.scan_list_sha256 !== scanListHash(String(p.engine), config.proof?.forbid?.[String(p.engine)] ?? [])) put({ ...base, status: "fail", detail: "scanned with another marker list than the one in force now (the built-in list or proof.forbid in config.json changed since): run the checker and record again" });
+      else if (axiomsOf(p).extra.length) put({ ...base, status: "fail", detail: `Lean's #print axioms says the theorem rests on ${axiomsOf(p).extra.join(", ")}: that is a hole, not a proof` });
       else if (ENGINES[String(p.engine)] && !ENGINES[String(p.engine)].exit_means_proved && p.output_checked !== true) put({ ...base, status: "fail", detail: `for ${String(p.engine)}, exit 0 does not mean proved, and this record did not read the checker's output: record it with --output-file and --expect or --expect-all` });
       else if (changedProofFile(p, input.proofFiles)) put({ ...base, status: "fail", detail: `the proof file ${changedProofFile(p, input.proofFiles)} changed or is gone since it was scanned: run the checker and record again` });
-      else put({ ...base, status: "pass", detail: `${p.via === "run" ? "checker run by the harness" : "checker exit code TYPED IN"}, exit 0, statement present, ${Number(p.scanned ?? 0) > 0 ? "scan clean" : "NO assumption scan exists for this engine"}${waivedCount ? `, ${waivedCount} marker(s) WAIVED by a person (see the notes)` : ""} (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` });
+      else put({ ...base, status: "pass", detail: `${p.via === "run" ? "checker run by the harness" : "checker exit code TYPED IN"}, exit 0, statement present, ${Number(p.scanned ?? 0) > 0 ? "scan clean" : "NO assumption scan exists for this engine"}${p.engine === "lean4" ? (axiomsOf(p).checked ? `, axioms ${axiomsOf(p).list.join(", ") || "none"}` : ", axioms NOT checked (no #print axioms output)") : ""}${waivedCount ? `, ${waivedCount} marker(s) WAIVED by a person (see the notes)` : ""} (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` });
       continue;
     }
     put({ ...base, status: "pass", detail: "pass" });

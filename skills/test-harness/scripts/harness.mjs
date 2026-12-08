@@ -16,7 +16,7 @@ import { appendChain, containsHead, headOf, readChain, verifyChain } from "./lib
 import { KEPT_KEY, checkSignature, citationHint, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
 import { decide, flakyCases } from "./lib/gate.mjs";
 import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanListHash, scanProof, verdictOf } from "./lib/ledger.mjs";
-import { tieStatement } from "./lib/proof.mjs";
+import { leanAxioms, tieStatement } from "./lib/proof.mjs";
 import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib/packs.mjs";
 import { renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
 import { BINS, ENGINES, EXIT, ORACLES, PACK_KINDS, isOneOf } from "./lib/taxonomy.mjs";
@@ -43,7 +43,7 @@ const BOOL_FLAGS = new Set(["strict", "json", "check", "timed-out", "help", "wit
 /** Options that take exactly one value (some may be repeated). Anything else is refused: a typo must never be silently dropped. */
 const VALUE_FLAGS = new Set(["root", "as-of", "rev", "by", "format", "file", "target", "seed", "author", "tool", "tool-version", "command", "exit-code", "output-file", "expect", "expect-all", "engine", "proof-file",
   "killed", "survived", "timeout", "no-coverage", "scope", "lens", "score", "confidence", "reviewer", "note", "base-rev", "verdict", "timeout-ms", "title", "origin", "oracle", "approved-by", "bin",
-  "key", "reason", "owner", "expires", "kind", "id", "summary", "tags", "from", "pack", "out", "before", "as", "to", "killing", "marker"]);
+  "key", "reason", "owner", "expires", "kind", "id", "summary", "tags", "from", "pack", "out", "before", "as", "to", "killing", "marker", "axioms-file"]);
 
 /**
  * @param {string[]} argv
@@ -696,10 +696,27 @@ function advanceLock(root, which) {
  * @param {string[]} given
  * @returns {Array<{ path: string, sha256: string, text: string }>}
  */
-function proofSources(root, given) {
+function proofSources(root, given, engine = "") {
   if (given.length === 0) throw new Refusal("--proof-file is required at least once: the source is scanned for sorry, admit, assume and the like");
   const top = (() => { const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: root, encoding: "utf8" }); return r.status === 0 ? realOf(r.stdout.trim()) : realOf(root); })();
-  return given.map((g) => {
+  // PF6: a folder stands for the engine's source files in it, at any depth, that Git does not ignore
+  const exts = ENGINES[engine]?.extensions ?? [];
+  const expanded = given.flatMap((g) => {
+    if (!(existsSync(g) && statSync(g).isDirectory())) return [g];
+    if (exts.length === 0) throw new Refusal(`${g} is a folder, and engine ${engine || "(none)"} has no known file extensions: name each proof file`);
+    const listed = spawnSync("git", ["ls-files", "-co", "--exclude-standard", "-z", "--", "."], { cwd: g, encoding: "utf8" });
+    /** @type {string[]} */
+    const found = [];
+    if (listed.status === 0) found.push(...listed.stdout.split("\0").filter((f) => f !== "").map((f) => join(g, f)));
+    else {
+      const walk = (/** @type {string} */ d) => { for (const e of readdirSync(d, { withFileTypes: true })) { if (e.name.startsWith(".") || e.name === "target" || e.name === "node_modules") continue; const p = join(d, e.name); if (e.isDirectory()) walk(p); else found.push(p); } };
+      walk(g);
+    }
+    const files = found.filter((f) => exts.some((x) => f.toLowerCase().endsWith(x))).sort();
+    if (files.length === 0) throw new Refusal(`${g} holds no ${exts.join(" or ")} file that Git does not ignore`);
+    return files;
+  });
+  return expanded.map((g) => {
     const f = source(g);
     const real = realOf(resolve(g));
     const rel = relative(top, real);
@@ -718,7 +735,7 @@ function proofSources(root, given) {
  * @param {string} engine
  * @param {Array<{ path: string, sha256: string, text: string }>} files
  * @param {"typed" | "run"} via typed: the exit code was typed in (record); run: the harness ran the checker (run --engine)
- * @param {{ out: string | null, expect?: string, expectAll?: string, passed: boolean }} check what the checker printed and what it had to print
+ * @param {{ out: string | null, expect?: string, expectAll?: string, passed: boolean, axioms?: string | null }} check what the checker printed and what it had to print; axioms: Lean's #print axioms output, if any
  * @returns {Record<string, unknown>}
  */
 function proofOf(root, contract, target, engine, files, via, check) {
@@ -738,8 +755,12 @@ function proofOf(root, contract, target, engine, files, via, check) {
   if (!found) say(`Note: the contract's statement is not a declaration the checker elaborates in these files: ${tie.why}.`, "The gate will not accept this record: the proof must declare exactly what the contract says, in code (not a comment, a string or dead code), followed by its proof.");
   if (forbidden.length) say(`Note: the proof source contains ${forbidden.join(", ")}: that is an unproven assumption. The gate will fail this obligation.`, "If it is a false alarm (the scan could not tell a word from the construct), a person can waive that marker in that exact file: harness record --format waiver --target <id> --marker <m> --proof-file <f> --reason R --by WHO. Every gate report lists the waiver.");
   if (engine !== o.proof.engine) say(`Note: the contract names ${o.proof.engine} for ${target}, not ${engine}. The gate will fail this obligation.`);
+  // PF6: Lean's own list of what the theorem rests on, when the output holds it: imported axioms and sorryAx show here
+  const axioms = engine === "lean4" ? leanAxioms(o.proof.statement, [check.axioms ?? "", check.out ?? ""].join("\n")) : null;
+  if (engine === "lean4" && !axioms) say(`Note: no #print axioms output for the theorem was found, so an axiom in an imported file is not checked. End the proof file with #print axioms <theorem> and record its output (run --engine captures it; record takes --axioms-file).`);
+  if (axioms && axioms.extra.length) say(`Note: Lean says the theorem depends on ${axioms.extra.join(", ")}, beyond the standard three. The gate will fail this obligation.`);
   if (via === "typed") say("Note: the exit code was typed in, not observed. Every gate report lists this proof as typed in; `harness run --engine` runs the checker and records what it did.");
-  return { engine, via, statement_sha256: claimed, statement_found: found, ...(found ? {} : { statement_why: tie.why }), scanned, scan_list_sha256: scanListHash(engine, extra), forbidden, files: files.map((f, i) => ({ path: f.path, sha256: f.sha256, found: perFile[i] })), output_checked, ...(output_checked ? { expect: { line: check.expect, all: check.expectAll }, output_sha256: sha256(check.out ?? "") } : {}) };
+  return { engine, via, statement_sha256: claimed, statement_found: found, ...(found ? {} : { statement_why: tie.why }), scanned, scan_list_sha256: scanListHash(engine, extra), forbidden, files: files.map((f, i) => ({ path: f.path, sha256: f.sha256, found: perFile[i] })), output_checked, ...(axioms ? { axioms } : {}), ...(output_checked ? { expect: { line: check.expect, all: check.expectAll }, output_sha256: sha256(check.out ?? "") } : {}) };
 }
 
 /**
@@ -863,8 +884,9 @@ function cmdRecord(root, flags) {
     if (out) body.source = { path: out.path, sha256: out.sha256 };
     if (format === "proof") {
       const engine = req(flags, "engine");
-      const files = proofSources(root, many(flags, "proof-file"));
-      body.proof = proofOf(root, contract, target, engine, files, "typed", { out: out ? out.text : null, expect, expectAll, passed: verdict === "pass" });
+      const files = proofSources(root, many(flags, "proof-file"), engine);
+      const axFile = opt(flags, "axioms-file");
+      body.proof = proofOf(root, contract, target, engine, files, "typed", { out: out ? out.text : null, expect, expectAll, passed: verdict === "pass", axioms: axFile ? source(axFile).text : null });
     }
     const r = put(root, body);
     const proofBad = format === "proof" && verdict === "pass" && (() => { const p = /** @type {any} */ (body.proof); return p.forbidden.length > 0 || p.statement_found !== true || p.engine !== obs.get(target)?.proof?.engine; })();
@@ -915,7 +937,7 @@ function cmdRecord(root, flags) {
     const marker = req(flags, "marker");
     const given = many(flags, "proof-file");
     if (given.length !== 1) throw new Refusal("--proof-file names the one file the waiver is for");
-    const [f] = proofSources(root, given);
+    const [f] = proofSources(root, given, o.proof.engine);
     const found = scanProof(o.proof.engine, f.text, loadConfig(root).proof?.forbid[o.proof.engine] ?? [], f.path);
     if (!found.includes(marker)) throw new Refusal([`the scan does not find "${marker}" in ${f.path}; it finds ${found.length ? found.join(", ") : "nothing"}.`, "A waiver names a marker exactly as record printed it."]);
     const reason = req(flags, "reason");
@@ -1029,7 +1051,7 @@ function cmdRun(root, flags, rest) {
   // X15: on Windows, npm, mvn, gradlew and pytest are often .cmd shims that only cmd.exe can start; every argument is quoted for it
   // PF2: a proof run names its proof files, and each must be one the command really reads
   const engine = opt(flags, "engine");
-  const proofFiles = engine === undefined ? null : proofSources(root, many(flags, "proof-file"));
+  const proofFiles = engine === undefined ? null : proofSources(root, many(flags, "proof-file"), engine);
   if (engine === undefined && many(flags, "proof-file").length) throw new Refusal("--proof-file needs --engine: a proof run names its checker");
   const expectAll = opt(flags, "expect-all");
   if (engine === undefined && expectAll !== undefined) throw new Refusal("--expect-all is for proofs: give --engine");
@@ -1354,7 +1376,7 @@ First run
 Evidence (nothing is run unless you use \`run\`)
   record --format junit --file <xml or directory of xml> [--seed S] [--author A] [--target <id>]   (--file may repeat)
   record --format exit --target <id> --exit-code N [--output-file F] [--expect TEXT] [--timed-out]
-  record --format proof --target <id> --engine <lean4|verus|bend|dafny|kani|tla|other> --exit-code N --proof-file F [--proof-file F ...] [--output-file F --expect LINE | --expect-all LINE]
+  record --format proof --target <id> --engine <lean4|verus|bend|dafny|kani|tla|other> --exit-code N --proof-file F [--proof-file F ...] [--output-file F --expect LINE | --expect-all LINE] [--axioms-file F]   (F may be a folder: its files of that engine)
   record --format mutation-pit --file mutations.xml [--scope S]          (Java: PIT)
   record --format mutation-elements --file <json> [--scope S]            (Stryker family)
   record --format mutation-summary --killed N --survived N [--timeout N] [--no-coverage N] [--killing C1.a,C2.a] [--scope S]   (any other tool, e.g. mutmut)
