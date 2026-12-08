@@ -123,6 +123,13 @@ refused for different code, so start each run from an empty report folder (`mvn 
 obligations its name cites. The command refuses a report with no cases, a report where nothing cites an obligation,
 a report it cannot read completely, and a leading `[X9.a]` citation of an id that is not in the contract.
 
+**Retries off for the recorded run.** A test that passed only on a retry is not a clean pass. Some runners show the
+retry in the report: pytest-rerunfailures writes each attempt, and Surefire, Gradle and cargo-nextest write
+`flakyFailure` or `rerunFailure`. The harness reads such a case as passed after retry, which fails its obligation and
+is not evidence of a flake. Other runners write it as a plain pass, and nobody can tell from the report: vitest
+`retry`, Playwright `retries` and jest `jest.retryTimes`. So record a run with retries off: pytest without `--reruns`,
+`npx playwright test --retries=0`, `npx vitest run --retry=0`, jest without `jest.retryTimes`.
+
 A failing test that cites no obligation gates nothing. The command names such tests, and the gate reports them
 (under `"evidence": { "uncited_failures": "require" }`, which `init --strict` sets, they fail the gate).
 

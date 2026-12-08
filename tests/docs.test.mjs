@@ -322,3 +322,10 @@ test("X4: the showcase replays only what the CLI really does: every recorded cas
   for (const v of ["COMMIT", "REJECT", "INVALID"]) assert.ok(verdicts.has(v), `the cases show a ${v}`);
   assert.ok(now.some((c) => c.steps.some((s) => s.report === "sample")) && now.some((c) => c.steps.some((s) => s.report === "real")), "real and hand-written reports are told apart");
 });
+
+test("X4: 02-the-run.md says to record with retries off, for each runner whose report can hide a retry", () => {
+  const run = read("skills", "test-harness", "references", "02-the-run.md");
+  for (const flag of ["--reruns", "--retries=0", "--retry=0", "jest.retryTimes"]) assert.ok(run.includes(flag), flag);
+  const limits = read("skills", "test-harness", "references", "10-limits.md");
+  for (const runner of ["vitest", "Playwright", "retryTimes"]) assert.ok(limits.includes(runner), runner);
+});
