@@ -76,7 +76,9 @@ export function groupJUnit(xml, opts) {
     duration += c.time_ms;
     let label = c.classname ? `${c.classname} › ${c.name}` : c.name;
     const own = citationForms(c.name);
-    const whole = citationForms(label);
+    // EV7 (C5): a parameter id in brackets right after the name (pytest's test_x[K1], JUnit's x(int)[1]) cites nothing
+    const bare = c.name.replace(/(?<=[^\s\[\]\/>›])\[.*\]$/s, "");
+    const whole = citationForms(c.classname ? `${c.classname} › ${bare}` : bare);
     let cited = [...own.leading, ...whole.explicit.filter(plausible), ...whole.identifier.filter(plausible), ...c.claims];
     // EV10: node:test writes a describe block or a parent test as a <testsuite>; its leading citation covers the cases inside
     // that cite nothing themselves. The innermost citing suite counts, and the label names the suites from it inward.

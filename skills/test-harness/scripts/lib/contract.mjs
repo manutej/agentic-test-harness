@@ -20,10 +20,14 @@ export const KEPT_KEY = /^K\d+$/;
  * How a check names what it checks. Two spellings, because not every runner reports free-text names:
  *   bracket form     "[C1.a] overlap is symmetric"          display names, describe/it strings
  *   identifier form  test_C1_a__overlap_is_symmetric        Java and Python method names (id, then two underscores)
+ * CT4: in the identifier form the id starts a word, or follows `Test` or `test` directly: Go requires TestXxx and
+ * PHPUnit's convention is testXxx, so TestC1_a__adds and testC1_a__adds cite C1.a. A claim id is all capitals, so
+ * `Test` is never part of one.
  */
 export const CITATION = /\[([A-Z]{1,10}\d+\.[a-z0-9]+|K\d+)\]/g;
-const IDENT_OBLIGATION = /(?<![A-Za-z0-9])([A-Z]{1,10}\d+)_([a-z0-9]+)__/g;
-const IDENT_KEPT = /(?<![A-Za-z0-9])(K\d+)__/g;
+const IDENT_START = "(?:(?<![A-Za-z0-9])|(?<=(?<![A-Za-z0-9])[Tt]est))";
+const IDENT_OBLIGATION = new RegExp(`${IDENT_START}([A-Z]{1,10}\\d+)_([a-z0-9]+)__`, "g");
+const IDENT_KEPT = new RegExp(`${IDENT_START}(K\\d+)__`, "g");
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const CONTRACT_KEYS = ["format", "story", "claims", "signature"];
@@ -306,4 +310,20 @@ export function citationForms(name) {
  */
 export function statementHash(statement) {
   return hashOf(statement.replace(/\r\n/g, "\n").trim());
+}
+
+/**
+ * CT4: what to tell the author of a test whose name almost cites an obligation. A leading `Test` or `test`
+ * is a prefix the runner wants, not part of the id: `Test` and `test` glued to the id are kept in the suggested spelling.
+ * @param {string} name a test name that cites nothing
+ * @param {Set<string>} known obligation ids and live kept keys
+ * @returns {string} the hint, or "" when the name does not look like a citation
+ */
+export function citationHint(name, known) {
+  const near = /(?<![A-Za-z0-9])((?:[Tt]est)?)([A-Za-z]{1,10}\d+)_([a-z0-9]+)_/.exec(name);
+  if (!near) return "";
+  const [, prefix, id, suffix] = near;
+  if (id !== id.toUpperCase()) return `the id must be in capitals: ${prefix}${id.toUpperCase()}_${suffix}__`;
+  if (!name.includes(`${prefix}${id}_${suffix}__`)) return `two underscores after the id: ${prefix}${id}_${suffix}__`;
+  return known.has(`${id}.${suffix}`) ? "" : `${id}.${suffix} is not in the contract`;
 }

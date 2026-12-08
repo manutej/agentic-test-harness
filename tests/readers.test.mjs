@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { citationHint } from "../skills/test-harness/scripts/lib/contract.mjs";
 import { parseJUnit } from "../skills/test-harness/scripts/lib/junit.mjs";
 import { groupJUnit, verdictOf } from "../skills/test-harness/scripts/lib/ledger.mjs";
 import { decide, flakyCases } from "../skills/test-harness/scripts/lib/gate.mjs";
@@ -141,4 +142,30 @@ test("JU10 end to end: a rerun that always fails cannot be quarantined, and a fl
   assert.match(r2.out, /C2\.a\s+FAIL/);
   assert.match(r2.out, /passed after retry/);
   assert.equal(cli(root2, ["gate", "--as-of", "2026-12-08"]).code, 2);
+});
+
+test("EV7 a parameter id in brackets right after the test name cites nothing, even when it is a live id (C5)", () => {
+  const k = new Set(["C1.a", "C2.a", "K1"]);
+  const g = groupJUnit('<testsuite><testcase classname="t" name="test_C1_a__books_room[K1]"/><testcase classname="t" name="test_C1_a__books_room[C2.a]"/><testcase classname="t" name="C1_a__x(int)[C2.a]"/></testsuite>', { known: k });
+  assert.deepEqual([...g.byTarget.keys()], ["C1.a"]);
+  assert.equal((g.byTarget.get("C1.a") ?? []).length, 3);
+  // a citation written in free text, after a space, still counts; so does a leading one
+  const free = groupJUnit('<testsuite><testcase classname="t" name="adds [C2.a]"/><testcase classname="t" name="[K1]"/></testsuite>', { known: k });
+  assert.deepEqual([...free.byTarget.keys()].sort(), ["C2.a", "K1"]);
+});
+
+test("CT4 Go's TestC1_a__ and PHPUnit's testC1_a__ cite C1.a; the hint for a near miss is right (X-7)", () => {
+  const go = groupJUnit(fixture("go-junit-report.handwritten.xml"), { known });
+  assert.deepEqual((go.byTarget.get("C1.a") ?? []).map((c) => c.name).sort(), ["example.com/calc › TestC1_a__adds", "example.com/calc › Test_C1_a__adds_underscore"]);
+  assert.equal(verdictOf(go.byTarget.get("C3.a") ?? []), "skipped");
+  const php = groupJUnit(fixture("phpunit.handwritten.xml"), { known });
+  assert.ok((php.byTarget.get("C1.a") ?? []).some((c) => c.name === "CalcTest › testC1_a__adds"));
+  assert.deepEqual(php.uncited, []);
+  assert.deepEqual(groupJUnit('<testsuite><testcase classname="t" name="contestC1_a__x"/></testsuite>', { known }).uncited.length, 1, "only Test or test right before the id");
+  assert.equal(citationHint("TestC9_z__adds", known), "C9.z is not in the contract");
+  assert.equal(citationHint("Testc1_a__adds", known), "the id must be in capitals: TestC1_a__");
+  assert.equal(citationHint("testc1_a__adds", known), "the id must be in capitals: testC1_a__");
+  assert.equal(citationHint("test_c1_a__adds", known), "the id must be in capitals: C1_a__");
+  assert.equal(citationHint("TestC1_a_adds", known), "two underscores after the id: TestC1_a__");
+  assert.equal(citationHint("TestSub", known), "");
 });

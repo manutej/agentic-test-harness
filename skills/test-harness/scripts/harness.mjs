@@ -13,7 +13,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { hashOf, sha256 } from "./lib/canon.mjs";
 import { appendChain, containsHead, headOf, readChain, verifyChain } from "./lib/chain.mjs";
-import { KEPT_KEY, checkSignature, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
+import { KEPT_KEY, checkSignature, citationHint, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
 import { decide, flakyCases } from "./lib/gate.mjs";
 import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanProof, statementInSources, verdictOf } from "./lib/ledger.mjs";
 import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib/packs.mjs";
@@ -671,9 +671,8 @@ function cmdRecord(root, flags) {
     put(root, { kind: "uncited", rev, source_key: `${tool.name}:${srcs.map((x) => x.path).join("|")}`, total: g.uncited.length, failed: uncitedFailed.length, names: uncitedFailed.slice(0, 20).map((c) => c.name) });
     for (const [target] of g.byTarget) if (obs.get(target)?.depth === "generated" && seed === "") say(`  note: ${target} is a generated check and no --seed was given. The gate will not count it: pass the seed the run used (pytest --hypothesis-seed=N, jqwik @Property(seed = "N")).`);
     if (g.uncited.length) say(`${g.uncited.length} case(s) cite no obligation and were not recorded as evidence:`, ...g.uncited.slice(0, 8).map((c) => {
-      const near = /(?<![A-Za-z0-9])([A-Za-z]{1,10}\d+)_([a-z0-9]+)_/.exec(c.name);
-      const why = !near ? "" : near[1] !== near[1].toUpperCase() ? `   <- the id must be in capitals: ${near[1].toUpperCase()}_${near[2]}__` : !c.name.includes(`${near[1]}_${near[2]}__`) ? `   <- two underscores after the id: ${near[1]}_${near[2]}__` : `   <- ${near[1]}.${near[2]} is not in the contract`;
-      return `    ${c.name}${why}`;
+      const hint = citationHint(c.name, known);
+      return `    ${c.name}${hint ? `   <- ${hint}` : ""}`;
     }), ...(g.uncited.length > 8 ? [`    ... and ${g.uncited.length - 8} more`] : []));
     if (uncitedFailed.length) say(`  ${uncitedFailed.length} of them FAILED or errored:`, ...uncitedFailed.slice(0, 10).map((c) => `    ${c.name}`));
     return EXIT.commit;

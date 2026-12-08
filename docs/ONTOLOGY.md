@@ -24,7 +24,7 @@ Harness                                   global laws G1-G7
 ├── Contract                              what must be true, and who agreed
 │   ├── validation                        V0-V16
 │   ├── signature                         SG1-SG3
-│   └── citation                          CT1-CT3
+│   └── citation                          CT1-CT4
 ├── Evidence                              what the tools printed
 │   ├── canonical form                    CAN1-CAN5
 │   ├── chain                             CH1-CH8
@@ -94,6 +94,7 @@ Harness                                   global laws G1-G7
 | CT1 | Bracket (`[C1.a]`) and identifier (`C1_a__`) citations are both read. | example | `tests/contract.test.mjs` |
 | CT2 | Ordinary names cite nothing. | example | `tests/contract.test.mjs` |
 | CT3 | The two citation forms are told apart. | example | `tests/contract.test.mjs` |
+| CT4 | In the identifier form the id starts a word or follows `Test` or `test` directly (Go `TestC1_a__`, PHPUnit `testC1_a__`); the hint for a near miss keeps that prefix and is never "TESTC1". | example | `tests/readers.test.mjs` |
 
 ## Evidence
 
@@ -128,7 +129,7 @@ Harness                                   global laws G1-G7
 | EV4 | A forced target takes every case in the report. | example | `tests/ledger.test.mjs` |
 | EV5 | Only a killed mutant is a kill; timeouts and uncovered mutants count against the score. | example | `tests/ledger.test.mjs` |
 | EV6 | A proof source that skips the work is caught, per engine. | example | `tests/ledger.test.mjs` |
-| EV7 | A leading bracket citation is always deliberate; any other spelling counts only when its claim exists, so parameter ids and ordinary names are left alone. A retired kept key is dropped quietly. | example | `tests/ledger.test.mjs` |
+| EV7 | A leading bracket citation is always deliberate; any other spelling counts only when its claim exists, so parameter ids and ordinary names are left alone. A bracket right after the test name (pytest `test_x[K1]`, JUnit `x(int)[1]`) is a parameter id and cites nothing, even when it is a live id. A retired kept key is dropped quietly. | example | `tests/ledger.test.mjs` |
 | EV10 | A leading bracket citation on a suite (a node:test `describe` or parent test, written as `<testsuite>`) reaches the cases inside it that cite nothing themselves; the innermost citing suite counts, and the case is labelled with the suites from it inward (real node:test output). | example | `tests/readers.test.mjs` |
 | EV8 | The revision is a fingerprint of content, not history (stale evidence names the top-level entries that changed since it was recorded): it moves when a file outside `.harness/` (or outside another package's harness files) is edited, added or deleted (also one Git was told to stop watching, and a source file in a submodule, whose ignored output does not count); it does not move on staging, committing, or a clean checkout of the same content; a Git failure is an error, never a clean tree. | example | `tests/ledger.test.mjs` |
 | EV9 | A proof record is tied to its statement only when the statement's text is in the proof source. | example | `tests/ledger.test.mjs` |

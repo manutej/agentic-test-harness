@@ -162,6 +162,7 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | X-2 | node:test put a `describe` or parent test's citation on a `<testsuite>` the reader ignored; a failure inside counted as uncited and the gate committed | P1 | fixed (EV10: a leading citation on a suite reaches the uncited cases inside it; SKILL.md step 4) |
 | X-3 | pytest-rerunfailures wrote failed attempts as passes: a flake read as two passes, and a steady failure as flake evidence that a quarantine accepted | P1 | fixed (JU10: one case per name in one report, passed after retry is a fail; Q3: flake evidence only across records, never from a retry; decision 6) |
 | X-4 | vitest, Playwright and jest write a test that passed on retry as a plain pass, and nothing said so | P2 | fixed in the documentation: the report cannot show it. `02-the-run.md` says to record with retries off, per runner; `10-limits.md` names the runners; a docs test holds both |
+| C5, X-7 | A pytest parameter id such as `[K1]` counted as a citation; Go's `TestC1_a__` and PHPUnit's `testC1_a__` did not, and the hint said "TESTC1" | P2 | fixed (EV7: a bracket right after the name is a parameter id; CT4: `Test`/`test` before the id; the hint keeps the prefix; SKILL.md step 4 gives Go and PHPUnit names) |
 
 ## What no reviewer could check
 
