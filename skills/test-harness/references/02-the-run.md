@@ -143,9 +143,11 @@ harness run --target C3.a --expect "0 errors" --timeout-ms 600000 -- mypy src/
 # a result you already have
 harness record --format exit --target C3.a --exit-code 0 --output-file mypy.txt --expect "Success"
 
-# a proof (see 06-proof-lanes.md): the harness runs the checker, which must read each proof file
-harness run --target C1.p --engine lean4 --proof-file Proofs/NoOverlap.lean -- lake env lean Proofs/NoOverlap.lean
-# a checker run you already have: the exit code is typed in, and every gate report says so
+# a proof (see 06-proof-lanes.md): the harness runs the engine's own checker, which must read each proof file;
+# for Lean 4 it then asks Lean what the theorem means
+harness run --target C1.p --engine lean4 --proof-file Proofs/NoOverlap.lean -- lake build
+# a checker run you already have: the exit code is typed in, so it counts only if a person set
+# proof.require_run to false in config.json, and every gate report then says so
 harness record --format proof --target C1.p --engine lean4 --exit-code $? --proof-file Proofs/NoOverlap.lean
 
 # a person's judgement, for a policy obligation (needs a terminal: an agent cannot record it)

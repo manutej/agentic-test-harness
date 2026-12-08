@@ -72,7 +72,7 @@ export const GUIDE = {
     policy: { is: "A human judgement recorded against the claim, such as an exploratory session or a design review.", pass: "A named person looked and agreed.", blind: "Whatever that person did not look at." },
     example: { is: "One input, one expected result.", pass: "This case works.", blind: "Every input nobody wrote down." },
     generated: { is: "A rule checked on many generated inputs, with the seed recorded. Property-based, metamorphic and fuzz tests.", pass: "No sampled input broke the rule. A failure is shrunk to the smallest case.", blind: "Inputs the generator never produced. Rules nobody stated." },
-    proven: { is: "A checker verified the rule for all inputs of a named subject, within stated bounds.", pass: "Proven for that model or code, against that statement.", blind: "A wrong or weakened statement. Everything outside the model: network, browser, LLM." },
+    proven: { is: "A checker verified the rule for all inputs of a named subject, or within stated bounds. For Lean 4, Lean itself is also asked whether the theorem means the signed statement, read with the context modules a person signed for.", pass: "Proven for that model or code, against that statement. Every other engine's pass is \"accepted by the checker, not pinned\": a person reads the proof file.", blind: "A wrong or weakened statement, and what the context modules define the words to mean. Everything outside the model: network, browser, LLM." },
   },
   rail: {
     kept: { is: "Regression. Every confirmed failure becomes a kept case and reruns on every later change, at whatever scope and depth found it.", pass: "What was fixed is still fixed.", blind: "A past that was wrong. Anything nobody kept." },
