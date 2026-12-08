@@ -479,3 +479,21 @@ test("PF9 (VP-2): run --engine starts only the engine's own checker, or nothing 
   assert.match(gate(["true", "Proofs/A.lean"])?.detail ?? "", /is not a checker of lean4/);
   assert.match(gate(undefined)?.detail ?? "", /does not say which command ran/);
 });
+
+test("PF10 (D4): a proof no checker was asked about passes only as accepted by the checker, NOT PINNED, named in every report with the files a person must read; proof.unpinned refuse fails it", () => {
+  const c = baseContract();
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "verus", subject: "code", statement: "fn f()" } });
+  const p = { engine: "verus", via: "run", command: ["verus", "src/lib.rs"], statement_sha256: statementHash("fn f()"), statement_found: true, scanned: 5, forbidden: [], files: [{ path: "src/lib.rs", sha256: "a", found: [] }], scan_list_sha256: scanListHash("verus") };
+  /** @param {any} config */
+  const gate = (config) => decide(gateInput({ contract: signed(c), config, bodies: [...greenLedger(), { kind: "result", rev: REV, target: "C1.p", verdict: "pass", format: "proof", proof: p }] }));
+  const listed = gate(lenient());
+  assert.match(listed.obligations.find((o) => o.id === "C1.p")?.detail ?? "", /accepted by the checker, NOT PINNED: it rests on a person reading src\/lib\.rs/);
+  assert.ok(listed.notes.some((n) => /^C1\.p \(verus\): NOT PINNED\..*the proof file\(s\) src\/lib\.rs in full/.test(n)));
+  assert.ok(listed.notes.some((n) => /proofs not pinned listed \(proof\.unpinned\)/.test(n)));
+  const refused = gate({ ...lenient(), proof: { forbid: {}, unpinned: "refuse" } });
+  assert.equal(refused.decision, "reject");
+  assert.match(refused.obligations.find((o) => o.id === "C1.p")?.detail ?? "", /not pinned.*proof\.unpinned is "refuse"/);
+  const root = proofProject();
+  writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { forbid: {}, unpinned: "maybe" } }));
+  assert.match(cli(root, ["check"]).err, /proof\.unpinned must be "list" or "refuse"/);
+});

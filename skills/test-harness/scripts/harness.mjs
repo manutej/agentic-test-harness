@@ -133,7 +133,7 @@ export const CONFIG_SHAPE = {
   review: { required: "leaf", min_reviewers: "leaf", tau: "leaf", weights: "map" },
   generated: { require_seed: "leaf" },
   evidence: { uncited_failures: "leaf" },
-  proof: { forbid: "map", engines: "map", other_checkers: "leaf", require_run: "leaf" },
+  proof: { forbid: "map", engines: "map", other_checkers: "leaf", require_run: "leaf", unpinned: "leaf" },
 };
 
 /**
@@ -193,7 +193,7 @@ function loadConfig(root) {
     calibration: { fail_first: raw.calibration?.fail_first ?? d.calibration.fail_first, mutation: { required: raw.calibration?.mutation?.required ?? d.calibration.mutation.required, min_score: raw.calibration?.mutation?.min_score ?? d.calibration.mutation.min_score }, min_runs: raw.calibration?.min_runs ?? 1 },
     review: { required: raw.review?.required ?? d.review.required, min_reviewers: raw.review?.min_reviewers ?? d.review.min_reviewers, tau: raw.review?.tau ?? d.review.tau, weights: raw.review?.weights ?? {} },
     generated: { require_seed: raw.generated?.require_seed ?? d.generated.require_seed },
-    proof: { forbid: raw.proof?.forbid ?? {}, ...(raw.proof?.engines !== undefined ? { engines: raw.proof.engines } : {}), ...(raw.proof?.other_checkers !== undefined ? { other_checkers: raw.proof.other_checkers } : {}), ...(raw.proof?.require_run !== undefined ? { require_run: raw.proof.require_run } : {}) },
+    proof: { forbid: raw.proof?.forbid ?? {}, ...(raw.proof?.engines !== undefined ? { engines: raw.proof.engines } : {}), ...(raw.proof?.other_checkers !== undefined ? { other_checkers: raw.proof.other_checkers } : {}), ...(raw.proof?.require_run !== undefined ? { require_run: raw.proof.require_run } : {}), ...(raw.proof?.unpinned !== undefined ? { unpinned: raw.proof.unpinned } : {}) },
     evidence: { uncited_failures: raw.evidence?.uncited_failures ?? "warn" },
   };
   const three = ["off", "warn", "require"];
@@ -220,6 +220,8 @@ function loadConfig(root) {
   if (raw.proof?.other_checkers !== undefined) bad.push(...checkerListIssues(raw.proof.other_checkers, "config.proof.other_checkers"));
   // PF8 (VP-4): true (the default) unless a person relaxes it; every report prints it
   if (raw.proof?.require_run !== undefined && typeof raw.proof.require_run !== "boolean") bad.push("config.proof.require_run must be true or false");
+  // PF10 (D4): list (the default) or refuse a proof nothing asked the checker about
+  if (raw.proof?.unpinned !== undefined && !["list", "refuse"].includes(raw.proof.unpinned)) bad.push('config.proof.unpinned must be "list" or "refuse"');
   const ENGINES = enginesOf(engineIssues.length ? undefined : c);
   // CF2 (P-6): a misspelt engine (lean for lean4) would add markers to nothing, silently
   if (!(forbid === null || typeof forbid !== "object" || Array.isArray(forbid))) for (const k of Object.keys(forbid)) if (!Object.hasOwn(ENGINES, k)) bad.push(`config.proof.forbid.${k}: ${k} is not an engine. Engines: ${Object.keys(ENGINES).join(", ")}`);

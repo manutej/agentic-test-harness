@@ -74,6 +74,14 @@ every axiom beyond the standard three is listed in the signed contract. Otherwis
 installed, say). Then a typed-in exit code counts, a Lean 4 proof counts on the text scan alone, and every gate
 report and every `gate` run says so. `harness lock --check` shows the change.
 
+## Pinned and not pinned
+
+Only Lean 4 is asked what the proof means (above). For every other engine (Verus, Kani, Dafny, TLA+, Bend, SMT,
+declared engines, `other`), and for Lean 4 when `proof.require_run` is false, a pass reads **accepted by the
+checker, NOT PINNED**: the checker accepted the file, and whether the file proves what the contract says rests on a
+person reading it. Every gate report names each such proof and its files. To fail them instead, set
+`"unpinned": "refuse"` under `proof` in `.harness/config.json` (the default is `"list"`).
+
 ## Recording
 
 Let the harness run the checker. It records the exit code it saw, the command and the hash of the output:

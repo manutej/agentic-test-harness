@@ -121,7 +121,7 @@
  * @property {{ fail_first: "off" | "warn" | "require", mutation: { required: boolean, min_score: number }, min_runs?: number }} calibration  min_runs: agreeing runs a service or product check needs at one revision
  * @property {{ required: boolean, min_reviewers: number, tau: number, weights: Record<string, number> }} review
  * @property {{ require_seed: boolean }} generated
- * @property {{ forbid: Record<string, string[]>, engines?: Record<string, any>, other_checkers?: string[], require_run?: boolean }} [proof]  extra source text to report as an unproven assumption, per engine; engines a team declares (CF3)
+ * @property {{ forbid: Record<string, string[]>, engines?: Record<string, any>, other_checkers?: string[], require_run?: boolean, unpinned?: "list" | "refuse" }} [proof]  extra source text to report as an unproven assumption, per engine; engines a team declares (CF3)
  * @property {{ uncited_failures: "off" | "warn" | "require" }} [evidence]  what to do when a test that cites no obligation fails
  */
 
