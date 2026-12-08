@@ -302,3 +302,22 @@ test("PF6 (P-8): a folder given as --proof-file stands for the engine's files in
   assert.deepEqual(rec.proof.forbidden, [], "the ignored dependency is not scanned");
   assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "other", "--exit-code", "1", "--proof-file", join(root, "Proofs")]).code, 3, "an engine with no extensions cannot take a folder");
 });
+
+test("PF3, V12 (P-9): a Bend check (real bend run-rs 0.2.38: exit 0 for Result: 1 and for Result: 0) counts only with its bound and its Result line", () => {
+  const stmt = "def check(a, b):\n  return (a + b) == (b + a)";
+  const noBound = proofProject({ engine: "bend", statement: stmt });
+  assert.equal(cli(noBound, ["check"]).code, 3, "a Bend check without bounds is refused (V12)");
+  const c = baseContract();
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "bend", subject: "model", statement: stmt, bridge: "C1.b", bounds: "a, b in 0..15" } });
+  const root = tmp();
+  writeContract(root, signed(c));
+  const src = putFile(root, "proofs/commutes.bend", proofFixture("bend/commutes.bend"));
+  const rec = (/** @type {string} */ out) => cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "bend", "--exit-code", "0", "--proof-file", src, "--output-file", putFile(root, "bend.out", proofFixture(`bend/${out}.out`)), "--expect", "Result: 1"]);
+  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "bend", "--exit-code", "0", "--proof-file", src]).code, 3, "exit 0 alone is refused");
+  assert.equal(rec("subtraction-commutes").code, 0);
+  assert.equal(gateOn(root).status, "fail", "Result: 0, exit 0");
+  assert.equal(rec("commutes").code, 0);
+  const g = gateOn(root);
+  assert.equal(g.status, "fail", "a model proof whose bridge has no evidence here");
+  assert.match(g.detail, /bridge/);
+});

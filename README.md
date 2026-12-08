@@ -39,7 +39,7 @@ Every test answers two questions. Most confusion about "the testing pyramid" com
 |---|---|---|---|
 | **`product`** the whole system through the UI | Selenium or Playwright test of a user story | crawl every reachable page | — |
 | **`service`** one deployable with its real database | API or integration test | schema-driven and stateful tests | model check of the protocol |
-| **`logic`** one function or module | unit test | property-based and metamorphic test | proof in Lean 4, Verus, Bend |
+| **`logic`** one function or module | unit test | property-based and metamorphic test | proof in Lean 4 or Verus; a bounded Bend check |
 | **`static`** nothing runs | type check, lint, scan | — | — |
 
 </details>

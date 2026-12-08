@@ -96,7 +96,7 @@ changed since it was scanned. The harness:
 |---|---|---|---|
 | Lean 4 | model | `sorry`, `admit`, `native_decide`, `decide +native`, `native := true`, `sorryAx`, `mkSorry`, any `axiom` or `unsafe` declaration, `implemented_by`, `ofReduceBool`, `ofReduceNat`, `reduceBool`, `trustCompiler`, `debug.skipKernelTC`, `include`, a `variable` with an instance binder `[...]` | `include` and instance binders add a hypothesis the theorem's text does not show. Also run `#print axioms <theorem>` and read the list. |
 | Verus | code (Rust) | `assume(...)`, `admit(...)`, `external_body`, `verifier::external`, `verifier(external...)` in any spelling, `verus_verify(external)`, `assume_specification`, `#[cfg(...)]` | SMT-backed: the solver is part of what you trust. In attribute mode an item without `#[verus_verify]` is not verified. |
-| Bend | model | nothing built in | See "Bend" below. Add your own markers (below); until you do, the gate report says no assumption scan exists. |
+| Bend | model, bounded | nothing built in | No proof mode exists in public Bend: an exhaustive check over a finite domain. See "Bend" below. Add your own markers (below); until you do, the gate report says no assumption scan exists. |
 | Dafny | code or model | `assume`, `expect`, `{:axiom}`, `{:verify false}`, `{:extern}`, `{:only}`, a lemma, method, function or predicate with no body | SMT-backed. `expect` is an assumption for the verifier; `dafny verify` accepts a body-less lemma silently. |
 | Kani | code (Rust), bounded | `assume(...)`, `any_where`, `kani::stub`, `should_panic`, `#[cfg(...)]` other than `cfg(kani)` | State the unwind bound. |
 | TLA+ / TLC | model, bounded | none scanned; the definition must be listed under `INVARIANT` or `PROPERTY` in the `.cfg` passed with `--proof-file` | Always `subject: model`; exhaustive only within the model size. |
@@ -132,6 +132,35 @@ harness record --format waiver --target C1.p --marker sorry --proof-file Proofs/
 None of these engines checks Java or Python source. For a Java or Python codebase, `proven` therefore means
 `subject: "model"`: you prove the rule on a model written in the prover's language, and a `generated` obligation
 on the real code is the bridge.
+
+## Bend: what works today, and what does not
+
+Run for real with `bend-lang` 0.2.38 and `hvm` 2.0.22 from crates.io.
+
+What is not available:
+
+1. **There is no Bend proof checker in any public release.** `bend <file> --verdict` is refused
+   ("unrecognized subcommand"); 0.2.38 has no `--verdict` option at all. Earlier versions of this guide named that
+   command; it described a build that was never published. Until one is, do not count on it.
+2. `bend check <file>` checks that the program is well formed (syntax, names, and types when the program has
+   them). It proves nothing about what the program computes.
+
+What a team can run today is an **exhaustive check over a finite domain**: a Bend program whose `main` tests the
+property on every value of a bounded domain and returns 1 only if all pass. That is a proof within the bound, like
+TLC's, and nothing beyond it.
+
+1. Write the property and the loop over the domain in one file. `main` returns 1 when every case passes.
+2. In the contract: `engine: "bend"`, `subject: "model"` with a `bridge`, and `bounds` naming the domain
+   (`"a, b in 0..15"`). `harness check` refuses a Bend proof without bounds.
+3. Run it through the harness. `bend run-rs` exits 0 whether the property held (`Result: 1`) or not
+   (`Result: 0`), so the harness refuses a Bend run without `--expect`:
+
+   ```bash
+   harness run --target C1.p --engine bend --proof-file proofs/commutes.bend --expect "Result: 1" -- bend run-rs proofs/commutes.bend
+   ```
+
+4. A person reads `main` once: the harness cannot see whether it really walks the whole domain. There is no
+   built-in assumption scan for Bend; add your own markers under `proof.forbid`.
 
 ## Recipe: a Lean 4 project
 
@@ -191,8 +220,8 @@ source. Try it on a branch first.
 
 ## Which lane for which claim
 
-1. **Pure rules over data** (intervals, permissions, pricing, state machines): prove on a model in Lean 4 or Bend,
-   bridge with a generated check on the real code.
+1. **Pure rules over data** (intervals, permissions, pricing, state machines): prove on a model in Lean 4 (for all
+   inputs) or check a Bend model exhaustively over a bounded domain; bridge with a generated check on the real code.
 2. **Rust code that must not be wrong** (parsers, arithmetic, protocol steps): Verus or Kani on the code itself.
 3. **Concurrency and protocols**: TLA+ model, bounded, with the bound written down.
 4. **Anything that touches the network, a browser or a model's output**: not provable. Use `generated` and say so.
