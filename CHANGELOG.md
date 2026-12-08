@@ -6,6 +6,11 @@ Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **form
 
 - `config.json`: an unknown or misspelt key, a section that is not an object, or a `null` value is now refused (CF1).
   A config the old version read may now be refused: the message names the key.
+- **format** `quarantine.json`: each entry now carries `added` (the day), `via` (`terminal` or `no-terminal`) and
+  `cases` (the test cases seen flaky). Older entries are refused, not migrated: a person lifts them and adds them again.
+  A quarantine sets aside those cases only; the gate re-checks the 90-day cap (Q1, Q2).
+- **format** `lock.json`: new field `quarantine_sha256`. A lock written before it counts as anchoring an empty
+  quarantine, so an existing quarantine needs `harness lock` once, after a person reads it (LK2).
 
 ## 0.1.0 — 2026-12-07
 

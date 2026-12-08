@@ -35,9 +35,10 @@ Harness                                   global laws G1-G7
 ├── Gate                                  the pure decision (holds G1-G7)
 │   └── policy judgements                 PJ1
 ├── Rails                                 kept · calibration · quarantine (decided inside the gate: G5, G6)
+│   └── quarantine                        Q1-Q2
 ├── Reuse                                 PK1-PK9
 ├── Export (to tnh)                       TN1-TN4
-└── Command line                          X1-X10, LK1, and the interface laws I1-I5
+└── Command line                          X1-X10, LK1-LK2, and the interface laws I1-I5
     └── settings (config.json)            CF1
 ```
 
@@ -133,6 +134,13 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 |---|---|---|---|
 | PJ1 | A recorded failing judgement is a veto: a later pass does not erase it, only a person's retraction does. A judgement by someone other than the judge the contract names is said in the obligation's detail and in the notes. | example | `tests/gate.test.mjs` |
 
+## Rails
+
+| Id | Law | Tier | Test |
+|---|---|---|---|
+| Q1 | A quarantine names its cases, the day it was added and how (`via`); the gate refuses one without them, one longer than 90 days from `added`, or one added after the as-of date. | example | `tests/gate.test.mjs` |
+| Q2 | A quarantine sets aside the cases the ledger shows flaky, not the obligation: a failure of any other case at this revision fails the obligation, and a listed case never seen flaky cannot be set aside. | example | `tests/gate.test.mjs` |
+
 ## Reuse
 
 | Id | Law | Tier | Test |
@@ -170,6 +178,7 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 | X8 | A command that could not be started is refused, not recorded as evidence. | example | `tests/cli.test.mjs` |
 | X9 | The same report file is refused for different code. | example | `tests/cli.test.mjs` |
 | X10 | From any folder inside the project, a command finds it by walking up to the nearest `.harness/`. `init` creates the harness at the top of the repository, wherever it is typed (`--here`: in this folder). | example | `tests/cli.test.mjs` |
+| LK2 | The lock covers `quarantine.json`: `quarantine add` and `lift` move it; any other edit is refused by the gate and is drift for `lock --check`. | example | `tests/cli.test.mjs` |
 | CF1 | Settings are a closed tree: an unknown or misspelt key, a section that is not an object, or a `null` value is refused and named, never replaced by a default. The schema closes the same sections. | example | `tests/cli.test.mjs` |
 | LK1 | Once a lock exists, every append moves its anchor: removing records afterwards leaves the lock pointing at a record that is gone. | example | `tests/cli.test.mjs` |
 
@@ -200,7 +209,7 @@ Stated the way the harness asks its users to state them.
 | HOLE-XCHECK | No second implementation cross-checks the gate (for example a Haskell `decide` run against the same ledgers). | maintainers | 2027-03-31 |
 | HOLE-JAVA | Java report readers are tested on hand-written fixtures, not real Surefire, Gradle or PIT output. The CI job `java-example` is the first real run. | maintainers | first CI run |
 | HOLE-TNH | The tnh export was checked by hand against the tnh binary (commit f569e41: `validate` accepts it; `cycle` agrees on one committing and one rejecting example). It is not checked in CI, because tnh is a private repository. | maintainers | when tnh is public |
-| HOLE-SIGN | The CLI cannot prove a person signed, retired a kept case or recorded a judgement: it refuses without a terminal, but whoever can write `.harness/` can write those records by hand. Mitigation is review of `.harness/` (CODEOWNERS) and `harness lock --check` in CI. | by design | — |
+| HOLE-SIGN | The CLI cannot prove a person signed, retired a kept case or recorded a judgement: it refuses without a terminal, but whoever can write `.harness/` can write those records by hand. Mitigation is review of `.harness/` (CODEOWNERS) and `harness lock --check` in CI, which covers the kept cases and `quarantine.json` (LK2). | by design | — |
 | HOLE-CONFIG | `config.json` is not signed. Relaxing it is reported by `lock --check` and in every gate report ("Gate settings"), not refused. | by design | — |
 | HOLE-WINDOWS | Not run on Windows. `harness run` starts commands through a shell there; this path is untested. | maintainers | first CI run |
 | HOLE-RECORD | A report is recorded as given; the CLI cannot know it came from a real run. Mitigation is recording in CI from an emptied report folder, as the shipped workflow does. | by design | — |

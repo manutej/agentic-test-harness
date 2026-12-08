@@ -21,7 +21,10 @@ import { DEPTHS, ENGINES, EXIT, SCOPES } from "./taxonomy.mjs";
 /** @typedef {import("./types.mjs").Config} Config */
 /** @typedef {import("./types.mjs").ObligationStatus} ObligationStatus */
 /** @typedef {import("./chain.mjs").ChainRecord} ChainRecord */
-/** @typedef {{ target: string, reason: string, owner: string, expires: string, via?: string }} Quarantine */
+/**
+ * Q1: a quarantine sets aside the CASES a person saw flaky, for at most 90 days from the day it was added.
+ * @typedef {{ target: string, reason: string, owner: string, expires: string, added: string, via: string, cases: string[] }} Quarantine
+ */
 
 /**
  * @typedef {Object} GateInput
@@ -76,6 +79,17 @@ function at(ledger, kind, rev) {
  * @returns {boolean}
  */
 export function hasFlakeEvidence(ledger, target) {
+  return flakyCases(ledger, target).length > 0;
+}
+
+/**
+ * The names of the test cases of this target that the ledger shows both passing and not passing at one revision.
+ * A record with no cases (an exit code) is one case named "". Sorted.
+ * @param {ChainRecord[]} ledger
+ * @param {string} target
+ * @returns {string[]}
+ */
+export function flakyCases(ledger, target) {
   /** @type {Map<string, ChainRecord[]>} */
   const byRev = new Map();
   for (const r of live(ledger)) {
@@ -83,7 +97,18 @@ export function hasFlakeEvidence(ledger, target) {
     if (r.kind !== "result" || r.target !== target || typeof r.rev !== "string" || r.rev_override === true) continue;
     byRev.set(r.rev, [...(byRev.get(r.rev) ?? []), r]);
   }
-  return [...byRev.values()].some((rs) => sameCaseDisagrees(rs));
+  const out = new Set(/** @type {string[]} */ ([]));
+  for (const rs of byRev.values()) for (const name of disagreeing(rs)) out.add(name);
+  return [...out].sort();
+}
+
+/**
+ * Every case of these records with its name and whether it passed. A record with no cases is one case named "".
+ * @param {ChainRecord} r
+ * @returns {Array<{ name: string, status: string }>}
+ */
+function casesOf(r) {
+  return Array.isArray(r.cases) && r.cases.length ? /** @type {Array<{ name: string, status: string }>} */ (r.cases) : [{ name: "", status: String(r.verdict) }];
 }
 
 /**
@@ -103,17 +128,35 @@ function live(ledger) {
  * @returns {boolean}
  */
 function sameCaseDisagrees(results) {
+  return disagreeing(results).length > 0;
+}
+
+/**
+ * The names of the cases that both passed and did not pass across these records.
+ * @param {ChainRecord[]} results
+ * @returns {string[]}
+ */
+function disagreeing(results) {
   /** @type {Map<string, Set<string>>} */
   const seen = new Map();
   for (const r of results) {
-    const cases = Array.isArray(r.cases) && r.cases.length ? /** @type {Array<{ name: string, status: string }>} */ (r.cases) : [{ name: "", status: String(r.verdict) }];
-    for (const c of cases) {
+    for (const c of casesOf(r)) {
       const s = seen.get(c.name) ?? new Set();
       s.add(c.status === "pass" ? "pass" : "other");
       seen.set(c.name, s);
     }
   }
-  return [...seen.values()].some((s) => s.size === 2);
+  return [...seen.entries()].filter(([, s]) => s.size === 2).map(([n]) => n);
+}
+
+/** @param {string} name */
+const caseLabel = (name) => (name === "" ? "(the whole check)" : name);
+
+/** @param {string} iso @param {number} days @returns {string} */
+function plusDays(iso, days) {
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }
 
 /**
@@ -203,7 +246,12 @@ export function decide(input) {
 
   /** @type {Map<string, Quarantine>} */
   const quarantined = new Map(quarantine.map((q) => [q.target, q]));
-  for (const q of quarantine) if (!known.has(q.target)) refusals.push(`quarantine names "${q.target}", which is not an obligation or a kept case`);
+  for (const q of quarantine) {
+    if (!known.has(q.target)) refusals.push(`quarantine names "${q.target}", which is not an obligation or a kept case`);
+    // Q1: the 90-day cap holds in the gate, not only in `quarantine add`: a hand-written entry cannot outlast it
+    if (q.expires > plusDays(q.added, 90)) refusals.push(`quarantine of ${q.target} runs from ${q.added} to ${q.expires}: more than 90 days. A check off for longer is a hole: a person writes it in the contract and signs it`);
+    if (q.added > asOf) refusals.push(`quarantine of ${q.target} says it was added on ${q.added}, after ${asOf}`);
+  }
 
   // determinism: a service or product check that ran once has not shown it gives the same answer twice
   const minRuns = Math.max(1, Math.floor(Number(config.calibration.min_runs ?? 1)));
@@ -242,10 +290,19 @@ export function decide(input) {
     }
     const q = quarantined.get(o.id);
     if (q) {
+      // Q2: the quarantine sets aside the cases seen flaky, not the obligation; any other case that fails still fails
+      const flaky = new Set(flakyCases(ledger, o.id));
+      const unproven = q.cases.filter((c) => !flaky.has(c));
+      const latest = new Map(/** @type {Array<[string, string]>} */ ([]));
+      const here = byTarget.get(o.id) ?? [];
+      for (const r of unversioned ? here.slice(-1) : here) for (const c of casesOf(r)) latest.set(c.name, latest.get(c.name) === "fail" ? "fail" : c.status === "pass" ? "pass" : "fail");
+      const steady = [...latest.entries()].filter(([n, st]) => st !== "pass" && !q.cases.includes(n)).map(([n]) => caseLabel(n)).sort();
+      const setAside = [...latest.entries()].filter(([n, st]) => st !== "pass" && q.cases.includes(n)).map(([n]) => caseLabel(n)).sort();
       if (o.hard_stop) put({ ...base, status: "fail", detail: "a hard-stop obligation cannot be quarantined" });
-      else if (!hasFlakeEvidence(ledger, o.id)) put({ ...base, status: "fail", detail: "quarantined without evidence: the ledger never shows it both passing and failing at one revision" });
+      else if (unproven.length) put({ ...base, status: "fail", detail: `quarantined without evidence: the ledger never shows ${unproven.map(caseLabel).join(", ")} both passing and failing at one revision` });
       else if (q.expires < asOf) put({ ...base, status: "fail", detail: `quarantine expired on ${q.expires} (owner: ${q.owner})` });
-      else put({ ...base, status: "quarantined", detail: `quarantined until ${q.expires} (owner: ${q.owner}): ${q.reason}` });
+      else if (steady.length) put({ ...base, status: "fail", detail: `failed at this revision in case(s) the quarantine does not cover: ${steady.join(", ")}. The quarantine sets aside only ${q.cases.map(caseLabel).join(", ")}` });
+      else put({ ...base, status: "quarantined", detail: `quarantined until ${q.expires} (owner: ${q.owner}): ${q.reason}. Set aside: ${q.cases.map(caseLabel).join(", ")}${setAside.length ? `; failing at this revision: ${setAside.join(", ")}` : ""}` });
       continue;
     }
     const j = judgeResults(byTarget.get(o.id) ?? [], elsewhere.get(o.id), unversioned);
@@ -304,7 +361,7 @@ export function decide(input) {
     const key = String(k.key);
     if (retired.has(key)) continue;
     const q = quarantined.get(key);
-    if (q && hasFlakeEvidence(ledger, key) && q.expires >= asOf) { keptOut.push({ key, title: String(k.title ?? ""), status: "fail", detail: `quarantined until ${q.expires}: a kept case that is not running is not kept` }); failures.push(`${key}: kept case is quarantined`); continue; }
+    if (q && q.cases.length > 0 && q.cases.every((c) => flakyCases(ledger, key).includes(c)) && q.expires >= asOf) { keptOut.push({ key, title: String(k.title ?? ""), status: "fail", detail: `quarantined until ${q.expires}: a kept case that is not running is not kept` }); failures.push(`${key}: kept case is quarantined`); continue; }
     const j = judgeResults(byTarget.get(key) ?? [], elsewhere.get(key), unversioned);
     keptOut.push({ key, title: String(k.title ?? ""), status: j.ok ? "pass" : "fail", detail: j.detail });
     if (!j.ok) failures.push(`${key} (kept): ${j.detail}`);

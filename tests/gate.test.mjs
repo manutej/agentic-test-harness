@@ -141,12 +141,12 @@ test("G5: a retired kept case stops being required but stays in the chain; a qua
   const keptBodies = [{ kind: "kept", key: "K1", title: "t" }, { kind: "retire", key: "K1", reason: "feature removed", by: "ana" }];
   assert.equal(decide(gateInput({ keptBodies })).decision, "commit");
   const flaky = [...greenLedger(), result("K1"), result("K1", "fail")];
-  const r = decide(gateInput({ keptBodies: [keptBodies[0]], bodies: flaky, quarantine: [{ target: "K1", reason: "r", owner: "o", expires: "2027-01-01" }] }));
+  const r = decide(gateInput({ keptBodies: [keptBodies[0]], bodies: flaky, quarantine: [{ target: "K1", reason: "r", owner: "o", expires: "2027-01-01", added: "2026-12-07", via: "terminal", cases: [""] }] }));
   assert.equal(r.decision, "reject");
 });
 
 test("G6 weaker is louder: quarantine needs recorded disagreement, shows as open, and fails after expiry", () => {
-  const q = [{ target: "C2.a", reason: "timing", owner: "ana", expires: "2026-12-31" }];
+  const q = [{ target: "C2.a", reason: "timing", owner: "ana", expires: "2026-12-31", added: "2026-12-07", via: "terminal", cases: [""] }];
   const none = decide(gateInput({ quarantine: q }));
   assert.equal(none.decision, "reject", "quarantine without flake evidence is refused");
   const bodies = [...greenLedger(), result("C2.a", "fail")];
@@ -165,7 +165,7 @@ test("G6: a hard-stop obligation cannot be quarantined, and its failure halts", 
   const halted = decide(gateInput({ contract: signed(c), bodies: [result("C1.a"), result("C1.b", "pass", { seed: "1" }), result("C2.a", "fail")] }));
   assert.equal(halted.decision, "halt");
   assert.equal(halted.exit, 5);
-  const q = decide(gateInput({ contract: signed(c), bodies, quarantine: [{ target: "C2.a", reason: "r", owner: "o", expires: "2027-01-01" }] }));
+  const q = decide(gateInput({ contract: signed(c), bodies, quarantine: [{ target: "C2.a", reason: "r", owner: "o", expires: "2027-01-01", added: "2026-12-07", via: "terminal", cases: [""] }] }));
   assert.equal(q.decision, "halt");
 });
 
@@ -331,7 +331,7 @@ test("G6: results recorded outside CI, and records made with an explicit --rev, 
   assert.equal(ci.notes.some((n) => n.includes("recorded outside CI")), false);
   const junk = [result("C2.a", "pass", { rev: "junk", rev_override: true }), result("C2.a", "fail", { rev: "junk", rev_override: true })];
   assert.equal(hasFlakeEvidence(chainOf(junk), "C2.a"), false);
-  assert.equal(decide(gateInput({ bodies: [...greenLedger().slice(0, 2), result("C2.a", "fail"), ...junk], quarantine: [{ target: "C2.a", reason: "r", owner: "o", expires: "2026-12-31" }] })).decision, "reject");
+  assert.equal(decide(gateInput({ bodies: [...greenLedger().slice(0, 2), result("C2.a", "fail"), ...junk], quarantine: [{ target: "C2.a", reason: "r", owner: "o", expires: "2026-12-31", added: "2026-12-07", via: "terminal", cases: [""] }] })).decision, "reject");
 });
 
 test("proof: an engine with no assumption scan passes only with that said in the detail", () => {
@@ -347,7 +347,7 @@ test("a flake is the SAME case passing and failing; two different tests of one o
   const r = decide(gateInput({ bodies }));
   assert.match(ob(r, "C2.a")?.detail ?? "", /a failure, not a flake/);
   assert.equal(hasFlakeEvidence(chainOf(bodies), "C2.a"), false);
-  assert.equal(decide(gateInput({ bodies, quarantine: [{ target: "C2.a", reason: "r", owner: "o", expires: "2026-12-31" }] })).decision, "reject");
+  assert.equal(decide(gateInput({ bodies, quarantine: [{ target: "C2.a", reason: "r", owner: "o", expires: "2026-12-31", added: "2026-12-07", via: "terminal", cases: ["SlotsIT › C2_a__integration"] }] })).decision, "reject");
   const same = [...greenLedger().slice(0, 2), sure, result("C2.a", "fail", { cases: [{ name: "SlotsTest › C2_a__unit", status: "fail" }] })];
   assert.equal(hasFlakeEvidence(chainOf(same), "C2.a"), true);
 });
@@ -403,4 +403,32 @@ test("PJ1: a recorded failing judgement vetoes until a person retracts it; a jud
   assert.ok(other.notes.some((n) => n.includes("C1.h") && n.includes("the agent") && n.includes("Security lead (Maria)")), "named in the notes too");
   const named = decide(gateInput({ contract: s, bodies: [...greenLedger(), { ...laterPass, by: "Security lead (Maria)" }] }));
   assert.equal(named.notes.some((n) => n.includes("not the judge")), false);
+});
+
+test("Q2 (W-1): a quarantine sets aside the cases seen flaky, not the obligation: another case failing at a later revision still fails", () => {
+  const r1 = "b".repeat(40);
+  const A = "t › [C2.a] wall clock";
+  const B = "t › [C2.a] discount above 100 is refused";
+  const run = (/** @type {string} */ rev, /** @type {string} */ a, /** @type {string} */ b) => result("C2.a", a === "pass" && b === "pass" ? "pass" : "fail", { rev, cases: [{ name: A, status: a }, { name: B, status: b }] });
+  const flakyAtR1 = [run(r1, "pass", "pass"), run(r1, "fail", "pass")];
+  const q = [{ target: "C2.a", reason: "wall clock", owner: "ana", expires: "2027-01-15", added: "2026-12-07", via: "terminal", cases: [A] }];
+  const steady = decide(gateInput({ quarantine: q, bodies: [...greenLedger().slice(0, 2), ...flakyAtR1, run(REV, "pass", "fail")] }));
+  assert.equal(steady.decision, "reject");
+  assert.match(ob(steady, "C2.a")?.detail ?? "", /does not cover: t › \[C2\.a\] discount above 100 is refused/);
+  const onlyFlaky = decide(gateInput({ quarantine: q, bodies: [...greenLedger().slice(0, 2), ...flakyAtR1, run(REV, "fail", "pass")] }));
+  assert.equal(onlyFlaky.decision, "commit", "the case set aside may fail");
+  assert.match(ob(onlyFlaky, "C2.a")?.detail ?? "", /failing at this revision: t › \[C2\.a\] wall clock/, "and the report says it did");
+  const lie = decide(gateInput({ quarantine: [{ ...q[0], cases: [B] }], bodies: [...greenLedger().slice(0, 2), ...flakyAtR1, run(REV, "pass", "fail")] }));
+  assert.equal(lie.decision, "reject", "a case the ledger never shows flaky cannot be set aside");
+});
+
+test("Q1: the gate itself holds the 90-day cap, and refuses a quarantine dated after today", () => {
+  const bodies = [...greenLedger(), result("C2.a", "fail")];
+  const q = { target: "C2.a", reason: "timing", owner: "ana", added: "2026-12-07", via: "terminal", cases: [""] };
+  assert.equal(decide(gateInput({ bodies, quarantine: [{ ...q, expires: "2027-03-07" }] })).decision, "commit", "90 days");
+  const long = decide(gateInput({ bodies, quarantine: [{ ...q, expires: "2099-12-31" }] }));
+  assert.equal(long.decision, "invalid");
+  assert.ok(long.refusals.some((x) => x.includes("more than 90 days")));
+  assert.equal(decide(gateInput({ bodies, quarantine: [{ ...q, expires: "2027-03-08" }] })).decision, "invalid", "91 days");
+  assert.equal(decide(gateInput({ bodies, quarantine: [{ ...q, added: "2027-01-01", expires: "2027-02-01" }] })).decision, "invalid", "added after the as-of date");
 });

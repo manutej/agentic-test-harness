@@ -160,7 +160,8 @@ an agent tells you where you stand; the report says which kind it was.
 | Yesterday's report file recorded again after the code changed | refused: that exact file was recorded for other code |
 | Editing the contract after it was signed (drop a claim, lower a depth, extend a hole) | invalid |
 | Editing a line of the ledger, or deleting a kept regression case once the lock exists | invalid |
-| Calling a failing test "flaky" | refused unless the same test both passed and failed on the same code, on record; and only a person may set it aside |
+| Calling a failing test "flaky" | refused unless the same test both passed and failed on the same code, on record; only a person may set it aside, and only that test: another test of the same obligation that fails still fails |
+| A quarantine written into `quarantine.json` by hand, or longer than 90 days | invalid |
 | A proof with `sorry`, `assume` or a new axiom; a proof of some other statement | rejected |
 | A review by whoever wrote the checks (when results say who wrote them, with `--author`) | rejected |
 | Review required, and results that do not say who wrote the checks | rejected |

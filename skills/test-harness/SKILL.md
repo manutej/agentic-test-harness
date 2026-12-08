@@ -86,7 +86,8 @@ Depth is the axis the pyramid leaves out. `harness guide <word>` explains a word
    `.harness/config.json` to turn it green; if a setting is wrong for this codebase, say so and let a person change it.
 2. Zero tests, skipped tests, timeouts and crashes are not passes. A test that cannot fail is not a test.
 3. "Flaky" is a recorded fact: the same check passing and failing on the same code. Only a person may quarantine
-   it, with an owner and an expiry. It stays listed as open and fails the gate when the date passes.
+   it, with an owner and an expiry. A quarantine sets aside the cases that were seen flaky, not the obligation: any
+   other case of it that fails still fails the gate. It stays listed as open and fails the gate when the date passes.
 4. A golden file, snapshot or baseline detects change, not correctness. It needs a person's approval (`approved_by`).
 5. Repairing a broken locator may change locators and waits only. Assertions stay byte-identical.
 6. A proof is about the statement in the contract, written by a person. If the proof needs `sorry`, `assume` or a

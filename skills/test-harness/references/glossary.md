@@ -18,7 +18,7 @@
 | **Fail-first** | A new check failing on the code before the change. |
 | **Mutant** | A small planted bug. *Killed* when a check fails on it. |
 | **Flake** | A check that both passed and failed at one revision, on record. |
-| **Quarantine** | A flake a person set aside, with an owner and an expiry of at most 90 days. Listed as open in every report. It ends with `harness quarantine lift`, or fails the gate when it expires. |
+| **Quarantine** | A flake a person set aside, with an owner and an expiry of at most 90 days. Only the test cases seen flaky are set aside; another case that fails still fails the gate. Listed as open in every report. It ends with `harness quarantine lift`, or fails the gate when it expires. |
 | **Bridge** | The check that connects a proof about a model to the real code. |
 | **Candidate** | A claim an agent proposed and no person has accepted. Not gated. |
 | **Hard stop** | A claim whose failure halts the pipeline instead of rejecting the change. |

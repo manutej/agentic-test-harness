@@ -131,6 +131,7 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | C1 | A misspelt or wrong-typed setting was dropped and the lenient default applied | P1 | fixed (CF1) |
 | C2 | One report recorded twice counted as two agreeing runs | P1 | fixed (G3: runs are distinct report files; `record` says when a file is the same run) |
 | C3 | A named judge's failing judgement was erased by anyone's later pass | P1 | fixed (PJ1: a failing judgement is a veto until retracted; another judge is named every time) |
+| C4, W-1 | A quarantine hid any failure of its obligation, after code changes; a hand-written `quarantine.json` skipped the 90-day cap and the lock | P1 | fixed (Q1, Q2, LK2: cases not obligations; cap re-checked by the gate; `added`, `via` and `cases` required; the lock covers it) |
 
 ## What no reviewer could check
 

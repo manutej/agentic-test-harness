@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { hashOf, sha256 } from "./lib/canon.mjs";
 import { appendChain, containsHead, headOf, readChain, verifyChain } from "./lib/chain.mjs";
 import { KEPT_KEY, checkSignature, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
-import { decide, hasFlakeEvidence } from "./lib/gate.mjs";
+import { decide, flakyCases } from "./lib/gate.mjs";
 import { countsOf, currentRev, groupJUnit, mutationScore, readMutationElements, readPitXml, scanProof, statementInSources, verdictOf } from "./lib/ledger.mjs";
 import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib/packs.mjs";
 import { renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
@@ -280,6 +280,15 @@ function asOfOf(flags) {
 }
 
 /**
+ * quarantine.json as written, or an empty list when there is none.
+ * @param {string} file
+ * @returns {any}
+ */
+function readQuarantine(file) {
+  return existsSync(file) ? readJson(file) : [];
+}
+
+/**
  * Everything the gate needs, with every reason the inputs cannot be trusted.
  * @param {string} root
  * @param {Flags} flags
@@ -292,17 +301,19 @@ function loadAll(root, flags) {
   const refusals = [];
   const ledger = loadChain(p.ledger, "ledger", refusals);
   const kept = loadChain(p.kept, "kept", refusals);
-  /** @type {Array<{ target: string, reason: string, owner: string, expires: string, via?: string }>} */
-  let quarantine = [];
-  if (existsSync(p.quarantine)) {
-    const q = readJson(p.quarantine);
-    if (!Array.isArray(q)) refusals.push("quarantine.json must be a list");
-    else {
-      q.forEach((e, i) => {
-        if (!e || typeof e.target !== "string" || typeof e.reason !== "string" || e.reason.trim() === "" || typeof e.owner !== "string" || e.owner.trim() === "" || !isDate(e.expires)) refusals.push(`quarantine.json[${i}] needs target, reason, owner and a real expires date`);
-        else quarantine.push({ target: e.target, reason: e.reason, owner: e.owner, expires: e.expires, via: typeof e.via === "string" ? e.via : undefined });
-      });
-    }
+  /** @type {import("./lib/gate.mjs").Quarantine[]} */
+  const quarantine = [];
+  const qList = readQuarantine(p.quarantine);
+  if (!Array.isArray(qList)) refusals.push("quarantine.json must be a list");
+  else {
+    qList.forEach((e, i) => {
+      const where = `quarantine.json[${i}]${e && typeof e.target === "string" ? ` (${e.target})` : ""}`;
+      if (!e || typeof e !== "object" || typeof e.target !== "string" || typeof e.reason !== "string" || e.reason.trim() === "" || typeof e.owner !== "string" || e.owner.trim() === "" || !isDate(e.expires)) refusals.push(`${where} needs target, reason, owner and a real expires date`);
+      // Q1: an entry says when it was added, how (at a terminal or through the test switch) and which cases it sets aside.
+      // Entries written before these fields existed are refused, never migrated: a person adds them again.
+      else if (!isDate(e.added) || (e.via !== "terminal" && e.via !== "no-terminal") || !Array.isArray(e.cases) || e.cases.length === 0 || e.cases.some((/** @type {unknown} */ c) => typeof c !== "string")) refusals.push(`${where} has no added date, no via, or no list of cases: it was written by hand or by an older version. A person lifts it (harness quarantine lift --target ${String(e.target)}) and adds it again (harness quarantine add ...)`);
+      else quarantine.push({ target: e.target, reason: e.reason, owner: e.owner, expires: e.expires, added: e.added, via: e.via, cases: [...e.cases] });
+    });
   }
   /** @type {string[]} */
   const notes = [];
@@ -317,6 +328,8 @@ function loadAll(root, flags) {
         if (lock.ledger_head !== headOf(ledger) || Number(lock.ledger_len ?? 0) !== ledger.length) refusals.push(containsHead(ledger, lock.ledger_head) ? "the ledger changed without the lock following: records were added or removed outside `harness record`" : "the ledger no longer contains the record the lock anchored: it was truncated or replaced");
       } else notes.push("The lock does not anchor the ledger (it is treated as a per-run file). Evidence counts when CI records it from its own test run.");
       if (typeof lock.config_sha256 === "string" && lock.config_sha256 !== hashOf(config)) notes.push("The gate settings (config.json) changed since the last `harness lock`.");
+      // LK2: quarantine.json moves the lock only through `harness quarantine`; a lock written before it was anchored counts as an empty list
+      if (String(lock.quarantine_sha256 ?? hashOf([])) !== hashOf(qList)) refusals.push("quarantine.json changed without the lock following: it was edited outside `harness quarantine` (once a person has read the diff, run `harness lock` again)");
     }
   } else notes.push("NO LOCK: .harness/lock.json is missing, so deleting kept cases or relaxing the settings would go unnoticed. Run `harness lock` and commit it.");
   // code hidden under .harness/ would be outside the revision: nothing but the harness's own files may live there
@@ -504,7 +517,7 @@ function put(root, body) {
  * LK1: once a lock exists, each append moves its anchor, so the anchored head is always the last record.
  * A person still commits lock.json; what this adds is that removing records afterwards cannot go unnoticed.
  * @param {string} root
- * @param {"ledger" | "kept"} which
+ * @param {"ledger" | "kept" | "quarantine"} which
  */
 function advanceLock(root, which) {
   const p = paths(root);
@@ -513,6 +526,11 @@ function advanceLock(root, which) {
   let lock = null;
   try { lock = JSON.parse(readFileSync(p.lock, "utf8")); } catch { return; } // a broken lock is reported by the gate, not repaired here
   if (lock === null || typeof lock !== "object" || Array.isArray(lock)) return;
+  if (which === "quarantine") {
+    lock.quarantine_sha256 = hashOf(readQuarantine(p.quarantine));
+    writeFileSync(p.lock, JSON.stringify(lock, null, 2) + "\n");
+    return;
+  }
   if (which === "ledger" && typeof lock.ledger_head !== "string") return;
   const records = readChain(which === "ledger" ? p.ledger : p.kept).records;
   lock[`${which}_head`] = headOf(records);
@@ -790,18 +808,19 @@ function cmdKeep(root, pos, flags) {
 function cmdQuarantine(root, pos, flags) {
   const p = paths(root);
   const contract = loadContract(root);
-  /** @type {Array<Record<string, string>>} */
+  /** @type {Array<Record<string, string | string[]>>} */
   const list = existsSync(p.quarantine) ? /** @type {any} */ (readJson(p.quarantine)) : [];
   if (!Array.isArray(list)) throw new Refusal("quarantine.json must be a list");
   if ((pos[0] ?? "list") === "list") {
     if (list.length === 0) say("Nothing is quarantined.");
-    for (const q of list) say(`${q.target}  until ${q.expires}  owner ${q.owner}  ${q.reason}`);
+    for (const q of list) say(`${q.target}  until ${q.expires}  owner ${q.owner}  ${q.reason}${Array.isArray(q.cases) ? `  cases: ${q.cases.map((/** @type {string} */ c) => c || "(the whole check)").join(", ")}` : "  (no cases listed: written by an older version; lift it and add it again)"}`);
     return EXIT.commit;
   }
   if (pos[0] === "lift") {
     const target = req(flags, "target");
     if (!list.some((q) => q.target === target)) throw new Refusal(`${target} is not quarantined`);
     writeFileSync(p.quarantine, JSON.stringify(list.filter((q) => q.target !== target), null, 2) + "\n");
+    advanceLock(root, "quarantine");
     say(`${target} is no longer quarantined: it counts again from the next gate.`);
     return EXIT.commit;
   }
@@ -811,13 +830,16 @@ function cmdQuarantine(root, pos, flags) {
   const expires = req(flags, "expires");
   if (!isDate(expires) || expires < asOfOf(flags)) throw new Refusal("--expires must be a real date, YYYY-MM-DD, today or later");
   if (expires > addDays(asOfOf(flags), 90)) throw new Refusal("a quarantine lasts 90 days at most. A check that will be off for longer is a hole: write it in the contract and have a person sign it.");
-  if (!hasFlakeEvidence(readChain(p.ledger).records, target)) throw new Refusal([`the ledger never shows ${target} both passing and failing at one revision.`, "Flaky is a recorded fact, not an opinion: rerun it at the same revision and record both results first."]);
+  const cases = flakyCases(readChain(p.ledger).records, target);
+  if (cases.length === 0) throw new Refusal([`the ledger never shows ${target} both passing and failing at one revision.`, "Flaky is a recorded fact, not an opinion: rerun it at the same revision and record both results first."]);
   if (list.some((q) => q.target === target)) throw new Refusal(`${target} is already quarantined`);
   const via = personOnly("quarantining a check");
-  list.push({ target, reason: req(flags, "reason"), owner: req(flags, "owner"), expires, via });
+  // Q2: what is set aside is the cases seen flaky, not the obligation: any other case that fails still fails the gate
+  list.push({ target, reason: req(flags, "reason"), owner: req(flags, "owner"), expires, added: asOfOf(flags), via, cases });
   list.sort((a, b) => (a.target < b.target ? -1 : 1));
   writeFileSync(p.quarantine, JSON.stringify(list, null, 2) + "\n");
-  say(`${target} quarantined until ${expires}. It shows as an open hole in every gate report until then, and fails the gate after.`);
+  advanceLock(root, "quarantine");
+  say(`${target} quarantined until ${expires}. Set aside: ${cases.map((c) => c || "(the whole check)").join(", ")}.`, "It shows as open in every gate report until then, and fails the gate after. Any other case of it that fails still fails the gate.");
   return EXIT.commit;
 }
 
@@ -853,6 +875,7 @@ function cmdLock(root, flags) {
     ...(flags["with-ledger"] === true || anchorsLedger ? { ledger_head: headOf(a.ledger), ledger_len: a.ledger.length } : {}),
     kept_head: headOf(a.kept), kept_len: a.kept.length,
     config_sha256: hashOf(a.config),
+    quarantine_sha256: hashOf(readQuarantine(a.p.quarantine)),
     // the digest covers each item's file, not only the index: editing a cited pattern is a change
     packs: Object.fromEntries(a.packs.map((p) => [p.name, `${p.version}:${hashOf(p.items.map((it) => [it, (() => { try { return sha256(readFileSync(join(p.dir, it.file))); } catch { return "missing"; } })()])).slice(0, 16)}`])),
   };
@@ -879,6 +902,7 @@ function cmdLock(root, flags) {
   }
   for (const id of oldObs.keys()) drift.push(`${id} was removed`);
   if (typeof old.config_sha256 === "string" && old.config_sha256 !== now.config_sha256) drift.push("the gate settings (config.json) changed since the lock");
+  if (String(old.quarantine_sha256 ?? hashOf([])) !== now.quarantine_sha256) drift.push("quarantine.json changed since the lock");
   for (const [name, v] of Object.entries(now.packs)) if ((old.packs ?? {})[name] !== v) drift.push(`pack ${name} changed`);
   for (const name of Object.keys(old.packs ?? {})) if (!(name in now.packs)) drift.push(`pack ${name} was removed`);
   if (drift.length === 0) { say("LOCK: unchanged"); return EXIT.commit; }

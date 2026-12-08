@@ -217,6 +217,12 @@ harness lock            # write the anchor; commit it
 harness lock --check    # in CI: fail when the contract, the settings or a pack drifted since the lock
 ```
 
+A quarantine sets aside the cases that were seen flaky, not the obligation. `quarantine add` writes down which test
+cases the ledger shows both passing and failing on the same code, the day it was added and whether a terminal was
+used. Any other case of that obligation that fails still fails the gate. The gate checks the 90 days again, and the
+lock covers `quarantine.json`: an entry written by hand, or by an older version without `added`, `via` and `cases`,
+is refused. A person lifts it and adds it again.
+
 ## Strictness
 
 `.harness/config.json`:

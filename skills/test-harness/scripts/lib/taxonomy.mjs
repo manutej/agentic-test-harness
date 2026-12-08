@@ -87,7 +87,7 @@ GUIDE.idea = {
   contract: { is: "The story, its claims and their obligations, in .harness/contract.json. A person signs it.", pass: "", blind: "" },
   evidence: { is: "A recorded result for an obligation at one exact revision of the code.", pass: "", blind: "" },
   flake: { is: "A check that both passed and failed at one revision, on record. Not an opinion.", pass: "", blind: "" },
-  quarantine: { is: "A flake set aside by a person, with an owner and an expiry of at most 90 days. It stays listed as open.", pass: "", blind: "" },
+  quarantine: { is: "A flake set aside by a person, with an owner and an expiry of at most 90 days. Only the cases seen flaky are set aside: any other case that fails still fails. It stays listed as open.", pass: "", blind: "" },
   candidate: { is: "A claim an agent proposed and no person has accepted. Not gated, not signed.", pass: "", blind: "" },
   pack: { is: "A folder of reusable parts: patterns, relations, generators, operators, rubrics, adapters, lessons.", pass: "", blind: "" },
   gate: { is: "The decision: commit, reject, invalid or halt, computed from recorded facts only.", pass: "", blind: "" },

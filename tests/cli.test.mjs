@@ -233,6 +233,39 @@ test("quarantine is refused without recorded disagreement, and accepted with it"
   assert.equal(cli(root, ["quarantine", "add", "--target", "C1.a", "--reason", "r", "--owner", "o", "--expires", "9999-12-31", "--as-of", "2026-12-07"]).code, 3, "a quarantine for ever is a hole, and a hole is signed");
 });
 
+test("LK2, Q1: a quarantine written by hand is refused by the gate and is drift for the lock; one added through the CLI moves the lock", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "1"]);
+  cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "0"]);
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"]).code, 0);
+  const qfile = join(root, ".harness", "quarantine.json");
+  const add = cli(root, ["quarantine", "add", "--target", "C2.a", "--reason", "timing", "--owner", "ana", "--expires", "2026-12-31", "--as-of", "2026-12-07"], SIGN);
+  assert.equal(add.code, 0, add.err);
+  const entry = JSON.parse(readFileSync(qfile, "utf8"))[0];
+  assert.equal(entry.added, "2026-12-07");
+  assert.equal(entry.via, "no-terminal");
+  assert.deepEqual(entry.cases, [""]);
+  assert.equal(cli(root, ["lock", "--check", "--as-of", "2026-12-07"]).code, 0, "the CLI moved the lock");
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
+  writeFileSync(qfile, JSON.stringify([{ ...entry, expires: "2027-03-01" }], null, 2) + "\n");
+  const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
+  assert.equal(g.code, 3, g.out);
+  assert.match(g.out, /quarantine\.json changed without the lock following/);
+  const drift = cli(root, ["lock", "--check", "--as-of", "2026-12-07"]);
+  assert.equal(drift.code, 2);
+  assert.match(drift.out, /quarantine\.json changed since the lock/);
+  // without a lock the gate still refuses an entry the CLI did not write
+  const bare = project();
+  cli(bare, ["record", "--format", "junit", "--file", put(bare, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  writeFileSync(join(bare, ".harness", "quarantine.json"), JSON.stringify([{ target: "C2.a", reason: "r", owner: "agent", expires: "2099-12-31" }]));
+  const old = cli(bare, ["gate", "--as-of", "2026-12-07"]);
+  assert.equal(old.code, 3);
+  assert.match(old.out, /no added date, no via, or no list of cases.*quarantine lift --target C2\.a/);
+  writeFileSync(join(bare, ".harness", "quarantine.json"), JSON.stringify([{ target: "C2.a", reason: "r", owner: "agent", expires: "2099-12-31", added: "2026-12-07", via: "terminal", cases: [""] }]));
+  assert.match(cli(bare, ["gate", "--as-of", "2026-12-07"]).out, /more than 90 days/);
+});
+
 test("fail-first: a new check that passes on the base revision is refused", () => {
   const root = project();
   const passing = put(root, "base-pass.xml", JUNIT_GREEN);
