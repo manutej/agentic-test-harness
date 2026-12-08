@@ -156,6 +156,10 @@ test("PF8 with real Lean 4: a real proof counts; every file of the verification 
   const good = realLean(vp("W03_real_instance_variable.lean"), { statement: GOOD });
   assert.equal(good.status, "pass", good.detail + good.run.out + good.run.err);
   assert.match(good.detail, /Lean checked the meaning/);
+  const inst = realLean(vp("N07c_real_instance_binder.lean"), { statement: "theorem beq_or {α : Type} [BEq α] (a : α) : (a == a) = true ∨ True", theorem: "beq_or" });
+  assert.equal(inst.status, "pass", `a real proof with an anonymous instance binder: ${inst.detail}`);
+  const priv = realLean("private theorem bad (n : Nat) : n + 0 = n := rfl\n", { statement: GOOD });
+  assert.match(priv.detail, /bad is private in Proofs\.Basic/);
   const helper = { "Proofs/Helper.lean": vp("Helper.lean") };
   /** @type {Array<[string, RegExp, { statement?: string, theorem?: string, extra?: Record<string, string> }?]>} */
   const cases = [
@@ -170,6 +174,7 @@ test("PF8 with real Lean 4: a real proof counts; every file of the verification 
     ["A12_forged_axioms_line.lean", /rests on cheat/],
     ["N02_hijack_print_axioms.lean", /rests on cheat/, { extra: helper }],
     ["C01_rejected.lean", /fail/],
+    ["N03_skip_kernel_import.lean", /kernel rejects what the theorem rests on/, { extra: { "Proofs/Helper.lean": vp("N03_SkipKernelHelper.lean") } }],
   ];
   for (const [f, why, o] of cases) {
     const r = realLean(vp(f), o);

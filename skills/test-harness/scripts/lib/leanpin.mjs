@@ -9,7 +9,7 @@
  *   3. a small Lean program (PIN_PROGRAM), elaborated with only Lean's own library imported, that loads the proof
  *      module, the context modules and the statement module AS DATA (`importModules`: no macro, delaborator,
  *      instance or `initialize` block of the project runs) and prints one line: whether the theorem's type and the
- *      statement's type are the same expression (`Expr.equal`), the theorem's axioms (Lean's `CollectAxioms`), and
+ *      statement's type are the same expression up to binder names and implicit marks (`Expr.eqv`), the theorem's axioms (Lean's `CollectAxioms`), and
  *      whether every constant the theorem rests on outside Lean's own library passes the kernel again
  *      (`Environment.replay`), so a module built with `debug.skipKernelTC` does not count.
  *
@@ -81,12 +81,17 @@ def run (nonce scratch sysLib thmS proofModS ctxS pathsS : String) : IO (List (S
   if seen.contains proofMod then
     return [("error", s!"a context module imports the proof module {proofMod}: the proof module would then define what the statement means")]
   let ctxMods := (seen.toList.filter (fun m => !tool.contains m)).map (fun m => Json.str m.toString)
+  let priv := Name.mkNum (` + "`" + String.raw`_private ++ proofMod) 0 ++ thm
+  if (env.find? thm).isNone && (env.find? priv).isSome then
+    return [("error", s!"{thm} is private in {proofMod}: a private theorem cannot be named from outside its module; make it public")]
   let some ci := env.find? thm | return [("error", s!"the proof module and its imports declare no {thm}")]
   let kind := match ci with
     | .thmInfo _ => "theorem" | .axiomInfo _ => "axiom" | .defnInfo _ => "def" | .opaqueInfo _ => "opaque" | _ => "other"
   let stName := thm.getPrefix ++ ` + "`" + String.raw`_ath_statement
   let some st := env.find? stName | return [("error", "the statement module did not declare the statement")]
-  let same := ci.type.equal st.type && ci.levelParams.length == st.levelParams.length &&
+  -- alpha-equivalence: the same expression up to binder names and implicit/explicit marks, which do not change the
+  -- proposition (an anonymous instance binder's hygienic name holds its module's name)
+  let same := ci.type.eqv st.type && ci.levelParams.length == st.levelParams.length &&
     (ci.levelParams.zip st.levelParams).all (fun (a, b) => a == b)
   let (_, ax) := ((CollectAxioms.collect thm).run env).run {}
   -- every constant the theorem rests on outside Lean's own library goes through the kernel again

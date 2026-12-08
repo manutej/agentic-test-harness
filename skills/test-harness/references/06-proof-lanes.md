@@ -59,11 +59,17 @@ outside the checkout:
 3. It runs a small Lean program, elaborated with Lean's own library only. The program loads the proof module, the
    context modules and the statement as data, so no macro, printer, instance or `initialize` block of the project
    runs. It prints one line, which must appear exactly once:
-   1. whether the theorem's type is the same expression as the statement's (not the same printed text: a printer the
-      project defines can make two different types print alike);
+   1. whether the theorem's type is the same expression as the statement's, binder names and implicit or explicit
+      marks apart (not the same printed text: a printer the project defines can make two different types print
+      alike);
    2. the theorem's axioms, as Lean collects them;
    3. whether every constant the theorem rests on, outside Lean's own library, passes the kernel again. A module
       built with `debug.skipKernelTC` or a `lakefile` option does not.
+
+Write every binder in the statement. A `variable {α : Type}` in the proof file is part of the theorem's type, but
+the statement is read on its own: `theorem mem_self (a : α) : a ∈ [a]` then binds `α` to any `Sort`, and the
+types differ (the gate prints both). Write `theorem mem_self {α : Type} (a : α) : a ∈ [a]`. A private theorem
+cannot be named from outside its module: make it public.
 
 The proof counts only when the theorem is a `theorem` in `module`, the types are the same, the kernel agrees, and
 every axiom beyond the standard three is listed in the signed contract. Otherwise the gate fails it and says why
@@ -372,8 +378,9 @@ the settings, so changing one shows.
    the type of the contract's statement read with the context modules only; Lean's kernel accepted it and accepted
    again everything it rests on outside Lean's own library; it rests on no axiom beyond the standard three except
    those the contract lists. It does not promise that the context modules define the words as the claim needs: a
-   person reads them in full (they could, for example, define `=` or `+` differently), and every gate report names
-   them. Code that runs when Lake configures the package (`lakefile.lean`) and Lean itself are trusted.
+   person reads them in full (they could, for example, define `=` or `+` differently: a context module with
+   `macro_rules | \`($a = $b) => \`(True)` makes a proof of `n + 1 = n` count, by design), and every gate report
+   names them. Code that runs when Lake configures the package (`lakefile.lean`) and Lean itself are trusted.
 4. For every other engine (Verus, Kani, Dafny, TLA+, Bend, SMT, declared engines, `other`), the harness asks the
    checker nothing: it records that the checker ran and what it printed. The statement tie and the scan read the
    source as text. They catch the honest mistake and the lazy shortcut, not a determined attempt (a macro that
