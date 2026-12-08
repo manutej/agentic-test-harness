@@ -494,6 +494,34 @@ test("X4 (R-12): in the showcase every case and control is reachable by keyboard
   } finally { b.close(); }
 });
 
+test("X4 (VB-10): Back keeps focus when it becomes disabled; Home and End on the guide's tabs move between tabs without scrolling the page", { skip: !CHROME ? "no Chrome on this machine (set CHROME_BIN): the keyboard was not checked" : !(/** @type {any} */ (globalThis).WebSocket) ? "this Node has no WebSocket (Node 22 or later): the keyboard was not checked" : false }, async () => {
+  const b = await openPage(join(REPO, "docs", "index.html"));
+  assert.ok(b);
+  try {
+    assert.equal(await b.loaded(), true);
+    await b.eval(`document.getElementById("next").click(); document.getElementById("prev").focus({ preventScroll: true })`);
+    await b.key("Enter");
+    const s = await b.eval(`({ count: document.getElementById("count").textContent, disabled: document.getElementById("prev").disabled, focus: document.activeElement.id || document.activeElement.tagName })`);
+    assert.equal(s.count.replace(/ of \d+/, ""), "Step 1");
+    assert.equal(s.disabled, true);
+    assert.equal(s.focus, "next", "focus moves to Next, not to the page");
+  } finally { b.close(); }
+  const g = await openPage(join(REPO, "docs", "guide.html"));
+  assert.ok(g);
+  try {
+    assert.equal(await g.loaded(), true);
+    const tabs = `[...document.querySelectorAll('[role="tablist"]')[0].querySelectorAll('[role="tab"]')]`;
+    await g.eval(`(() => { const t = ${tabs}[0]; t.scrollIntoView({ block: "center" }); t.focus({ preventScroll: true }); })()`);
+    const y = await g.eval("scrollY");
+    await g.key("End");
+    let st = await g.eval(`(() => { const t = ${tabs}; return { sel: t.findIndex((x) => x.getAttribute("aria-selected") === "true"), focus: t.indexOf(document.activeElement), n: t.length, y: scrollY }; })()`);
+    assert.deepEqual([st.sel, st.focus, st.y], [st.n - 1, st.n - 1, y], "End selects and focuses the last tab; the page stays");
+    await g.key("Home");
+    st = await g.eval(`(() => { const t = ${tabs}; return { sel: t.findIndex((x) => x.getAttribute("aria-selected") === "true"), focus: t.indexOf(document.activeElement), y: scrollY }; })()`);
+    assert.deepEqual([st.sel, st.focus, st.y], [0, 0, y], "Home");
+  } finally { g.close(); }
+});
+
 test("X4 (R-16): a drawing or block left behind by a renamed map is named by the check, and the build removes it", () => {
   assert.deepEqual(leftovers(build()), [], "nothing left behind in this repository");
   const root = tmp();

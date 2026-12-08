@@ -29,8 +29,9 @@
     btns.forEach((b, i) => {
       b.addEventListener("click", () => pick(i, false));
       b.addEventListener("keydown", (e) => {
-        if (e.key === "ArrowRight") pick((i + 1) % btns.length, true);
-        if (e.key === "ArrowLeft") pick((i + btns.length - 1) % btns.length, true);
+        // VB-10: Home and End move between tabs too, and none of these keys scrolls the page
+        const to = { ArrowRight: (i + 1) % btns.length, ArrowLeft: (i + btns.length - 1) % btns.length, Home: 0, End: btns.length - 1 }[e.key];
+        if (to !== undefined) { e.preventDefault(); pick(to, true); }
       });
     });
     tabs.classList.add("ready");

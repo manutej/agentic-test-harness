@@ -50,6 +50,8 @@
     $("report").hidden = !S.report;
     $("report").textContent = S.report === "sample" ? "hand-written sample report" : "real pytest report";
     $("count").textContent = `Step ${st + 1} of ${C.steps.length}`;
+    // VB-10: a button about to be disabled loses focus to the page; hand it to Next first
+    if (st === 0 && document.activeElement === $("prev")) $("next").focus({ preventScroll: true });
     $("prev").disabled = st === 0;
     $("next").textContent = st === C.steps.length - 1 ? (sc === DATA.length - 1 ? "First case" : "Next case") : "Next step";
     board(S);

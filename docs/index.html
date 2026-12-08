@@ -506,8 +506,9 @@ node agentic-test-harness/tools/install.mjs --target copilot --dest /path/to/you
     btns.forEach((b, i) => {
       b.addEventListener("click", () => pick(i, false));
       b.addEventListener("keydown", (e) => {
-        if (e.key === "ArrowRight") pick((i + 1) % btns.length, true);
-        if (e.key === "ArrowLeft") pick((i + btns.length - 1) % btns.length, true);
+        // VB-10: Home and End move between tabs too, and none of these keys scrolls the page
+        const to = { ArrowRight: (i + 1) % btns.length, ArrowLeft: (i + btns.length - 1) % btns.length, Home: 0, End: btns.length - 1 }[e.key];
+        if (to !== undefined) { e.preventDefault(); pick(to, true); }
       });
     });
     tabs.classList.add("ready");
@@ -600,6 +601,8 @@ node agentic-test-harness/tools/install.mjs --target copilot --dest /path/to/you
     $("report").hidden = !S.report;
     $("report").textContent = S.report === "sample" ? "hand-written sample report" : "real pytest report";
     $("count").textContent = `Step ${st + 1} of ${C.steps.length}`;
+    // VB-10: a button about to be disabled loses focus to the page; hand it to Next first
+    if (st === 0 && document.activeElement === $("prev")) $("next").focus({ preventScroll: true });
     $("prev").disabled = st === 0;
     $("next").textContent = st === C.steps.length - 1 ? (sc === DATA.length - 1 ? "First case" : "Next case") : "Next step";
     board(S);
