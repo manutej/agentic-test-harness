@@ -19,7 +19,7 @@ import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, 
 import { leanAxioms, tieStatement } from "./lib/proof.mjs";
 import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib/packs.mjs";
 import { proofSummary, renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
-import { BINS, ENGINES, EXIT, ORACLES, PACK_KINDS, isOneOf } from "./lib/taxonomy.mjs";
+import { BINS, EXIT, ORACLES, PACK_KINDS, checkEngineDefs, enginesOf, isOneOf } from "./lib/taxonomy.mjs";
 import { exportTnh } from "./lib/tnh.mjs";
 
 /** @typedef {import("./lib/types.mjs").Contract} Contract */
@@ -132,7 +132,7 @@ export const CONFIG_SHAPE = {
   review: { required: "leaf", min_reviewers: "leaf", tau: "leaf", weights: "map" },
   generated: { require_seed: "leaf" },
   evidence: { uncited_failures: "leaf" },
-  proof: { forbid: "map" },
+  proof: { forbid: "map", engines: "map" },
 };
 
 /**
@@ -192,7 +192,7 @@ function loadConfig(root) {
     calibration: { fail_first: raw.calibration?.fail_first ?? d.calibration.fail_first, mutation: { required: raw.calibration?.mutation?.required ?? d.calibration.mutation.required, min_score: raw.calibration?.mutation?.min_score ?? d.calibration.mutation.min_score }, min_runs: raw.calibration?.min_runs ?? 1 },
     review: { required: raw.review?.required ?? d.review.required, min_reviewers: raw.review?.min_reviewers ?? d.review.min_reviewers, tau: raw.review?.tau ?? d.review.tau, weights: raw.review?.weights ?? {} },
     generated: { require_seed: raw.generated?.require_seed ?? d.generated.require_seed },
-    proof: { forbid: raw.proof?.forbid ?? {} },
+    proof: { forbid: raw.proof?.forbid ?? {}, ...(raw.proof?.engines !== undefined ? { engines: raw.proof.engines } : {}) },
     evidence: { uncited_failures: raw.evidence?.uncited_failures ?? "warn" },
   };
   const three = ["off", "warn", "require"];
@@ -212,8 +212,12 @@ function loadConfig(root) {
   if (c.review.weights === null || typeof c.review.weights !== "object" || Object.values(c.review.weights).some((w) => typeof w !== "number" || w < 0)) bad.push("config.review.weights must map lens names to non-negative numbers");
   const forbid = c.proof?.forbid;
   if (forbid === null || typeof forbid !== "object" || Array.isArray(forbid) || Object.values(forbid).some((v) => !Array.isArray(v) || v.some((t) => typeof t !== "string" || t.length < 2))) bad.push("config.proof.forbid must map an engine name to a list of strings of 2 or more characters");
+  // CF3 (P-11): engines a team declares, checked before anything uses them
+  const engineIssues = checkEngineDefs(raw.proof?.engines);
+  bad.push(...engineIssues);
+  const ENGINES = enginesOf(engineIssues.length ? undefined : c);
   // CF2 (P-6): a misspelt engine (lean for lean4) would add markers to nothing, silently
-  else for (const k of Object.keys(forbid)) if (!Object.hasOwn(ENGINES, k)) bad.push(`config.proof.forbid.${k}: ${k} is not an engine. Engines: ${Object.keys(ENGINES).join(", ")}`);
+  if (!(forbid === null || typeof forbid !== "object" || Array.isArray(forbid))) for (const k of Object.keys(forbid)) if (!Object.hasOwn(ENGINES, k)) bad.push(`config.proof.forbid.${k}: ${k} is not an engine. Engines: ${Object.keys(ENGINES).join(", ")}`);
   if (bad.length) throw new Refusal(bad);
   return c;
 }
@@ -226,7 +230,7 @@ function loadContract(root) {
   const p = paths(root);
   if (!existsSync(p.contract)) throw new Refusal([`no contract at ${p.contract}.`, "Run this from your repository (any folder inside it), or pass --root <repo>. Use `harness init` only to start a harness in a repository that has none."]);
   const doc = normaliseContract(readJson(p.contract));
-  const issues = validateContract(doc);
+  const issues = validateContract(doc, enginesOf(loadConfig(root)));
   if (issues.length) throw new Refusal(["the contract is not valid:", ...issues.map((i) => `  ${i.law} ${i.where}: ${i.message}`)]);
   return /** @type {Contract} */ (doc);
 }
@@ -700,7 +704,7 @@ function proofSources(root, given, engine = "") {
   if (given.length === 0) throw new Refusal("--proof-file is required at least once: the source is scanned for sorry, admit, assume and the like");
   const top = (() => { const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: root, encoding: "utf8" }); return r.status === 0 ? realOf(r.stdout.trim()) : realOf(root); })();
   // PF6: a folder stands for the engine's source files in it, at any depth, that Git does not ignore
-  const exts = ENGINES[engine]?.extensions ?? [];
+  const exts = enginesOf(loadConfig(root))[engine]?.extensions ?? [];
   const expanded = given.flatMap((g) => {
     if (!(existsSync(g) && statSync(g).isDirectory())) return [g];
     if (exts.length === 0) throw new Refusal(`${g} is a folder, and engine ${engine || "(none)"} has no known file extensions: name each proof file`);
@@ -741,14 +745,16 @@ function proofSources(root, given, engine = "") {
 function proofOf(root, contract, target, engine, files, via, check) {
   const o = obligationsOf(contract).find((x) => x.id === target);
   if (!o || o.depth !== "proven" || !o.proof) throw new Refusal(`${target} is not a proven obligation`);
-  if (!Object.hasOwn(ENGINES, engine)) throw new Refusal(`--engine must be one of ${Object.keys(ENGINES).join(", ")}`);
-  if (check.passed) needsOutputCheck(engine, check.expect, check.expectAll, check.out !== null);
+  const config = loadConfig(root);
+  const ENGINES = enginesOf(config);
+  if (!Object.hasOwn(ENGINES, engine)) throw new Refusal(`--engine must be one of ${Object.keys(ENGINES).join(", ")} (or one declared under proof.engines in config.json)`);
+  if (check.passed) needsOutputCheck(ENGINES, engine, check.expect, check.expectAll, check.out !== null);
   const output_checked = check.out !== null && (check.expect !== undefined || check.expectAll !== undefined);
   const claimed = statementHash(o.proof.statement);
   const tie = tieStatement(engine, o.proof.statement, files);
   const found = tie.found;
-  const extra = loadConfig(root).proof?.forbid[engine] ?? [];
-  const perFile = files.map((f) => scanProof(engine, f.text, extra, f.path));
+  const extra = config.proof?.forbid[engine] ?? [];
+  const perFile = files.map((f) => scanProof(engine, f.text, extra, f.path, ENGINES));
   const forbidden = [...new Set(perFile.flat())].sort();
   const scanned = ENGINES[engine].forbid.length + ENGINES[engine].patterns.length + extra.length;
   if (scanned === 0) say(`Note: there is no assumption scan for ${engine}. Add markers under proof.forbid in .harness/config.json; the gate report will say the scan did not exist.`);
@@ -760,22 +766,38 @@ function proofOf(root, contract, target, engine, files, via, check) {
   if (engine === "lean4" && !axioms) say(`Note: no #print axioms output for the theorem was found, so an axiom in an imported file is not checked. End the proof file with #print axioms <theorem> and record its output (run --engine captures it; record takes --axioms-file).`);
   if (axioms && axioms.extra.length) say(`Note: Lean says the theorem depends on ${axioms.extra.join(", ")}, beyond the standard three. The gate will fail this obligation.`);
   if (via === "typed") say("Note: the exit code was typed in, not observed. Every gate report lists this proof as typed in; `harness run --engine` runs the checker and records what it did.");
-  return { engine, via, statement_sha256: claimed, statement_found: found, ...(found ? {} : { statement_why: tie.why }), scanned, scan_list_sha256: scanListHash(engine, extra), forbidden, files: files.map((f, i) => ({ path: f.path, sha256: f.sha256, found: perFile[i] })), output_checked, ...(axioms ? { axioms } : {}), ...(output_checked ? { expect: { line: check.expect, all: check.expectAll }, output_sha256: sha256(check.out ?? "") } : {}) };
+  return { engine, via, statement_sha256: claimed, statement_found: found, ...(found ? {} : { statement_why: tie.why }), scanned, scan_list_sha256: scanListHash(engine, extra, ENGINES), forbidden, files: files.map((f, i) => ({ path: f.path, sha256: f.sha256, found: perFile[i] })), output_checked, ...(axioms ? { axioms } : {}), ...(output_checked ? { expect: { line: check.expect, all: check.expectAll }, output_sha256: sha256(check.out ?? "") } : {}) };
 }
 
 /**
  * PF3: where the engine's exit code does not mean "proved" (z3 exits 0 for sat), a pass needs the output and the
  * line that says proved. Refused before anything is recorded (or run).
+ * @param {Record<string, import("./lib/taxonomy.mjs").EngineDef>} table
  * @param {string} engine
  * @param {string | undefined} expect
  * @param {string | undefined} expectAll
  * @param {boolean} hasOutput
  */
-function needsOutputCheck(engine, expect, expectAll, hasOutput) {
-  const e = ENGINES[engine];
+function needsOutputCheck(table, engine, expect, expectAll, hasOutput) {
+  const e = table[engine];
   if (!e || e.exit_means_proved) return;
   if (hasOutput && (expect !== undefined || expectAll !== undefined)) return;
   throw new Refusal([`for engine ${engine}, exit 0 does not mean proved (z3, for one, exits 0 when it prints sat).`, "Give the checker's output and the line that says proved: record --output-file F --expect <line>, or --expect-all <line> when every line must say it (z3, cvc5: --expect-all unsat). With run --engine the output is captured; give --expect or --expect-all.", "Nothing was recorded."]);
+}
+
+/**
+ * CF3: the success line an engine declared in the settings requires; a different one on the command line is refused.
+ * @param {string} root
+ * @param {string} engine
+ * @param {string | undefined} given
+ * @param {"expect" | "expect_all"} key
+ * @returns {string | undefined}
+ */
+function successLine(root, engine, given, key) {
+  const fixed = enginesOf(loadConfig(root))[engine]?.[key];
+  if (fixed === undefined) return given;
+  if (given !== undefined && given !== fixed) throw new Refusal(`the settings fix the success line of ${engine} (proof.engines.${engine}.${key} = ${JSON.stringify(fixed)}); --${key.replace("_", "-")} ${JSON.stringify(given)} would replace it. Leave the option out.`);
+  return fixed;
 }
 
 /**
@@ -871,8 +893,10 @@ function cmdRecord(root, flags) {
     const code = num(flags, "exit-code");
     const outFile = opt(flags, "output-file");
     const out = outFile ? source(outFile) : null;
-    const expect = opt(flags, "expect");
-    const expectAll = opt(flags, "expect-all");
+    // CF3: an engine the settings declare brings its own success line
+    const proofEngine = format === "proof" ? req(flags, "engine") : "";
+    const expect = format === "proof" ? successLine(root, proofEngine, opt(flags, "expect"), "expect") : opt(flags, "expect");
+    const expectAll = format === "proof" ? successLine(root, proofEngine, opt(flags, "expect-all"), "expect_all") : opt(flags, "expect-all");
     if (format !== "proof" && expectAll !== undefined) throw new Refusal("--expect-all is for proofs (record --format proof, run --engine)");
     /** @type {string} */
     let verdict = flags["timed-out"] === true ? "unknown" : code === 0 ? "pass" : "fail";
@@ -938,7 +962,7 @@ function cmdRecord(root, flags) {
     const given = many(flags, "proof-file");
     if (given.length !== 1) throw new Refusal("--proof-file names the one file the waiver is for");
     const [f] = proofSources(root, given, o.proof.engine);
-    const found = scanProof(o.proof.engine, f.text, loadConfig(root).proof?.forbid[o.proof.engine] ?? [], f.path);
+    const found = scanProof(o.proof.engine, f.text, loadConfig(root).proof?.forbid[o.proof.engine] ?? [], f.path, enginesOf(loadConfig(root)));
     if (!found.includes(marker)) throw new Refusal([`the scan does not find "${marker}" in ${f.path}; it finds ${found.length ? found.join(", ") : "nothing"}.`, "A waiver names a marker exactly as record printed it."]);
     const reason = req(flags, "reason");
     const by = req(flags, "by");
@@ -1053,9 +1077,9 @@ function cmdRun(root, flags, rest) {
   const engine = opt(flags, "engine");
   const proofFiles = engine === undefined ? null : proofSources(root, many(flags, "proof-file"), engine);
   if (engine === undefined && many(flags, "proof-file").length) throw new Refusal("--proof-file needs --engine: a proof run names its checker");
-  const expectAll = opt(flags, "expect-all");
+  const expectAll = engine === undefined ? opt(flags, "expect-all") : successLine(root, engine, opt(flags, "expect-all"), "expect_all");
   if (engine === undefined && expectAll !== undefined) throw new Refusal("--expect-all is for proofs: give --engine");
-  if (engine !== undefined) needsOutputCheck(engine, opt(flags, "expect"), expectAll, true);
+  if (engine !== undefined) needsOutputCheck(enginesOf(loadConfig(root)), engine, successLine(root, engine, opt(flags, "expect"), "expect"), successLine(root, engine, expectAll, "expect_all"), true);
   /** @type {Array<{ path: string, sha256: string, named: string }>} */
   const ties = [];
   if (proofFiles) {
@@ -1074,7 +1098,7 @@ function cmdRun(root, flags, rest) {
   const timedOut = r.error !== undefined && /** @type {NodeJS.ErrnoException} */ (r.error).code === "ETIMEDOUT";
   // X8: a command that could not be started is a mistake in the command line, not evidence about the code
   if (r.error && !timedOut) throw new Refusal(`could not run "${rest[0]}": ${r.error.message}. Nothing was recorded.`);
-  const expect = opt(flags, "expect");
+  const expect = engine === undefined ? opt(flags, "expect") : successLine(root, engine, opt(flags, "expect"), "expect");
   /** @type {string} */
   let verdict = timedOut ? "unknown" : r.error ? "error" : r.status === 0 ? "pass" : "fail";
   if (verdict === "pass" && proofFiles && (expect !== undefined || expectAll !== undefined)) verdict = outputProves(out, expect, expectAll) ? "pass" : "fail";

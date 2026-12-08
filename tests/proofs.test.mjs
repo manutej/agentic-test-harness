@@ -339,3 +339,52 @@ test("X16 (P-10): signing and MAP.md show what the signature locks for a proof: 
   assert.match(map.out, /## Proofs: what the signature locks/);
   assert.match(map.out, /C1\.p\*\* engine kani, about the code, bounds: unwind 9\. statement: fn check_parse_never_panics\(\)/);
 });
+
+const ROCQ = { forbid: ["Admitted", "admit", "Axiom", "Parameter", "Conjecture", "Abort"], exit_means_proved: true, bounded: false, subjects: ["model"], extensions: [".v"] };
+
+test("CF3 (P-11): a team declares an engine in the settings, with no code change; it is checked, scanned, printed, and leaving it makes the contract invalid", () => {
+  const c = baseContract();
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "rocq", subject: "model", statement: "Theorem add_zero : forall n : nat, n + 0 = n.", bridge: "C1.b" } });
+  const root = tmp();
+  writeContract(root, signed(c));
+  const cfg = (/** @type {any} */ engines) => writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { engines } }));
+  assert.equal(cli(root, ["check"]).code, 3, "without the declaration, rocq is not an engine (V12)");
+  cfg({ rocq: ROCQ });
+  assert.equal(cli(root, ["check"]).code, 0, cli(root, ["check"]).err);
+  const f = putFile(root, "Proofs/A.v", "Theorem add_zero : forall n : nat, n + 0 = n.\nProof. Admitted.\n");
+  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "rocq", "--exit-code", "0", "--proof-file", f]).code, 0);
+  const g = gateOn(root);
+  assert.equal(g.status, "fail");
+  assert.match(g.detail, /rests on Admitted/);
+  assert.match(g.notes, /declared proof engines rocq \(markers Admitted, admit/);
+  assert.match(g.notes, /Proof engine rocq: Declared in config\.json/);
+  cfg({});
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 3, "the declaration removed: the signed contract names an unknown engine");
+});
+
+test("CF3 (P-11): a declaration cannot redefine a built-in engine, scan nothing, or leave out its success line when exit 0 does not mean proved", () => {
+  const root = proofProject();
+  /** @param {any} engines */
+  const refused = (engines) => { writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { engines } })); const r = cli(root, ["check"]); return r.code === 3 ? r.err : ""; };
+  assert.match(refused({ lean4: { ...ROCQ, forbid: [] } }), /built-in engine and cannot be redefined/);
+  assert.match(refused({ smt: { ...ROCQ, forbid: [], exit_means_proved: false, expect_all: "unsat" } }), /looks for no marker/);
+  assert.match(refused({ smt: { ...ROCQ, forbid: ["(assume"], exit_means_proved: false } }), /name the line that does/);
+  assert.match(refused({ cbmc: { ...ROCQ, patterns: [["bad", "("]] } }), /not a regular expression/);
+  assert.match(refused({ isabelle: { forbid: ["sorry"] } }), /exit_means_proved must be true or false/);
+  assert.match(refused({ isabelle: { ...ROCQ, trusted: true } }), /trusted is not a field/);
+  assert.match(refused({ "Is Abelle": ROCQ }), /lower-case/);
+  assert.equal(refused({ isabelle: { ...ROCQ, forbid: ["sorry", "oops", "axiomatization", "quick_and_dirty"] } }), "");
+});
+
+test("CF3 (P-11): a declared engine's success line is used by run and record, and a different one on the command line is refused", () => {
+  const c = baseContract();
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "smt", subject: "model", statement: "(assert (not (>= (* x x) 0)))", bridge: "C1.b" } });
+  const root = tmp();
+  writeContract(root, signed(c));
+  writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { engines: { smt: { forbid: ["(push)"], exit_means_proved: false, expect_all: "unsat", bounded: false, subjects: ["model"], extensions: [".smt2"] } } } }));
+  const src = putFile(root, "proofs/popped.smt2", proofFixture("smt/popped.smt2"));
+  const z3 = putFile(root, "z3.mjs", `process.stdout.write(${JSON.stringify(proofFixture("smt/good.out"))})`);
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "smt", "--proof-file", src, "--expect-all", "sat", "--", process.execPath, z3, "proofs/popped.smt2"]).code, 3, "the settings fix the success line");
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "smt", "--proof-file", src, "--", process.execPath, z3, "proofs/popped.smt2"]).code, 0);
+  assert.match(gateOn(root).detail, /rests on \(push\)/, "the team's marker caught the pushed scope");
+});

@@ -93,7 +93,7 @@ test("X4, I5 (C14): the gate schema ties each decision to its exit code; the rec
   for (const k of ["statement_found", "scanned", "forbidden", "statement_sha256", "engine"]) assert.ok(proof[k], k);
 });
 
-test("CF1, X4: the settings schema closes every section the loader closes, and opens only the two maps", () => {
+test("CF1, X4: the settings schema closes every section the loader closes, and opens only the maps the loader opens", () => {
   const s = json("skills", "test-harness", "schemas", "config.schema.json");
   /** @param {any} node @param {any} shape @param {string} where */
   const same = (node, shape, where) => {

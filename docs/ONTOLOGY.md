@@ -42,7 +42,7 @@ Harness                                   global laws G1-G7
 ├── Reuse                                 PK1-PK9
 ├── Export (to tnh)                       TN1-TN4
 └── Command line                          X1-X16, LK1-LK2, and the interface laws I1-I5
-    └── settings (config.json)            CF1-CF2
+    └── settings (config.json)            CF1-CF3
 ```
 
 ## Global laws
@@ -211,6 +211,7 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 | X16 | Signing shows, and `MAP.md` lists, what the signature locks for each proven obligation: its statement (the first 200 characters, white space collapsed, marked when cut), engine, subject, bounds and bridge. | example | `tests/proofs.test.mjs` |
 | CF1 | Settings are a closed tree: an unknown or misspelt key, a section that is not an object, or a `null` value is refused and named, never replaced by a default. The schema closes the same sections. | example | `tests/cli.test.mjs` |
 | CF2 | `proof.forbid` names engines only: a key that is not an engine (`lean` for `lean4`) is refused, by `check` as well as by every command that reads the settings. | example | `tests/proofs.test.mjs` |
+| CF3 | A team declares a proof engine under `proof.engines` with no code change. A declaration may not redefine a built-in engine, must look for at least one marker, must say whether exit 0 means proved and, when it does not, name the success line (which `run` and `record` then use, refusing another); every field but `patterns`, `expect`, `expect_all` and `note` is required, unknown fields and invalid regular expressions are refused. The contract's engine is valid only while declared; every report prints each declared engine whole. | example | `tests/proofs.test.mjs` |
 | LK1 | Once a lock exists, every append moves its anchor: removing records afterwards leaves the lock pointing at a record that is gone. | example | `tests/cli.test.mjs` |
 
 ## Maps

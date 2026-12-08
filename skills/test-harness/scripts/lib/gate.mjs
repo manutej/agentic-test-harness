@@ -15,7 +15,7 @@
  */
 import { checkSignature, contractHash, needsEvidence, obligationsOf, statementHash } from "./contract.mjs";
 import { mutationScore, scanListHash } from "./ledger.mjs";
-import { DEPTHS, ENGINES, EXIT, SCOPES } from "./taxonomy.mjs";
+import { DEPTHS, EXIT, SCOPES, enginesOf } from "./taxonomy.mjs";
 
 /** @typedef {import("./types.mjs").Contract} Contract */
 /** @typedef {import("./types.mjs").Config} Config */
@@ -286,6 +286,7 @@ function judgeResults(results, elsewhere, latestOnly = false, tops = null) {
  */
 export function decide(input) {
   const { contract, config, kept, quarantine, rev, asOf } = input;
+  const ENGINES = enginesOf(config); // CF3: built-in engines and those the settings declare
   const refusals = [...input.refusals];
   // RT2: a failing result of a hard-stop obligation is not taken back by a retraction: a person re-signs the contract instead
   const hardStopIds = new Set(obligationsOf(contract).filter((o) => o.hard_stop).map((o) => o.id));
@@ -422,7 +423,7 @@ export function decide(input) {
       else if (p.statement_found !== true) put({ ...base, status: "fail", detail: `the proof files do not declare the contract's statement: nothing ties this checker run to the claim${typeof p.statement_why === "string" ? ` (${p.statement_why})` : ""}` });
       else if (forbidden === null) put({ ...base, status: "fail", detail: "the proof source was not scanned for unproven assumptions" });
       else if (forbidden.length > 0) put({ ...base, status: "fail", detail: `the proof rests on ${forbidden.join(", ")}: that is a hole, not a proof` });
-      else if (p.scan_list_sha256 !== scanListHash(String(p.engine), config.proof?.forbid?.[String(p.engine)] ?? [])) put({ ...base, status: "fail", detail: "scanned with another marker list than the one in force now (the built-in list or proof.forbid in config.json changed since): run the checker and record again" });
+      else if (p.scan_list_sha256 !== scanListHash(String(p.engine), config.proof?.forbid?.[String(p.engine)] ?? [], ENGINES)) put({ ...base, status: "fail", detail: "scanned with another marker list than the one in force now (the built-in list or proof.forbid in config.json changed since): run the checker and record again" });
       else if (axiomsOf(p).extra.length) put({ ...base, status: "fail", detail: `Lean's #print axioms says the theorem rests on ${axiomsOf(p).extra.join(", ")}: that is a hole, not a proof` });
       else if (ENGINES[String(p.engine)] && !ENGINES[String(p.engine)].exit_means_proved && p.output_checked !== true) put({ ...base, status: "fail", detail: `for ${String(p.engine)}, exit 0 does not mean proved, and this record did not read the checker's output: record it with --output-file and --expect or --expect-all` });
       else if (changedProofFile(p, input.proofFiles)) put({ ...base, status: "fail", detail: `the proof file ${changedProofFile(p, input.proofFiles)} changed or is gone since it was scanned: run the checker and record again` });
@@ -558,8 +559,10 @@ export function decide(input) {
   }
   // G6: every setting is printed, so relaxing any one of them shows in the report (W-5)
   const weights = Object.entries(config.review.weights).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k} ${v}`).join(", ");
+  // CF3: an engine the settings declare is printed whole: its markers, its success line, what it proves
+  const declared = Object.entries(config.proof?.engines ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k} (markers ${[...(v.forbid ?? []), ...(v.patterns ?? []).map((/** @type {[string, string]} */ x) => `${x[0]}=/${x[1]}/`)].join(", ")}; exit 0 means proved: ${v.exit_means_proved ? "yes" : `no, expect ${v.expect_all !== undefined ? `every line ${JSON.stringify(v.expect_all)}` : JSON.stringify(v.expect)}`}; bounded: ${v.bounded ? "yes" : "no"}; subjects ${(v.subjects ?? []).join("/")}; files ${(v.extensions ?? []).join(" ")})`).join("; ");
   const forbid = Object.entries(config.proof?.forbid ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}: ${v.join(", ")}`).join("; ");
-  notes.push(`Gate settings: reuse ${config.reuse.require} · fail-first ${config.calibration.fail_first} · mutation ${config.calibration.mutation.required ? "required" : "not required"}, min score ${config.calibration.mutation.min_score} · review ${config.review.required ? "required" : "not required"}, ${config.review.min_reviewers} reviewer(s), tau ${config.review.tau}, weights ${weights || "all 1"} · seeds for generated checks ${config.generated.require_seed ? "required" : "NOT required"} · uncited failures ${uncitedMode} · runs needed for service and product checks ${minRuns} · extra proof markers ${forbid || "none"}.`);
+  notes.push(`Gate settings: reuse ${config.reuse.require} · fail-first ${config.calibration.fail_first} · mutation ${config.calibration.mutation.required ? "required" : "not required"}, min score ${config.calibration.mutation.min_score} · review ${config.review.required ? "required" : "not required"}, ${config.review.min_reviewers} reviewer(s), tau ${config.review.tau}, weights ${weights || "all 1"} · seeds for generated checks ${config.generated.require_seed ? "required" : "NOT required"} · uncited failures ${uncitedMode} · runs needed for service and product checks ${minRuns} · extra proof markers ${forbid || "none"} · declared proof engines ${declared || "none"}.`);
   if (onceOnly.length) notes.push(`Run once only: ${onceOnly.join(", ")}. One run cannot show a service or product check is deterministic; record a second run.`);
   const local = results.filter((r) => r.recorded_in_ci !== true).length;
   if (local > 0) notes.push(`${local} of ${results.length} result(s) at this revision were recorded outside CI: they are as trustworthy as whoever ran them. The gate that counts is the one CI runs from its own test run.`);

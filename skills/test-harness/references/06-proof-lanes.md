@@ -23,7 +23,7 @@ A proof is the strongest depth and the easiest to misread. Three questions decid
 }
 ```
 
-1. `engine`: `lean4`, `verus`, `bend`, `dafny`, `kani`, `tla` or `other`.
+1. `engine`: `lean4`, `verus`, `bend`, `dafny`, `kani`, `tla`, `other`, or one your settings declare (below).
 2. `subject: "model"` requires `bridge`: an `example` or `generated` obligation of the same claim that runs the
    real code. If the bridge fails, the proof stops counting.
 3. `bounds`: required for a bounded engine (Kani: the unwind depth; TLA+: the model's constants and size; Bend:
@@ -221,6 +221,40 @@ source. Try it on a branch first.
    file of the crate: `harness run --target C2.p --engine verus --proof-file src -- cargo verus build`.
 4. The record marks a file reached only through the crate as `package`: a module the crate does not declare is not
    checked. Prefer naming files.
+
+## Adding an engine (Coq/Rocq, Isabelle, CBMC, an SMT solver)
+
+Declare it in `.harness/config.json`. No code changes. The harness refuses a declaration that would weaken the lane:
+
+1. The name may not be a built-in engine. Add markers to those under `proof.forbid` instead.
+2. It must look for at least one marker (`forbid`, plain text; or `patterns`, `[name, regular expression]` pairs).
+3. Say whether exit 0 means proved. If not, name the success line: `expect` (one whole line) or `expect_all`
+   (every line). `run` and `record` then use it, and refuse a different one on the command line.
+4. Say whether it is `bounded` (the contract must then state `bounds`), which `subjects` it proves, and its file
+   `extensions` (for folders given as `--proof-file`).
+
+```json
+{
+  "format": "ath-config/v1",
+  "proof": {
+    "engines": {
+      "rocq": { "forbid": ["Admitted", "admit", "Axiom", "Parameter", "Conjecture", "Abort"], "exit_means_proved": true, "bounded": false, "subjects": ["model"], "extensions": [".v"] },
+      "isabelle": { "forbid": ["sorry", "oops", "axiomatization", "quick_and_dirty"], "exit_means_proved": true, "bounded": false, "subjects": ["model"], "extensions": [".thy"] },
+      "cbmc": { "forbid": ["__CPROVER_assume"], "exit_means_proved": true, "bounded": true, "subjects": ["code"], "extensions": [".c", ".h"] },
+      "smt": { "forbid": ["(push)"], "exit_means_proved": false, "expect_all": "unsat", "bounded": false, "subjects": ["model"], "extensions": [".smt2"] }
+    }
+  }
+}
+```
+
+These starter lists were written from each tool's documentation and **not run against the real checkers** (z3
+apart, for `smt`). For Coq/Rocq, also record `Print Assumptions <theorem>.` and expect
+`Closed under the global context`. For CBMC, run with `--unwinding-assertions` whenever you pass `--unwind`.
+
+The scan of a declared engine searches the whole text, comments included (the harness does not know its comment
+rules), so a word in a comment is flagged; a person can waive it. The statement tie checks only that the statement
+starts and ends on a whole name. Every gate report prints each declared engine in full, and `harness lock` anchors
+the settings, so changing one shows.
 
 ## Which lane for which claim
 

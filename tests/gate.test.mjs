@@ -504,7 +504,7 @@ test("G6 (W-5): every setting is printed: changing any one of them from its defa
       for (const p of here.slice(0, -1)) at = at[p];
       const now = at[k];
       const sv = /** @type {any} */ (v);
-      at[k] = sv.enum ? sv.enum.find((/** @type {unknown} */ e) => e !== now) : sv.type === "boolean" ? !now : sv.type === "integer" ? now + 1 : sv.type === "number" ? 0.5 : k === "forbid" ? { lean4: ["native_decide"] } : { "claim-coverage": 2 };
+      at[k] = sv.enum ? sv.enum.find((/** @type {unknown} */ e) => e !== now) : sv.type === "boolean" ? !now : sv.type === "integer" ? now + 1 : sv.type === "number" ? 0.5 : k === "forbid" ? { lean4: ["native_decide"] } : k === "engines" ? { rocq: { forbid: ["Admitted"], exit_means_proved: true, bounded: false, subjects: ["model"], extensions: [".v"] } } : { "claim-coverage": 2 };
       assert.notEqual(line(cfg), base, `changing config.${here.join(".")} must show in the report`);
       seen.push(here.join("."));
     }

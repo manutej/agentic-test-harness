@@ -213,10 +213,11 @@ export function mutationScore(t) {
  * @param {string} text proof source
  * @param {string[]} [extra] more text to report, from config; it adds to the built-in list and cannot shorten it
  * @param {string} [path] the file's name: a TLA+ .cfg is read with the configuration's rules
+ * @param {Record<string, import("./taxonomy.mjs").EngineDef>} [table] the engines, built-in and declared (CF3)
  * @returns {string[]} what was found; empty means the scan is clean
  */
-export function scanProof(engine, text, extra = [], path = "") {
-  const policy = ENGINES[engine] ?? ENGINES.other;
+export function scanProof(engine, text, extra = [], path = "", table = ENGINES) {
+  const policy = table[engine] ?? ENGINES.other;
   const syntax = SYNTAX_OF[engine] ?? "";
   const r = classify(syntax === "tla" && /\.cfg$/i.test(path) ? "tlacfg" : syntax, text);
   const code = r.ok ? blanked(text, r.kinds, [COMMENT]) : text;
@@ -234,10 +235,11 @@ export const SCAN_RULES = "scan/3";
  * own. A record made with another list was not scanned for what is forbidden now.
  * @param {string} engine
  * @param {string[]} [extra]
+ * @param {Record<string, import("./taxonomy.mjs").EngineDef>} [table] the engines, built-in and declared (CF3)
  * @returns {string}
  */
-export function scanListHash(engine, extra = []) {
-  const policy = ENGINES[engine] ?? ENGINES.other;
+export function scanListHash(engine, extra = [], table = ENGINES) {
+  const policy = table[engine] ?? ENGINES.other;
   return sha256(JSON.stringify([SCAN_RULES, engine, [...policy.forbid].sort(), policy.patterns, [...new Set(extra)].sort()]));
 }
 

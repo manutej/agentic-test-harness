@@ -25,6 +25,10 @@ export const SCOPE_ALIASES = /** @type {Record<string, string>} */ ({ unit: "log
 export const DEPTH_ALIASES = /** @type {Record<string, string>} */ ({ property: "generated", pbt: "generated", metamorphic: "generated", fuzz: "generated", proof: "proven", formal: "proven", fixture: "example", unit: "example" });
 
 /**
+ * @typedef {{ forbid: string[], patterns: Array<[string, string]>, note: string, exit_means_proved: boolean, bounded: boolean, extensions: string[], subjects?: string[], expect?: string, expect_all?: string, configured?: boolean }} EngineDef
+ */
+
+/**
  * Source text a proof must not contain for its engine. Finding one means the proof rests on an unproven
  * assumption, so the obligation is reported as a hole instead of a pass. Extend through a pack, never by deleting.
  * `exit_means_proved` (PF3): false when the checker exits 0 without having proved anything (z3 prints sat and exits 0),
@@ -32,7 +36,7 @@ export const DEPTH_ALIASES = /** @type {Record<string, string>} */ ({ property: 
  * `bounded` (V12): the checker explores a bounded space (Kani unwinding, TLC model size, a Bend domain); the contract states the bound.
  * `extensions` (PF6): the files a --proof-file folder stands for.
  * `forbid` are plain substrings; `patterns` are [name, regular expression source] pairs for spellings a substring misses.
- * @type {Record<string, { forbid: string[], patterns: Array<[string, string]>, note: string, exit_means_proved: boolean, bounded: boolean, extensions: string[] }>}
+ * @type {Record<string, EngineDef>}
  */
 export const ENGINES = {
   lean4: { extensions: [".lean"], bounded: false, exit_means_proved: true, forbid: [], patterns: [["sorry", "(?<![\\p{L}\\p{N}_'])sorry(?![\\p{L}\\p{N}_'])"], ["admit", "(?<![\\p{L}\\p{N}_'])admit(?![\\p{L}\\p{N}_'])"], ["native_decide", "(?<![\\p{L}\\p{N}_'])native_decide(?![\\p{L}\\p{N}_'])"], ["sorryAx", "(?<![\\p{L}\\p{N}_'])sorryAx(?![\\p{L}\\p{N}_'])"], ["mkSorry", "(?<![\\p{L}\\p{N}_'])mkSorry(?![\\p{L}\\p{N}_'])"], ["axiom", "\\baxiom\\s"], ["unsafe", "\\bunsafe\\s"], ["implemented_by", "implemented_by"], ["decide +native", "decide\\s*\\+native"], ["include", "\\binclude\\b"], ["variable [instance]", "\\bvariable\\b(?:[^\\n]|\\n(?=[ \\t\\[({⦃]))*?\\["], ["ofReduceBool", "\\bofReduce(?:Bool|Nat)\\b"], ["reduceBool", "\\breduce(?:Bool|Nat)\\b"], ["trustCompiler", "\\btrustCompiler\\b"], ["skipKernelTC", "skipKernelTC"], ["native := true", "\\bnative\\s*:=\\s*true\\b"]], note: "Any `axiom` declaration is also reported. Check `#print axioms` for the theorem." },
@@ -142,4 +146,50 @@ export function normDepth(v) {
  */
 export function isOneOf(set, v) {
   return typeof v === "string" && set.includes(v);
+}
+
+/**
+ * CF3 (P-11): the engines a team declared under proof.engines in config.json, checked. A declared engine cannot
+ * redefine a built-in one (extend those with proof.forbid), must look for at least one marker, and, when its exit
+ * code does not mean proved, must name the line that does (expect or expect_all). Every field but patterns, expect,
+ * expect_all and note is required, so nothing is left to a lenient default.
+ * @param {unknown} engines
+ * @returns {string[]} what is wrong, named
+ */
+export function checkEngineDefs(engines) {
+  /** @type {string[]} */
+  const bad = [];
+  if (engines === undefined) return bad;
+  if (engines === null || typeof engines !== "object" || Array.isArray(engines)) return ["config.proof.engines must map engine names to definitions"];
+  const KEYS = ["forbid", "patterns", "exit_means_proved", "bounded", "subjects", "extensions", "expect", "expect_all", "note"];
+  for (const [name, d] of Object.entries(engines)) {
+    const at = `config.proof.engines.${name}`;
+    if (Object.hasOwn(ENGINES, name)) { bad.push(`${at}: ${name} is a built-in engine and cannot be redefined. Add markers to it under proof.forbid.${name} instead`); continue; }
+    if (!/^[a-z][a-z0-9_-]{1,30}$/.test(name)) { bad.push(`${at}: an engine name is lower-case letters, digits, - and _`); continue; }
+    if (d === null || typeof d !== "object" || Array.isArray(d)) { bad.push(`${at} must be an object`); continue; }
+    const v = /** @type {Record<string, unknown>} */ (d);
+    for (const k of Object.keys(v)) if (!KEYS.includes(k)) bad.push(`${at}.${k} is not a field of an engine. Fields: ${KEYS.join(", ")}`);
+    const strings = (/** @type {unknown} */ x, /** @type {number} */ min) => Array.isArray(x) && x.every((t) => typeof t === "string" && t.length >= min);
+    if (!strings(v.forbid, 2)) bad.push(`${at}.forbid must be a list of strings of 2 or more characters (it may be empty when patterns has entries)`);
+    if (v.patterns !== undefined && !(Array.isArray(v.patterns) && v.patterns.every((x) => Array.isArray(x) && x.length === 2 && typeof x[0] === "string" && x[0] !== "" && typeof x[1] === "string" && x[1] !== ""))) bad.push(`${at}.patterns must be a list of [name, regular expression] pairs`);
+    else for (const [n, src] of /** @type {Array<[string, string]>} */ (v.patterns ?? [])) { try { new RegExp(src, "u"); } catch (e) { bad.push(`${at}.patterns ${n}: not a regular expression (${e instanceof Error ? e.message : String(e)})`); } }
+    if ((Array.isArray(v.forbid) ? v.forbid.length : 0) + (Array.isArray(v.patterns) ? v.patterns.length : 0) === 0) bad.push(`${at} looks for no marker: give forbid or patterns. An engine with no scan would pass any source`);
+    if (typeof v.exit_means_proved !== "boolean") bad.push(`${at}.exit_means_proved must be true or false: does exit 0 mean proved?`);
+    if (typeof v.bounded !== "boolean") bad.push(`${at}.bounded must be true or false: does it check only within a bound?`);
+    if (!(Array.isArray(v.subjects) && v.subjects.length > 0 && v.subjects.every((x) => isOneOf(PROOF_SUBJECTS, x)))) bad.push(`${at}.subjects must list "code", "model" or both`);
+    if (!(Array.isArray(v.extensions) && v.extensions.length > 0 && v.extensions.every((x) => typeof x === "string" && /^\.[A-Za-z0-9]+$/.test(x)))) bad.push(`${at}.extensions must list file extensions such as ".v"`);
+    for (const k of ["expect", "expect_all", "note"]) if (v[k] !== undefined && !(typeof v[k] === "string" && String(v[k]).trim() !== "")) bad.push(`${at}.${k} must be a non-empty string`);
+    if (v.exit_means_proved === false && v.expect === undefined && v.expect_all === undefined) bad.push(`${at}: its exit code does not mean proved, so name the line that does (expect, or expect_all when every line must say it)`);
+  }
+  return bad;
+}
+
+/**
+ * CF3: the built-in engines and the ones config.json declares (already checked by checkEngineDefs).
+ * @param {{ proof?: { engines?: Record<string, any> } } | undefined} config
+ * @returns {Record<string, EngineDef>}
+ */
+export function enginesOf(config) {
+  const declared = Object.entries(config?.proof?.engines ?? {}).filter(([k]) => !Object.hasOwn(ENGINES, k));
+  return { ...ENGINES, ...Object.fromEntries(declared.map(([k, v]) => [k, { ...v, patterns: v.patterns ?? [], note: v.note ?? `Declared in config.json (proof.engines.${k}); its markers and success line are the team's.`, configured: true }])) };
 }

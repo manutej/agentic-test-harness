@@ -295,6 +295,7 @@
           ],
           "properties": {
             "engine": {
+              "description": "The built-in engines. An engine declared under proof.engines in config.json (CF3) is valid for the harness, which reads the settings; this schema cannot, so it names only the built-in ones.",
               "enum": [
                 "lean4",
                 "verus",
