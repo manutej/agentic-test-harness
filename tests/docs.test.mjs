@@ -244,7 +244,7 @@ test("X4: the guide and its drawings are built from the repository, are not stal
     assert.ok(existsSync(join(REPO, rel)), `${rel} is missing: run npm run docs`);
     assert.equal(read(rel).replace(/\r\n/g, "\n"), text, `${rel} is stale: run npm run docs`);
   }
-  for (const pageName of ["docs/index.html", "docs/guide.html"]) {
+  for (const pageName of ["docs/index.html", "docs/guide.html", "docs/maps.html"]) {
   const html = files[pageName];
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(new Set(ids).size, ids.length, "every id in the guide is unique");
