@@ -149,7 +149,7 @@ export function renderIndex(a) {
   L.push("1. `contract.json` — the story, its claims and their obligations. The source of truth. " + (a.contract ? `${activeClaims(a.contract).length} active claim(s), ${obligationsOf(a.contract).filter((o) => needsEvidence(o.depth)).length} obligation(s) needing evidence.` : "Not written yet."));
   L.push(`2. \`ledger.jsonl\` — append-only evidence, hash-chained. ${a.ledgerCount} record(s). Never edit; use \`record\`.`);
   L.push(`3. \`kept.jsonl\` — the regression corpus, hash-chained. ${a.keptCount} record(s). Never delete; use \`keep retire\`.`);
-  L.push("4. `quarantine.json` — flaky checks with an owner and an expiry.");
+  L.push("4. `quarantine.json` — flaky checks with an owner and an expiry. `attested.jsonl` — the records a person or a reviewer made (judgements, reviews, fail-first, waivers, retractions, flake evidence), committed so CI's gate reads them. Never edit; use the commands.");
   L.push("5. `config.json` — thresholds. `lock.json` — anchors against drift and rollback.");
   L.push(`6. \`GATE.md\` — the last verdict. ${a.hasGate ? "Present." : "Not generated yet."}`);
   L.push("7. `packs/` — reusable pieces vendored or captured here.", "");

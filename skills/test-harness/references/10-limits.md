@@ -43,7 +43,8 @@ Stated plainly, so nobody discovers them in production.
    `harness lock --check` in CI, which reports a line added or changed outside the harness commands. A judgement or a
    review counts only for the code it was made for, so it is made again after the last code change; a reviewer who is
    an agent writes its review without a terminal, which every report shows. After a merge in which both branches
-   added a record, `lock.json` conflicts and a person locks again. Records an older version left in the local
+   added a record, `lock.json` conflicts and a person locks again; writing the lock accepts the merged file as it is,
+   so a line dropped while resolving the merge is seen only in the diff a person reads (`git diff .harness/attested.jsonl`). Records an older version left in the local
    ledger count only at the desk until a person runs `harness attest --from-ledger`. A
    required fail-first and mutation can be met without the file too: a mutation run CI makes itself counts.
 12. **One report is one run only byte for byte.** The same bytes count once toward `min_runs`; a rerun is trusted to

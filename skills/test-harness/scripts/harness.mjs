@@ -1477,12 +1477,13 @@ function cmdQuarantine(root, pos, flags) {
   // Q2: what is set aside is the cases seen flaky, not the obligation: any other case that fails still fails the gate
   list.push({ target, reason, owner, expires, added: asOfOf(flags), via, cases });
   list.sort((a, b) => (a.target < b.target ? -1 : 1));
+  // AT6 (VA-7): the runs the quarantine rests on travel with it, so a CI gate with a fresh ledger sees the same flake.
+  // A run carried there is never a pass: the gate reads it only as flake evidence. Written first: if the file cannot
+  // take it, nothing is quarantined.
+  const flake = attest(root, flags, { kind: "flake", target, cases, runs: evidence.runs, by: opt(flags, "by") ?? owner, reason, via });
   const before = hashOf(readQuarantine(p.quarantine));
   writeFileSync(p.quarantine, JSON.stringify(list, null, 2) + "\n");
   advanceLock(root, "quarantine", before);
-  // AT6 (VA-7): the runs the quarantine rests on travel with it, so a CI gate with a fresh ledger sees the same flake.
-  // A run carried there is never a pass: the gate reads it only as flake evidence.
-  const flake = attest(root, flags, { kind: "flake", target, cases, runs: evidence.runs, by: opt(flags, "by") ?? owner, reason, via });
   say(`Flake evidence (${evidence.runs.length} run(s)) written to .harness/attested.jsonl  ${flake.id.slice(0, 12)}: commit it with quarantine.json.`);
   say(`${target} quarantined until ${expires}. Set aside: ${cases.map((c) => c || "(the whole check)").join(", ")}.`, "It shows as open in every gate report until then, and fails the gate after. Any other case of it that fails still fails the gate, and the other cases must still run: a quarantine is not a run.");
   return EXIT.commit;

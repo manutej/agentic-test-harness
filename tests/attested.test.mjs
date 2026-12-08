@@ -511,3 +511,43 @@ test("AT1: the schema of a line of .harness/attested.jsonl names exactly the kin
   assert.deepEqual(schema.properties.kind.enum, [...ATTESTED_KINDS]);
   assert.deepEqual(JSON.parse(readFileSync(join(REPO, "skills", "test-harness", "schemas", "gate.schema.json"), "utf8")).properties.attested.items.properties.kind.enum, [...ATTESTED_KINDS]);
 });
+
+test("AT3 attack (CLI): the committed file saved with Windows line endings and a trailing blank line: the lock is unchanged and the gate commits", () => {
+  const root = desk();
+  const file = join(root, ".harness", "attested.jsonl");
+  writeFileSync(file, readFileSync(file, "utf8").replace(/\n/g, "\r\n") + "\r\n\r\n");
+  const chk = cli(root, ["lock", "--check"], DESK);
+  assert.equal(chk.code, 0, chk.out + chk.err);
+  assert.match(chk.out, /LOCK: unchanged/);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", report(GREEN)], DESK).code, 0);
+  const g = cli(root, ["gate", "--as-of", TODAY], DESK);
+  assert.equal(g.code, 0, g.out);
+});
+
+test("AT9: a retraction of a record of the file goes to the file and travels; a fail-first record needs --by; a quarantine is refused whole when the file holds a bad line", () => {
+  const c = walkContract();
+  const root = desk({ contract: c, quarantine: false });
+  const file = join(root, ".harness", "attested.jsonl");
+  const jid = JSON.parse(readFileSync(file, "utf8").trim()).id;
+  const rt = cli(root, ["record", "--format", "retract", "--id", jid.slice(0, 12), "--reason", "judged the wrong page", "--by", "Dana", "--as-of", TODAY], { ...DESK, ...SIGN });
+  assert.equal(rt.code, 0, rt.err);
+  assert.match(rt.out, /Written to \.harness\/attested\.jsonl/);
+  assert.equal(readFileSync(file, "utf8").trim().split("\n").length, 2);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", report(GREEN)], DESK).code, 0);
+  const g = JSON.parse(cli(root, ["gate", "--as-of", TODAY, "--json"], DESK).out);
+  assert.equal(g.attested.find((/** @type {any} */ l) => l.kind === "judgement").status, "retracted");
+  assert.equal(ob(g, "C2.p").status, "fail");
+  assert.equal(cli(root, ["lock", "--check"], DESK).code, 0, "the lock followed the retraction");
+  // fail-first: who made the failing run is named
+  const base = report([["[C1.a] refuses an overlapping slot", "fail"]]);
+  const noBy = cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", base], DESK);
+  assert.equal(noBy.code, 3);
+  assert.match(noBy.err, /--by is required/);
+  assert.equal(cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", base, "--by", "dev"], DESK).code, 0);
+  // a bad line in the file: nothing more is written to it, and quarantine add sets nothing aside
+  writeFileSync(file, readFileSync(file, "utf8") + "{not json\n");
+  const q = cli(root, ["quarantine", "add", "--target", "C1.f", "--reason", "r", "--owner", "dev", "--expires", inDays(10), "--as-of", TODAY], { ...DESK, ...SIGN });
+  assert.equal(q.code, 3, q.out);
+  assert.match(q.err, /line 4 is not valid JSON/);
+  assert.equal(readFileSync(join(root, ".harness", "quarantine.json"), "utf8").trim(), "[]", "nothing was quarantined");
+});
