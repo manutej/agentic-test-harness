@@ -20,9 +20,12 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CI_VARS } from "../skills/test-harness/scripts/harness.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(REPO, "skills", "test-harness", "scripts", "harness.mjs");
+/** VB-8: every variable the CLI reads to tell CI, blanked, so a recording made on any CI host is the same */
+export const OUTSIDE_CI = Object.fromEntries(CI_VARS.map((k) => [k, ""]));
 const AS_OF = "2026-12-07"; // fixed, so the same repository gives the same verdicts on any day
 const SEED = "20261207";
 const SIGN = { HARNESS_SIGN_NONINTERACTIVE: "1" };
@@ -65,7 +68,7 @@ class Session {
 
   /** @param {string[]} args @param {Record<string, string>} [env] */
   cli(args, env = {}) {
-    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: this.dir, encoding: "utf8", env: { ...process.env, CI: "", GITHUB_ACTIONS: "", ...env }, input: "" });
+    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: this.dir, encoding: "utf8", env: { ...process.env, ...OUTSIDE_CI, ...env }, input: "" });
     const real = (() => { try { return realpathSync(this.dir); } catch { return this.dir; } })();
     const out = `${r.stdout ?? ""}${r.stderr ?? ""}`.split(real).join(".").split(this.dir).join(".").replace(/\r\n/g, "\n").trimEnd();
     return { out, code: r.status ?? -1 };
@@ -80,7 +83,7 @@ class Session {
 
   /** Ask the gate, off the record, where every obligation stands. When it refuses to read its inputs, every cell is drawn unreadable. */
   look() {
-    const r = spawnSync(process.execPath, [CLI, "gate", "--as-of", AS_OF, "--json"], { cwd: this.dir, encoding: "utf8", input: "", env: { ...process.env, CI: "", GITHUB_ACTIONS: "" } });
+    const r = spawnSync(process.execPath, [CLI, "gate", "--as-of", AS_OF, "--json"], { cwd: this.dir, encoding: "utf8", input: "", env: { ...process.env, ...OUTSIDE_CI } });
     /** @type {any} */
     let g = null;
     try { g = JSON.parse(r.stdout); } catch { g = null; }

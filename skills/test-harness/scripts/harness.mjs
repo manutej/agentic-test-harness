@@ -461,6 +461,9 @@ function addDays(iso, days) {
 
 // ───────────────────────────────────────────────────────────────── commands
 
+/** X14 (VB-8): every variable ciHost reads; a tool that must record as if outside CI blanks all of them. */
+export const CI_VARS = /** @type {const} */ (["GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI", "BUILDKITE", "TEAMCITY_VERSION", "BITBUCKET_BUILD_NUMBER", "CI"]);
+
 /**
  * X14: the environment variable that says this process runs on a CI host, or "" when none does. Read from the
  * variables each host documents (GitHub Actions, GitLab, Jenkins, Azure Pipelines, CircleCI, Buildkite, TeamCity,

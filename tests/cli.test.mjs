@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ciHost, parseArgs, planRun, quoteForCmd } from "../skills/test-harness/scripts/harness.mjs";
+import { CI_VARS, ciHost, parseArgs, planRun, quoteForCmd } from "../skills/test-harness/scripts/harness.mjs";
+import { OUTSIDE_CI } from "../tools/build-demo.mjs";
 import { CLI, REPO, baseContract, cli, fixture, signed, tmp, writeContract } from "./helpers.mjs";
 
 const SIGN = { HARNESS_SIGN_NONINTERACTIVE: "1" };
@@ -24,6 +25,15 @@ function project() {
   writeContract(root, signed(baseContract()));
   return root;
 }
+
+test("X14 (VB-8): CI_VARS is every variable ciHost reads, and the showcase recorder blanks each of them", () => {
+  for (const k of CI_VARS) assert.notEqual(ciHost({ [k]: k === "CI" || k === "GITHUB_ACTIONS" || k === "TF_BUILD" ? "true" : "x" }), "", `${k} alone marks CI`);
+  const src = readFileSync(join(REPO, "skills", "test-harness", "scripts", "harness.mjs"), "utf8");
+  const body = src.slice(src.indexOf("export function ciHost("), src.indexOf("\n}\n", src.indexOf("export function ciHost(")));
+  const read = new Set([...body.matchAll(/env\.([A-Z_]+)|"([A-Z][A-Z_]+)"/g)].map((m) => m[1] ?? m[2]));
+  assert.deepEqual([...read].filter((k) => !CI_VARS.includes(/** @type {any} */ (k))), [], "no variable read outside the list");
+  for (const k of CI_VARS) assert.equal(/** @type {Record<string, string>} */ (OUTSIDE_CI)[k], "");
+});
 
 test("X1: help lists every command and exits 0; an unknown command is refused with exit 3", () => {
   const root = tmp();
