@@ -135,6 +135,7 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | C6, X-8 | A mutation-elements or fail-first report left from earlier code could be recorded again | P2 | fixed (X9 applies to every report file) |
 | C7 | A contract held only by holes committed with nothing checked | P2 | fixed (G3, decision 1). Not taken: a maximum horizon for holes; a hole is signed by a person, and its date is in the signature |
 | C8 | Retraction had no law and could take back a failing hard-stop result; a mistaken retraction was permanent | P2 | fixed (RT1-RT3) |
+| C9 | Outside Git, a failed run and a later passing run counted as two agreeing runs | P2 | fixed (G3: only the trailing passing runs count) |
 
 ## What no reviewer could check
 

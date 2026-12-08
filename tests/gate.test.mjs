@@ -457,3 +457,16 @@ test("RT2, RT3: the gate refuses a retraction of a failing hard-stop result; a r
   assert.equal(decide({ ...gateInput(), ledger: rt }).decision, "commit");
   assert.equal(decide({ ...gateInput(), ledger: undone }).decision, "reject");
 });
+
+test("G3 outside git (C9): min_runs counts only the agreeing runs at the end, not a failure before them", () => {
+  const c = baseContract();
+  c.claims[1].obligations[0].scope = "service";
+  const cfg = lenient();
+  cfg.calibration.min_runs = 2;
+  const u = (/** @type {Record<string, unknown>[]} */ bs) => bs.map((b) => ({ ...b, rev: "unversioned" }));
+  const failThenPass = decide(gateInput({ contract: signed(c), config: cfg, rev: "unversioned", bodies: u([...greenLedger().slice(0, 2), result("C2.a", "fail"), result("C2.a")]) }));
+  assert.equal(failThenPass.decision, "reject");
+  assert.match(ob(failThenPass, "C2.a")?.detail ?? "", /ran 1 time\(s\)/);
+  const twoPasses = decide(gateInput({ contract: signed(c), config: cfg, rev: "unversioned", bodies: u([...greenLedger().slice(0, 2), result("C2.a", "fail"), result("C2.a"), result("C2.a")]) }));
+  assert.equal(twoPasses.decision, "commit");
+});

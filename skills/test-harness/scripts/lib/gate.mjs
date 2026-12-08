@@ -329,7 +329,11 @@ export function decide(input) {
     }
     const j = judgeResults(byTarget.get(o.id) ?? [], elsewhere.get(o.id), unversioned);
     if (!j.ok || !j.last) { put({ ...base, status: "fail", detail: j.detail }); continue; }
-    const runs = distinctRuns(byTarget.get(o.id) ?? []);
+    // outside git only the latest run is judged, so only the passing runs at the end agree with it (C9)
+    const mine = byTarget.get(o.id) ?? [];
+    let tail = mine.length;
+    while (unversioned && tail > 0 && mine[tail - 1].verdict === "pass") tail--;
+    const runs = distinctRuns(unversioned ? mine.slice(tail) : mine);
     if ((o.scope === "service" || o.scope === "product") && runs < minRuns) {
       put({ ...base, status: "fail", detail: `ran ${runs} time(s) at this revision; these settings need ${minRuns} agreeing runs before a ${o.scope} check counts (determinism)` });
       continue;
