@@ -28,6 +28,8 @@
 | `node-test-top-same-title.real.xml`, `node-test-top-same-title-one-fails.real.xml`, `node-test-describe-same-title-one-fails.real.xml` | **Real output.** Node 22.23.5 `--test-reporter=junit` (fix round E4a, V2A-2): three top-level `test("[C1.a] adds positive")` in a loop, written outside any suite (all pass; row 2 failing); the same inside a `describe` (row 3 failing). |
 | `jest-junit-retry-times-flaky.real.xml`, `vitest-retry-flaky.real.xml`, `mocha-retries-always-fails.real.xml` | **Real output.** jest 30.5.2 + jest-junit 17.0.0 `jest.retryTimes(2)`, vitest 5.1.2 `{ retry: 2 }` (the test's own option wins over `--retry=0`), mocha 11.8.0 `this.retries(2)` (fix round E4a): a test that fails once then passes (the report shows a clean pass), and one that always fails (a fail). |
 | `pytest-xdist-rerun.real.xml` | **Real output.** pytest 9.2.0 + pytest-xdist 3.8.0 + pytest-rerunfailures 16.7, `-n 2 --reruns 2` (fix round E4a): one test failing once, one always failing. |
+| `pytest-collection-error.real.xml` | **Real output.** pytest 9.2.0 (fix round E4a, V2A-9): a test module whose import fails; one errored case named after the module. |
+| `jest-junit-unrelated-todo.real.xml` | **Real output.** jest 30.5.2 + jest-junit 17.0.0 (fix round E4a): `test.each` and a test under `describe("[C2.a] isValid")`, plus one unrelated top-level `test.todo`. |
 | `go-junit-report.handwritten.xml` | **Hand-written** in the go-junit-report v2 layout from a real `go test -v` run (the Go module proxy was not reachable). |
 | `phpunit.handwritten.xml` | **Hand-written** in the PHPUnit 10/11 `--log-junit` layout (PHPUnit was not installed). |
 

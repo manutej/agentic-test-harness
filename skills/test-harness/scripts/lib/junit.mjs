@@ -233,11 +233,11 @@ function readSuite(frame, producer) {
   const repeated = frame.cases.length - new Set(all.map((c) => `${c.classname}\u0000${c.name}`)).size;
   const rerun = producer === "jest" ? [] : all;
   if (producer === "pytest" && extra <= repeated) return rerun;
-  for (const { c, zero } of frame.cases) {
-    if (c.status !== "pass" || !zero) continue;
+  const zeroPasses = frame.cases.filter(({ c, zero }) => c.status === "pass" && zero);
+  for (const { c } of zeroPasses) {
     c.status = "skipped";
     c.message = "read as not run: a todo test, perhaps";
-    c.why = `suite "${frame.name}" holds ${extra} case(s) more than its tests count: jest-junit writes each test.todo that way, as a pass. The cases of that suite that took no time cannot be told apart from a todo and were read as not run (skipped). Remove test.todo from the recorded run, or keep todos in files the recorded run does not include.`;
+    c.why = `suite "${frame.name}" holds ${extra} case(s) more than its tests count. jest-junit writes each test.todo as a passing case of 0 ms and leaves it out of the suite's count; nothing else in the report marks it, so no pass of 0 ms in this suite can be told from a todo. ${zeroPasses.length - Math.min(extra, zeroPasses.length)} pass(es) of 0 ms in this suite were read as not run (skipped), even though jest said they passed, and an obligation they cite cannot pass from this report. Delete the test.todo, or move it to a file the recorded run does not include, then run jest again and record the new report.`;
   }
   return rerun;
 }

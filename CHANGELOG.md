@@ -75,6 +75,13 @@ made at a desk now counts in a CI gate that makes its own ledger (W-2, VP-6, VA-
 
 ### Every change
 
+- Messages (fix round E4a, law JU9): the note for a jest file holding a `test.todo` says why its 0 ms passes are read
+  as not run (jest-junit writes the todo as a 0 ms pass, counted out, and nothing else marks it), how many, and what
+  to do (delete the todo or move it out of the recorded files). The rule is unchanged: a real report gives no other
+  way to tell the todo from a pass.
+- Messages (fix round E4a, V2A-9, law X17): a report from a run that crashed before any test ran (a pytest
+  collection error) is refused as a crash, with the error it holds, instead of "none of the case(s) cites an
+  obligation".
 - Lock (fix round E4a, V2A-3, law LK3): `lock --check` says what a pack change is. For the harness's own pack it names
   the version the lock was written with and the version now, says the harness was upgraded and that nothing in the
   repository changed, and tells a person to read CHANGELOG.md and run `harness lock`; for a team's pack in

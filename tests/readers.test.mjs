@@ -212,6 +212,36 @@ test("JU10 (V2A-2): node:test writes a top-level test outside any suite; same-ti
   assert.equal(verdictOf(groupJUnit(fixture("mocha-retries-always-fails.real.xml"), { known }).byTarget.get("C1.a") ?? []), "fail");
 });
 
+test("X17 (V2A-9): a run that crashed before any test ran (real pytest collection error) is refused as a crash, with the error, not as \"no case cites an obligation\"", () => {
+  const root = project();
+  const r = recordFixture(root, "pytest-collection-error.real.xml");
+  assert.equal(r.code, 3);
+  assert.match(r.err, /the test run crashed before any test ran: every case in .* is an error/);
+  assert.match(r.err, /tests\.test_cart: collection failure/);
+  assert.match(r.err, /ModuleNotFoundError: No module named 'cart'/, "the error itself, from the report");
+  assert.doesNotMatch(r.err, /cites an obligation/);
+  // a report of uncited tests that ran (passing or failing) still gets the naming advice
+  const root2 = project();
+  const named = cli(root2, ["record", "--format", "junit", "--file", (writeFileSync(join(root2, "u.xml"), '<testsuite tests="1"><testcase classname="t" name="test_misnamed"><failure message="no"/></testcase></testsuite>'), join(root2, "u.xml")), "--seed", "1"]);
+  assert.match(named.err, /none of the 1 case\(s\) .* cites an obligation/);
+});
+
+test("JU9 (verify2 d.2): one unrelated test.todo beside passing jest tests: still not counted, and the note says exactly why and what to do (real jest 30 + jest-junit 17)", () => {
+  const g = groupJUnit(fixture("jest-junit-unrelated-todo.real.xml"), { known: new Set(["C2.a"]) });
+  // the rule holds: the 0 ms pass cannot be told from the todo (the report writes both as time="0", no child, counted out by one)
+  assert.deepEqual((g.byTarget.get("C2.a") ?? []).map((c) => c.status), ["pass", "pass", "pass", "skipped"]);
+  const note = g.notes.join("\n");
+  assert.match(note, /jest-junit writes each test\.todo as a passing case of 0 ms and leaves it out of the suite's count/);
+  assert.match(note, /nothing else in the report marks it/);
+  assert.match(note, /1 pass\(es\) of 0 ms in this suite were read as not run/);
+  assert.match(note, /even though jest said they passed/);
+  assert.match(note, /Delete the test\.todo, or move it to a file the recorded run does not include, then run jest again and record the new report/);
+  const root = project();
+  const r = recordFixture(root, "jest-junit-unrelated-todo.real.xml");
+  assert.match(r.out, /C2\.a\s+SKIPPED/);
+  assert.match(r.out, /Delete the test\.todo/);
+});
+
 test("JU10 (V2A-2) end to end: an all-green node --test run of same-title top-level tests commits", () => {
   const root = project();
   const ok = recordFixture(root, "node-test-top-same-title.real.xml");

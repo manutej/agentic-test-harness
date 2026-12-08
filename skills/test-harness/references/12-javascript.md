@@ -75,7 +75,11 @@ What to do:
 2. Record a run with retries off (or, for Playwright, with `PLAYWRIGHT_JUNIT_INCLUDE_RETRIES=1`; that switch was
    read in Playwright 1.65's source, not run here): no `jest.retryTimes`, `--retry=0` for vitest, `--retries=0` for Playwright, no
    `this.retries()` for mocha.
-3. Keep `test.todo` out of the files the recorded run includes.
+3. Keep `test.todo` out of the files the recorded run includes. One todo anywhere in a file, even one unrelated to
+   any obligation, makes every passing test of that file that took 0 ms read as not run, so an obligation they cite
+   cannot pass. The reason: jest-junit writes the todo as a passing case of 0 ms and leaves it out of the file's
+   count, and nothing else marks it, so the harness cannot tell which 0 ms pass is the todo (real jest 30.5.2 with
+   jest-junit 17.0.0). Delete the todo, or move it to a file the recorded run does not include, then run jest again.
 4. Tests with the same title (`test.each(rows)("adds")` without a `%s` placeholder, an `it` or a node:test `test`
    in a `for` loop, at the top of a file or inside a `describe`) are separate tests, read as such: each row is a
    case, any failing row fails the obligation. Only a report that shows a rerun is read as one: pytest with

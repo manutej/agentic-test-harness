@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="1" failures="0" skipped="0" tests="1" time="0.071" timestamp="2026-12-08T23:54:22.034210+00:00" hostname="vm"><testcase classname="" name="tests.test_cart" time="0.000"><error message="collection failure">ImportError while importing test module '/tmp/e4a/py/crash/tests/test_cart.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.13/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_cart.py:1: in &lt;module&gt;
+    from cart import total
+E   ModuleNotFoundError: No module named 'cart'</error></testcase></testsuite></testsuites>

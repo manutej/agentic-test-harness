@@ -17,6 +17,7 @@ import { KEPT_KEY, checkSignature, citationHint, contractHash, isDate, needsEvid
 import { decide, flakeEvidence, judgeProof } from "./lib/gate.mjs";
 import { pinLean } from "./lib/leanpin.mjs";
 import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanListHash, scanProof, verdictOf } from "./lib/ledger.mjs";
+import { decodeEntities, parseJUnit } from "./lib/junit.mjs";
 import { leanAxioms, nearestLine, smtChecks, tieStatement } from "./lib/proof.mjs";
 import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib/packs.mjs";
 import { proofSummary, renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
@@ -1031,6 +1032,12 @@ function cmdRecord(root, flags) {
     const src = srcs.length === 1 ? { path: srcs[0].path, sha256: srcs[0].sha256 } : { path: `${srcs.length} report files`, sha256: sha256(srcs.map((x) => x.sha256).join("\n")), files: srcs.map((x) => ({ path: x.path, sha256: x.sha256 })) };
     if (g.total === 0) throw new Refusal(`${src.path} contains no test cases: refusing to record success for a run that tested nothing`);
     if (g.unknown.length) throw new Refusal([`${src.path} cites ids that are not in the contract: ${g.unknown.join(", ")}`, "Fix the test names or add the obligations; evidence for an unknown claim is never recorded."]);
+    // X17 (V2A-9): a run that crashed before any test ran (a pytest collection error, an import error) leaves only errors; say that, not "name your tests"
+    if (g.byTarget.size === 0 && g.uncited.length > 0 && g.uncited.every((c) => c.status === "error")) {
+      const said = srcs.flatMap((one) => parseJUnit(one.text).filter((c) => c.status === "error").map((c) => `${c.name || c.classname}: ${c.message || "error"}`));
+      const detail = srcs.flatMap((one) => [...one.text.matchAll(/<error\b[^>]*>([\s\S]*?)<\/error>/g)].flatMap((m) => { const lines = decodeEntities(m[1]).split("\n").map((l) => l.trim()).filter(Boolean); const e = lines.filter((l) => /^E\s/.test(l)); return (e.length ? e : lines.slice(-1)).map((l) => l.replace(/^E\s+/, "")); }));
+      throw new Refusal([`the test run crashed before any test ran: every case in ${src.path} is an error (${said.slice(0, 5).join("; ")}).`, ...detail.slice(0, 5).map((l) => `  ${l}`), "Nothing was recorded. Fix what the runner printed (for pytest: the ERRORS section, often an import path or a missing package), run the tests again and record the new report."]);
+    }
     if (g.byTarget.size === 0) throw new Refusal([`none of the ${g.total} case(s) in ${src.path} cites an obligation.`, 'Name tests after what they check: test_C1_a__rejects_overlap (Python), C1_a__rejectsOverlap (Java) or "[C1.a] rejects overlap". Or pass --target <id> to bind the whole report to one obligation.']);
     sameRunNote([src]);
     for (const n of g.notes) say(`note: ${n}`);
