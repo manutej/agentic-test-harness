@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { commandReads } from "../skills/test-harness/scripts/harness.mjs";
+import { tieStatement } from "../skills/test-harness/scripts/lib/proof.mjs";
 import { scanProof, statementInSources } from "../skills/test-harness/scripts/lib/ledger.mjs";
 import { HERE, baseContract, cli, signed, tmp, writeContract } from "./helpers.mjs";
 
@@ -51,7 +52,8 @@ test("PF1: a Kani function that is not a harness, a bodiless Dafny lemma and a T
   const tla = 'MutualExclusion == \\A p, q \\in Procs : (pc[p] = "cs" /\\ pc[q] = "cs") => p = q';
   assert.equal(statementInSources(tla, [proofFixture("tla/escape-after-end.tla")], "tla"), false, "SANY stops at ====");
   assert.equal(statementInSources(tla, [proofFixture("tla/escape-conjoined.tla")], "tla"), false, "the definition goes on");
-  assert.equal(statementInSources(tla, [proofFixture("tla/Mutex.tla")], "tla"), true, "a string inside the statement is part of it");
+  const tlaFiles = (/** @type {string[]} */ names) => names.map((n) => ({ path: n, text: proofFixture(`tla/${n}`) }));
+  assert.equal(tieStatement("tla", tla, tlaFiles(["Mutex.tla", "Mutex.cfg"])).found, true, "a string inside the statement is part of it");
 });
 
 /**
@@ -138,4 +140,23 @@ test("PF2: a file reached only through the package the command builds counts, an
   assert.equal(commandReads(root, ["cargo", "verus", "build", "--manifest-path", "crate/Cargo.toml"], "crate/src/lib.rs"), "package");
   assert.equal(commandReads(root, ["cargo", "build"], "crate/src/lib.rs"), "", "cargo build does not run the verifier");
   assert.ok(f);
+});
+
+test("EV6 (P-3): each engine's documented ways to skip the work are reported, with the next-nearest spellings", () => {
+  for (const f of ["escape-ofReduceBool", "escape-trustCompiler", "escape-skipKernelTC", "escape-decide-native-config"]) assert.ok(scanProof("lean4", proofFixture(`lean/${f}.lean`)).length > 0, `${f} (passes real Lean 4.15; #print axioms shows it except skipKernelTC)`);
+  for (const f of ["escape-verifier-paren-external", "escape-verus-verify-external", "escape-external-fn-specification", "escape-verifier-spaced-external", "escape-verifier-paren-external-body"]) assert.ok(scanProof("verus", proofFixture(`verus/${f}.rs`)).length > 0, f);
+  for (const f of ["escape-any-where", "escape-stub", "escape-should-panic", "escape-stub-verified"]) assert.ok(scanProof("kani", proofFixture(`kani/${f}.rs`)).length > 0, f);
+  for (const f of ["escape-only", "escape-only-with-reason", "escape-expect", "escape-bodyless-helper", "escape-axiom-attribute"]) assert.ok(scanProof("dafny", proofFixture(`dafny/${f}.dfy`)).length > 0, f);
+  assert.deepEqual(scanProof("dafny", proofFixture("dafny/real-lemma.dfy")), [], "a lemma with a body and a function with a body");
+  assert.deepEqual(scanProof("verus", proofFixture("verus/real-macro.rs")), []);
+  assert.deepEqual(scanProof("kani", proofFixture("kani/real-harness.rs")), []);
+  assert.deepEqual(scanProof("lean4", proofFixture("lean/real-linebreaks.lean")), []);
+});
+
+test("PF1 (P-3): a TLA+ invariant TLC is not told to check does not tie: no .cfg, commented out, or listed under another keyword", () => {
+  const tla = 'MutualExclusion == \\A p, q \\in Procs : (pc[p] = "cs" /\\ pc[q] = "cs") => p = q';
+  const files = (/** @type {string[]} */ names) => names.map((n) => ({ path: n, text: proofFixture(`tla/${n}`) }));
+  assert.match(tieStatement("tla", tla, files(["Mutex.tla"])).why, /pass the \.cfg/);
+  for (const cfg of ["escape-commented-out.cfg", "escape-block-commented.cfg", "escape-listed-elsewhere.cfg"]) assert.equal(tieStatement("tla", tla, files(["Mutex.tla", cfg])).found, false, cfg);
+  assert.equal(tieStatement("tla", tla, files(["Mutex.tla", "Mutex.cfg"])).found, true);
 });

@@ -74,12 +74,12 @@ changed since it was scanned. The harness:
 
 | Engine | Subject it usually proves | Reported as an unproven assumption | Notes |
 |---|---|---|---|
-| Lean 4 | model | `sorry`, `admit`, `native_decide`, `decide +native`, `sorryAx`, any `axiom` or `unsafe` declaration, `implemented_by` | Also run `#print axioms <theorem>` and read the list. |
-| Verus | code (Rust) | `assume(...)`, `admit(...)`, `external_body`, `verifier::external`, `assume_specification` | SMT-backed: the solver is part of what you trust. |
-| Bend | model | nothing built in | Record the `--verdict` run and pass `--expect` with the checker's success line. Add your own markers (below); until you do, the gate report says no assumption scan exists. |
-| Dafny | code or model | `assume`, `{:axiom}`, `{:verify false}`, `{:extern}` | SMT-backed. |
-| Kani | code (Rust), bounded | `assume(...)` | State the unwind bound. |
-| TLA+ / TLC | model, bounded | none scanned | Always `subject: model`; exhaustive only within the model size. |
+| Lean 4 | model | `sorry`, `admit`, `native_decide`, `decide +native`, `native := true`, `sorryAx`, `mkSorry`, any `axiom` or `unsafe` declaration, `implemented_by`, `ofReduceBool`, `ofReduceNat`, `reduceBool`, `trustCompiler`, `debug.skipKernelTC`, `include`, a `variable` with an instance binder `[...]` | `include` and instance binders add a hypothesis the theorem's text does not show. Also run `#print axioms <theorem>` and read the list. |
+| Verus | code (Rust) | `assume(...)`, `admit(...)`, `external_body`, `verifier::external`, `verifier(external...)` in any spelling, `verus_verify(external)`, `assume_specification`, `#[cfg(...)]` | SMT-backed: the solver is part of what you trust. In attribute mode an item without `#[verus_verify]` is not verified. |
+| Bend | model | nothing built in | See "Bend" below. Add your own markers (below); until you do, the gate report says no assumption scan exists. |
+| Dafny | code or model | `assume`, `expect`, `{:axiom}`, `{:verify false}`, `{:extern}`, `{:only}`, a lemma, method, function or predicate with no body | SMT-backed. `expect` is an assumption for the verifier; `dafny verify` accepts a body-less lemma silently. |
+| Kani | code (Rust), bounded | `assume(...)`, `any_where`, `kani::stub`, `should_panic`, `#[cfg(...)]` other than `cfg(kani)` | State the unwind bound. |
+| TLA+ / TLC | model, bounded | none scanned; the definition must be listed under `INVARIANT` or `PROPERTY` in the `.cfg` passed with `--proof-file` | Always `subject: model`; exhaustive only within the model size. |
 | other | unknown | nothing can be scanned | The report says so. |
 
 A team can add markers per engine in `.harness/config.json`; the built-in list can be extended, never shortened:

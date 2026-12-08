@@ -266,8 +266,38 @@ export function tieStatement(engine, statement, files) {
       }
       if (engine === "verus" && !insideVerusMacro(tie, at) && !attributesBefore(tie, at).some((a) => /verus_verify(?!\s*\(\s*external)/.test(a))) { why.push(`${f.path}: Verus checks only items inside verus! { } or marked #[verus_verify]; this one is neither`); continue; }
       if (engine === "kani" && !attributesBefore(tie, at).some((a) => /kani::proof/.test(a))) { why.push(`${f.path}: Kani checks only functions marked #[kani::proof]; this one is not`); continue; }
+      if (engine === "tla") {
+        const cfg = tlcChecks(statement, files);
+        if (cfg !== "") return { found: false, why: cfg };
+      }
       return { found: true, why: "", file: f.path };
     }
   }
   return { found: false, why: why.length ? [...new Set(why)].join("; ") : "none of the proof files contains the contract's statement" };
+}
+
+/** The keywords of a TLC configuration file. */
+const CFG_KEYWORDS = new Set(["INIT", "NEXT", "SPECIFICATION", "CONSTANT", "CONSTANTS", "INVARIANT", "INVARIANTS", "PROPERTY", "PROPERTIES", "SYMMETRY", "CONSTRAINT", "CONSTRAINTS", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS", "VIEW", "CHECK_DEADLOCK", "POSTCONDITION", "ALIAS"]);
+
+/**
+ * PF1 (TLA+): TLC checks only what its configuration lists. The definition's name must be listed under INVARIANT or
+ * PROPERTY in a .cfg passed as a proof file, outside comments; otherwise TLC checks nothing about it.
+ * @param {string} statement
+ * @param {Array<{ path: string, text: string }>} files
+ * @returns {string} "" when it is listed, else why not
+ */
+export function tlcChecks(statement, files) {
+  const name = (/^\s*([A-Za-z0-9_]+)/.exec(statement) ?? ["", ""])[1];
+  const cfgs = files.filter((f) => /\.cfg$/i.test(f.path));
+  if (cfgs.length === 0) return "TLC checks only what its configuration lists: pass the .cfg file with --proof-file";
+  for (const f of cfgs) {
+    const r = classify("tlacfg", f.text);
+    if (!r.ok) continue;
+    let section = "";
+    for (const tok of blanked(f.text, r.kinds, [COMMENT]).split(/[\s,]+/).filter(Boolean)) {
+      if (CFG_KEYWORDS.has(tok)) { section = tok; continue; }
+      if (/^(INVARIANTS?|PROPERT(Y|IES))$/.test(section) && tok === name) return "";
+    }
+  }
+  return `${cfgs.map((f) => f.path).join(", ")} does not list ${name} under INVARIANT or PROPERTY (outside a comment), so TLC does not check it`;
 }
