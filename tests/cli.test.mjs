@@ -278,6 +278,19 @@ test("G6 (C14): quarantine add refuses a hard-stop obligation, which the gate wo
   assert.match(q.err, /hard-stop claim: it cannot be quarantined/);
 });
 
+test("I5 (X-14): when the report files cannot be written, the gate still exits with its decision and says so", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  mkdirSync(join(root, ".harness", "GATE.md"));
+  const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
+  assert.equal(g.code, 0, g.out + g.err);
+  assert.match(g.out, /COMMIT/);
+  assert.match(g.err, /could not write .*GATE\.md.*the decision is unaffected/);
+  const j = cli(root, ["gate", "--as-of", "2026-12-07", "--json"]);
+  assert.equal(j.code, 0);
+  assert.equal(JSON.parse(j.out).decision, "commit");
+});
+
 test("fail-first: a new check that passes on the base revision is refused", () => {
   const root = project();
   const passing = put(root, "base-pass.xml", JUNIT_GREEN);

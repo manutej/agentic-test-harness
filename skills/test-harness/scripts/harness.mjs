@@ -925,9 +925,10 @@ function cmdQuarantine(root, pos, flags) {
 function cmdGate(root, flags) {
   const a = loadAll(root, flags);
   const report = decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, tops: a.tops, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems, notes: a.notes });
-  mkdirSync(a.p.dir, { recursive: true });
-  writeFileSync(a.p.gateMd, renderGate(report));
-  writeFileSync(a.p.gateJson, JSON.stringify(report, null, 2) + "\n");
+  // X-14: a read-only checkout must not turn the decision into "invalid": the report files are a copy of it, not it
+  for (const [file, text] of /** @type {Array<[string, string]>} */ ([[a.p.gateMd, renderGate(report)], [a.p.gateJson, JSON.stringify(report, null, 2) + "\n"]])) {
+    try { writeFileSync(file, text); } catch (e) { process.stderr.write(`note: could not write ${relative(root, file)} (${/** @type {NodeJS.ErrnoException} */ (e).code ?? "error"}); the decision is unaffected.\n`); }
+  }
   if (flags.json === true) say(JSON.stringify(report, null, 2));
   else {
     say(`GATE: ${report.decision.toUpperCase()} (exit ${report.exit}) for code state ${report.rev.slice(0, 17)}`);

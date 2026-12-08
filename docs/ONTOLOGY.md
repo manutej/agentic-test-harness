@@ -65,7 +65,7 @@ Harness                                   global laws G1-G7
 | I2 | Evidence → Gate | The gate is given only chain-verified records; a broken chain arrives as a refusal. | example | `tests/cli.test.mjs` |
 | I3 | Contract → Gate | The signature covers everything the gate enforces: story, active claims, obligations, hole dates, proof statements. | example | `tests/contract.test.mjs` |
 | I4 | Reuse → Gate | A `uses` reference must resolve to an installed pack item. | example | `tests/gate.test.mjs` |
-| I5 | Gate → Command line | The process exit code is the decision: 0 commit, 2 reject, 3 invalid, 5 halt. | example | `tests/cli.test.mjs` |
+| I5 | Gate → Command line | The process exit code is the decision: 0 commit, 2 reject, 3 invalid, 5 halt; a report file that cannot be written is a note, not a change of decision. | example | `tests/cli.test.mjs` |
 
 ## Contract
 

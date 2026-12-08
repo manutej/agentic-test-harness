@@ -151,6 +151,7 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | C14 | Smaller issues: hard-stop quarantine accepted by the CLI; a failing judgement misreported; self-review missed "Alice"/"alice"; lens ids not namespaced; decision not tied to exit in the schema; proof fields missing from the record schema | P3 | fixed except item 4. Deferred: namespacing lenses and weights as `<pack>/<item>` changes recorded reviews and every config's `weights`; it needs a decision on migrating them |
 | X-12 | A path holding a line break moved the revision on `git add` | P3 | fixed (EV8: its blob id is computed as git computes it) |
 | X-13 | In a submodule, ignored build output moved the revision and an untracked source did not | P3 | fixed (EV8: a checked-out submodule counts by its own content, read with its own ignore rules) |
+| X-14 | A read-only `.harness/` turned the decision into exit 3 | P3 | fixed (I5: the gate notes the file it could not write and exits with its decision) |
 
 ## What no reviewer could check
 
