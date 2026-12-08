@@ -6,7 +6,8 @@
  *       EV3 a report is grouped by the obligations its test names cite · EV4 a forced target takes every case ·
  *       EV5 only a killed mutant is a kill; everything else that is a real mutant counts against the score ·
  *       EV6 a proof that leans on a forbidden construct is not a pass · EV7 which spellings count as a citation ·
- *       EV8 the revision follows content, not the index · EV9 a proof record is tied to its statement's text.
+ *       EV8 the revision follows content, not the index · EV9 a proof record is tied to its statement's text ·
+ *       EV10 a leading citation on a suite reaches the cases inside it that cite nothing themselves.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -73,11 +74,20 @@ export function groupJUnit(xml, opts) {
   const why = new Map();
   for (const c of cases) {
     duration += c.time_ms;
-    const label = c.classname ? `${c.classname} › ${c.name}` : c.name;
-    if (c.why) why.set(c.why, [...(why.get(c.why) ?? []), label]);
+    let label = c.classname ? `${c.classname} › ${c.name}` : c.name;
     const own = citationForms(c.name);
     const whole = citationForms(label);
-    const cited = [...own.leading, ...whole.explicit.filter(plausible), ...whole.identifier.filter(plausible), ...c.claims];
+    let cited = [...own.leading, ...whole.explicit.filter(plausible), ...whole.identifier.filter(plausible), ...c.claims];
+    // EV10: node:test writes a describe block or a parent test as a <testsuite>; its leading citation covers the cases inside
+    // that cite nothing themselves. The innermost citing suite counts, and the label names the suites from it inward.
+    if (cited.length === 0) {
+      const at = c.suites.map((s) => citationForms(s).leading.length > 0).lastIndexOf(true);
+      if (at >= 0) {
+        cited = citationForms(c.suites[at]).leading;
+        label = [c.classname, ...c.suites.slice(at), c.name].filter((x) => x !== "").join(" › ");
+      }
+    }
+    if (c.why) why.set(c.why, [...(why.get(c.why) ?? []), label]);
     const ids = (opts.forcedTarget ? [opts.forcedTarget] : [...new Set(cited)]).filter((id) => !retired.has(id));
     if (ids.length === 0) { uncited.push({ name: label, status: c.status }); continue; }
     for (const id of ids) {

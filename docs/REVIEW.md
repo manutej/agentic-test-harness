@@ -159,6 +159,7 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | Id | Finding | Severity | Status |
 |---|---|---|---|
 | X-1 | jest-junit wrote a `test.todo` as a passing case, so an obligation with no test committed | P1 | fixed (JU9: a suite holding more cases than its `tests` count reads its zero-time passes as not run; real jest-junit 17 fixture) |
+| X-2 | node:test put a `describe` or parent test's citation on a `<testsuite>` the reader ignored; a failure inside counted as uncited and the gate committed | P1 | fixed (EV10: a leading citation on a suite reaches the uncited cases inside it; SKILL.md step 4) |
 
 ## What no reviewer could check
 

@@ -62,6 +62,7 @@ Depth is the axis the pyramid leaves out. `harness guide <word>` explains a word
    voids the signature.
 4. **Write the checks.** Name each test for the obligation it holds: `test_C1_b__overlap_is_symmetric` (Python),
    `C1_b__overlapIsSymmetric` (Java), or `[C1.b] overlap is symmetric` where the runner reports free text.
+   A `describe` or parent test whose title starts with `[C1.b]` cites it for the tests inside it.
    Expected values come from the contract, never from output you just observed. Make checks deterministic: inject
    the clock, the random source and the scheduler.
    Python: `references/04-python.md`. Java: `references/05-java.md`. Browser and API: `references/07-ui-and-service.md`.

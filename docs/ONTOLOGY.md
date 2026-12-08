@@ -28,7 +28,7 @@ Harness                                   global laws G1-G7
 ├── Evidence                              what the tools printed
 │   ├── canonical form                    CAN1-CAN5
 │   ├── chain                             CH1-CH8
-│   ├── report readers                    JU1-JU9, EV3-EV5, EV7
+│   ├── report readers                    JU1-JU9, EV3-EV5, EV7, EV10
 │   ├── verdict                           EV1-EV2
 │   ├── proof scan and statement tie      EV6, EV9
 │   ├── retraction                        RT1-RT3
@@ -128,6 +128,7 @@ Harness                                   global laws G1-G7
 | EV5 | Only a killed mutant is a kill; timeouts and uncovered mutants count against the score. | example | `tests/ledger.test.mjs` |
 | EV6 | A proof source that skips the work is caught, per engine. | example | `tests/ledger.test.mjs` |
 | EV7 | A leading bracket citation is always deliberate; any other spelling counts only when its claim exists, so parameter ids and ordinary names are left alone. A retired kept key is dropped quietly. | example | `tests/ledger.test.mjs` |
+| EV10 | A leading bracket citation on a suite (a node:test `describe` or parent test, written as `<testsuite>`) reaches the cases inside it that cite nothing themselves; the innermost citing suite counts, and the case is labelled with the suites from it inward (real node:test output). | example | `tests/readers.test.mjs` |
 | EV8 | The revision is a fingerprint of content, not history (stale evidence names the top-level entries that changed since it was recorded): it moves when a file outside `.harness/` (or outside another package's harness files) is edited, added or deleted (also one Git was told to stop watching, and a source file in a submodule, whose ignored output does not count); it does not move on staging, committing, or a clean checkout of the same content; a Git failure is an error, never a clean tree. | example | `tests/ledger.test.mjs` |
 | EV9 | A proof record is tied to its statement only when the statement's text is in the proof source. | example | `tests/ledger.test.mjs` |
 | RT1 | Retracting a record is a person's act: refused without a terminal, and named in every report at its revision. | example | `tests/cli.test.mjs` |

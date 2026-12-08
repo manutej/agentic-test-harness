@@ -63,3 +63,30 @@ test("JU9 end to end: a jest report whose only C2.a test is a todo does not comm
   assert.match(r.out, /test\.todo/);
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-08"]).code, 2);
 });
+
+test("EV10 a leading citation on a suite (node:test describe or parent test) reaches the cases inside it that cite nothing themselves", () => {
+  const g = groupJUnit(fixture("node-test-describe.real.xml"), { known });
+  const c2 = g.byTarget.get("C2.a") ?? [];
+  assert.equal(c2.length, 2, "the flat test and the one inside the cited describe");
+  assert.equal(verdictOf(c2), "fail");
+  assert.ok(c2.some((c) => c.name === "test › [C2.a] subtraction edge cases › 1 - 3 is -2"), "the label names the citing suite");
+  assert.deepEqual(g.uncited, []);
+  const sub = groupJUnit(fixture("node-test-subtest.real.xml"), { known });
+  assert.equal((sub.byTarget.get("C2.a") ?? []).length, 2);
+  assert.equal(verdictOf(sub.byTarget.get("C2.a") ?? []), "fail");
+  // a case's own citation wins over its suite's, and a suite name that only mentions an id is not a citation
+  const own = groupJUnit('<testsuite name="[C2.a] outer"><testcase name="[C1.a] inner" classname="t"/></testsuite><testsuite name="mentions [C2.a] late"><testcase name="plain" classname="t"/></testsuite>', { known });
+  assert.deepEqual([...own.byTarget.keys()], ["C1.a"]);
+  assert.equal(own.uncited.length, 1);
+  // nested node:test suites: the innermost citing suite counts
+  const nested = groupJUnit(fixture("node-test.real.xml"), { known });
+  assert.ok((nested.byTarget.get("C2.a") ?? []).some((c) => c.name.endsWith("sub wrong")));
+});
+
+test("EV10 end to end: a failure inside a cited describe rejects its obligation", () => {
+  const root = project();
+  const r = recordFixture(root, "node-test-describe.real.xml");
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /C2\.a\s+FAIL\s+\(2 case/);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-08"]).code, 2);
+});
