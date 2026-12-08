@@ -479,6 +479,30 @@ test("X9: the same report file is refused for different code (the unclean report
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2);
 });
 
+test("G3 determinism (C2): the same report recorded twice is one run, and record says so", () => {
+  const c = baseContract();
+  c.claims[1].obligations[0].scope = "service";
+  const root = tmp();
+  writeContract(root, signed(c));
+  writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", calibration: { min_runs: 2 } }));
+  const git = (/** @type {string[]} */ a) => execFileSync("git", a, { cwd: root, encoding: "utf8" });
+  git(["init", "-q", "-b", "main"]); git(["config", "user.email", "t@example.invalid"]); git(["config", "user.name", "t"]);
+  put(root, ".gitignore", "reports/\n");
+  mkdirSync(join(root, "reports"));
+  const file = put(root, "reports/r.xml", JUNIT_GREEN);
+  git(["add", "."]); git(["commit", "-q", "-m", "one"]);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", file, "--seed", "1"]).code, 0);
+  const again = cli(root, ["record", "--format", "junit", "--file", file, "--seed", "1"]);
+  assert.equal(again.code, 0);
+  assert.match(again.out, /same run, and the gate counts it once/);
+  const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
+  assert.equal(g.code, 2, g.out);
+  assert.match(g.out, /C2\.a: ran 1 time\(s\)/);
+  put(root, "reports/r.xml", JUNIT_GREEN.replace("<testsuite>", '<testsuite timestamp="2026-12-07T10:00:01">'));
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", file, "--seed", "1"]).code, 0);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0, "a real rerun differs byte for byte and counts");
+});
+
 test("EV8: a file git was told to stop watching still moves the revision", () => {
   const root = tmp();
   const git = (/** @type {string[]} */ a) => execFileSync("git", a, { cwd: root, encoding: "utf8" });

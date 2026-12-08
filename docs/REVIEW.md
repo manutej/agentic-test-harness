@@ -129,6 +129,7 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | Id | Finding | Severity | Status |
 |---|---|---|---|
 | C1 | A misspelt or wrong-typed setting was dropped and the lenient default applied | P1 | fixed (CF1) |
+| C2 | One report recorded twice counted as two agreeing runs | P1 | fixed (G3: runs are distinct report files; `record` says when a file is the same run) |
 
 ## What no reviewer could check
 

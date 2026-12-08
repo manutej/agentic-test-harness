@@ -539,6 +539,16 @@ function cmdRecord(root, flags) {
       if (before) throw new Refusal([`${f.path} was already recorded for other code (revision ${String(before.rev).slice(0, 12)}), byte for byte.`, "The tests have not run since the code changed. Delete the old report, run the tests again, then record."]);
     }
   };
+  /**
+   * G3 determinism: the same report recorded again at this revision is the same run, and the gate counts it once.
+   * @param {Array<{ path: string, sha256: string }>} files
+   */
+  const sameRunNote = (files) => {
+    const seen = readChain(paths(root).ledger).records;
+    for (const f of files) {
+      if (seen.some((r) => r.kind === "result" && r.rev === rev && /** @type {any} */ (r.source)?.sha256 === f.sha256)) say(`note: ${f.path} was already recorded for this code. It is the same run, and the gate counts it once: a second agreeing run needs the tests run again.`);
+    }
+  };
   const obs = new Map(obligationsOf(contract).map((o) => [o.id, o]));
   const tool = { name: opt(flags, "tool") ?? format, version: opt(flags, "tool-version") ?? "", command: opt(flags, "command") ?? "" };
   const author = opt(flags, "author") ?? "";
@@ -565,6 +575,7 @@ function cmdRecord(root, flags) {
     if (g.total === 0) throw new Refusal(`${src.path} contains no test cases: refusing to record success for a run that tested nothing`);
     if (g.unknown.length) throw new Refusal([`${src.path} cites ids that are not in the contract: ${g.unknown.join(", ")}`, "Fix the test names or add the obligations; evidence for an unknown claim is never recorded."]);
     if (g.byTarget.size === 0) throw new Refusal([`none of the ${g.total} case(s) in ${src.path} cites an obligation.`, 'Name tests after what they check: test_C1_a__rejects_overlap (Python), C1_a__rejectsOverlap (Java) or "[C1.a] rejects overlap". Or pass --target <id> to bind the whole report to one obligation.']);
+    sameRunNote([src]);
     for (const [target, cases] of [...g.byTarget.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
       const r = put(root, { kind: "result", rev, rev_override, target, verdict: verdictOf(cases), counts: countsOf(cases), cases, format, tool, source: src, seed, author });
       say(`${target}  ${String(r.verdict).toUpperCase()}  (${cases.length} case(s))  ${r.id.slice(0, 12)}`);

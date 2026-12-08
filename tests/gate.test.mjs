@@ -368,3 +368,17 @@ test("calibration: a check has shown it can fail when it failed first OR killed 
   assert.equal(r.decision, "commit");
   assert.ok(r.notes.some((n) => n.includes("retracted by Ana")));
 });
+
+test("G3 determinism (C2): one report recorded twice is one run, not two agreeing runs", () => {
+  const c = baseContract();
+  c.claims[1].obligations[0].scope = "service";
+  const s = signed(c);
+  const cfg = lenient();
+  cfg.calibration.min_runs = 2;
+  const same = { source: { path: "r.xml", sha256: "1".repeat(64) } };
+  const twice = decide(gateInput({ contract: s, config: cfg, bodies: [...greenLedger().slice(0, 2), result("C2.a", "pass", same), result("C2.a", "pass", same)] }));
+  assert.equal(twice.decision, "reject");
+  assert.match(ob(twice, "C2.a")?.detail ?? "", /ran 1 time\(s\)/);
+  const two = decide(gateInput({ contract: s, config: cfg, bodies: [...greenLedger().slice(0, 2), result("C2.a", "pass", same), result("C2.a", "pass", { source: { path: "r.xml", sha256: "2".repeat(64) } })] }));
+  assert.equal(two.decision, "commit", "two different report files are two runs");
+});

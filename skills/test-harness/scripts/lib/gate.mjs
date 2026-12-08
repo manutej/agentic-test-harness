@@ -117,6 +117,20 @@ function sameCaseDisagrees(results) {
 }
 
 /**
+ * G3 determinism: how many runs these records are. One report file recorded twice is one run (its bytes are the
+ * same); real reruns differ, because reports carry times. A record with no source file (`harness run` ran the
+ * command itself) is one run each.
+ * @param {ChainRecord[]} results
+ * @returns {number}
+ */
+function distinctRuns(results) {
+  return new Set(results.map((r) => {
+    const sha = /** @type {{ sha256?: unknown } | undefined} */ (r.source)?.sha256;
+    return typeof sha === "string" && sha !== "" ? `file:${sha}` : `record:${r.id}`;
+  })).size;
+}
+
+/**
  * Judge the recorded results for one target at one revision.
  * @param {ChainRecord[]} results every result record for the target at this revision, in ledger order
  * @param {string} [elsewhere] the latest other revision that has a result for this target, if any
@@ -224,7 +238,7 @@ export function decide(input) {
     }
     const j = judgeResults(byTarget.get(o.id) ?? [], elsewhere.get(o.id), unversioned);
     if (!j.ok || !j.last) { put({ ...base, status: "fail", detail: j.detail }); continue; }
-    const runs = (byTarget.get(o.id) ?? []).length;
+    const runs = distinctRuns(byTarget.get(o.id) ?? []);
     if ((o.scope === "service" || o.scope === "product") && runs < minRuns) {
       put({ ...base, status: "fail", detail: `ran ${runs} time(s) at this revision; these settings need ${minRuns} agreeing runs before a ${o.scope} check counts (determinism)` });
       continue;

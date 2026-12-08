@@ -46,7 +46,7 @@ Harness                                   global laws G1-G7
 |---|---|---|---|
 | G1 | Determinism: the same inputs give the same report, byte for byte. | example | `tests/gate.test.mjs` |
 | G2 | Veto dominance: one failed obligation means no commit, whatever else is green. | generated | `tests/gate.test.mjs` |
-| G3 | Evidence or hole: every active obligation is passed by evidence for this exact code, or is a signed, unexpired hole. A flake is the same case passing and failing; two different cases, one red, are a failure. A check can be asked to agree with itself more than once (determinism). | example | `tests/gate.test.mjs` |
+| G3 | Evidence or hole: every active obligation is passed by evidence for this exact code, or is a signed, unexpired hole. A flake is the same case passing and failing; two different cases, one red, are a failure. A check can be asked to agree with itself more than once (determinism); one report file recorded twice is one run. | example | `tests/gate.test.mjs` |
 | G4 | No silent self-approval: unsigned, edited, rolled-back or unknown inputs are invalid, and an author's review does not count. What only a person may do (sign, retire a kept case, judge a policy) is refused without a terminal; done through the test switch, the report says so. | example | `tests/gate.test.mjs` |
 | G5 | Kept stays kept: every kept case that was not retired passes at this revision. | example | `tests/gate.test.mjs` |
 | G6 | Weaker is louder: holes, quarantines, missing calibration, the settings in force, a missing lock, results recorded outside CI, retractions and anything done through the test switch are always listed. | example | `tests/gate.test.mjs` |
