@@ -91,6 +91,26 @@ says so: "recorded outside CI". Every way of getting an undeserved green that an
 needs write access to the working tree; none of them survives a gate that CI runs from its own test run on a clean
 checkout, with a committed lock and review of `.harness/`.
 
+**What CI cannot record.** Some records are made by a person or a reviewer, outside CI:
+
+1. a judgement of a `policy` obligation (a person, at a terminal);
+2. a review (`record --format review`);
+3. a fail-first run with a planted bug or an old revision (`record --format failfirst`);
+4. a retraction;
+5. the flake evidence a quarantine needs: two runs at one revision, one passing and one failing, recorded in the
+   ledger the gate reads.
+
+With "CI records, CI gates" the ledger is made fresh by each CI run, so none of these reaches the CI gate. `quarantine.json`
+is committed and does reach it, but the flake evidence behind it does not. So, under the default set-up, a contract
+with a `policy` obligation, `review.required`, `"fail_first": "require"`, `init --strict`, or a quarantine, does not
+commit in CI. The gate says so in each such failure, and names this section.
+
+What to do, until the harness can carry person-made records into CI:
+
+1. Leave those settings off for CI, and keep `policy` obligations out of contracts gated there; or
+2. use the weaker set-up below, which commits the ledger, so local records reach CI; or
+3. for a flaky check, have the CI job run it twice and record both runs, so the evidence is CI's own.
+
 The weaker alternative, for a team that cannot run tests in CI: commit the ledger (remove it from
 `.harness/.gitignore`), anchor it with `harness lock --with-ledger`, and have CI run only `lock --check` and
 `gate`. Evidence is tied to the content of the code, so a clean checkout of the same content finds it. This trusts

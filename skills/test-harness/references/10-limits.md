@@ -30,7 +30,12 @@ Stated plainly, so nobody discovers them in production.
    the revision moving. Files marked skip-worktree or assume-unchanged are hashed anyway. A checked-out submodule
    counts by its own content, read with its own ignore rules; one that is not checked out counts by its commit id.
    CI on a clean checkout is the real defence.
-9. **Outside Git there is no revision.** The latest recorded run of each check is the one judged, and the report
+9. **Person-made records do not reach a CI gate that makes its own ledger.** Judgements, reviews, fail-first runs,
+   retractions and the flake evidence behind a quarantine are recorded outside CI. Under "CI records, CI gates"
+   they never arrive, so `policy` obligations, required review, required fail-first and quarantines cannot commit
+   there. The gate says so; `09-ci-and-agents.md` ("What CI cannot record") lists what to do. Carrying such records
+   into CI is an open design question.
+10. **Outside Git there is no revision.** The latest recorded run of each check is the one judged, and the report
    says the evidence is not bound to the code.
 
 ## About what a report can say

@@ -593,3 +593,18 @@ test("R-13: boundaries the mutants found: expiry days, product determinism, exac
   w.review.weights = { "claim-coverage": -0.5 };
   assert.equal(decide(gateInput({ config: w, bodies: [...greenLedger(), { kind: "review", rev: REV, lens: "claim-coverage", score: 1, confidence: 1, reviewer: "r1" }] })).decision, "invalid");
 });
+
+test("G6 what only a person records locally is named as such when it is missing: judgement, review, fail-first, flake evidence (W-2)", () => {
+  const c = baseContract();
+  c.claims.push({ id: "C3", statement: "The page reads well.", obligations: [{ id: "C3.a", scope: "product", depth: "policy", judge: "Dana" }] });
+  // CI's own run: C2.a failed once; the run in which it passed was recorded on a laptop and never reached this ledger
+  const ci = greenLedger().slice(0, 2).map((b) => ({ ...b, recorded_in_ci: true, author: "agent" }));
+  const g = decide(gateInput({ contract: signed(c), config: strict(), bodies: [...ci, result("C2.a", "fail", { recorded_in_ci: true })], quarantine: [{ target: "C2.a", reason: "r", owner: "o", expires: "2027-01-01", added: "2026-12-07", via: "terminal", cases: [""] }] }));
+  assert.equal(g.decision, "reject");
+  const why = g.failures.join("\n");
+  for (const what of ["C3.a: no judgement", "review: 0 reviewer", "calibration: never seen failing", "C2.a: quarantined without evidence"]) {
+    const line = g.failures.find((f) => f.startsWith(what)) ?? "";
+    assert.match(line, /What CI cannot record/, `${what}: ${line}`);
+  }
+  assert.doesNotMatch(why, /commit/i, "nothing here suggests the gate could commit");
+});

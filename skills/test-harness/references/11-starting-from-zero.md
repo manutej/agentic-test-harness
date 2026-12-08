@@ -56,6 +56,8 @@ A check of behaviour the code already has cannot "fail first". Show it can fail 
 3. Each sprint, close one hole or move one claim one column to the right on the map: example to generated,
    logic to service.
 4. Tighten one setting at a time in `.harness/config.json`: reuse, then fail-first, then mutation, then review.
+   Fail-first, review and `policy` judgements are recorded outside CI and never reach a CI gate that makes its own
+   ledger: read "What CI cannot record" in `09-ci-and-agents.md` first.
 5. Put the gate in CI early (`assets/ci-github-actions.yml`), even while it gates three claims. Run `harness lock`
    and commit `.harness/lock.json` first: the job's `lock --check` step refuses without it.
 

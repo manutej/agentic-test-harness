@@ -175,6 +175,12 @@ function disagreeing(results) {
   return [...seen.entries()].filter(([, s]) => s.size === 2).map(([n]) => n);
 }
 
+/**
+ * G6 (W-2): what only a person or a reviewer records, outside CI. A ledger CI makes from its own run never holds it,
+ * so when it is missing the report says where it would have come from.
+ */
+const LOCAL_ONLY = "That record is made by a person or a reviewer outside CI; a ledger CI makes from its own run never holds it (references/09-ci-and-agents.md, What CI cannot record)";
+
 /** @param {string} name */
 const caseLabel = (name) => (name === "" ? "(the whole check)" : name);
 
@@ -335,7 +341,7 @@ export function decide(input) {
         continue;
       }
       const ok = last !== undefined && last.verdict === "pass" && typeof last.by === "string" && last.by.trim() !== "";
-      if (!ok) { put({ ...base, status: "fail", detail: `no judgement recorded at this revision (judge: ${o.judge})` }); continue; }
+      if (!ok) { put({ ...base, status: "fail", detail: `no judgement recorded at this revision (judge: ${o.judge}). ${LOCAL_ONLY}` }); continue; }
       // PJ1: who judged is shown against the judge the contract names, every time
       const someoneElse = String(last.by).trim() !== String(o.judge ?? "").trim();
       if (someoneElse) notes.push(`${o.id} was judged by ${String(last.by)}, who is not the judge the contract names (${o.judge}).`);
@@ -353,7 +359,7 @@ export function decide(input) {
       const steady = [...latest.entries()].filter(([n, st]) => st !== "pass" && !q.cases.includes(n)).map(([n]) => caseLabel(n)).sort();
       const setAside = [...latest.entries()].filter(([n, st]) => st !== "pass" && q.cases.includes(n)).map(([n]) => caseLabel(n)).sort();
       if (o.hard_stop) put({ ...base, status: "fail", detail: "a hard-stop obligation cannot be quarantined" });
-      else if (unproven.length) put({ ...base, status: "fail", detail: `quarantined without evidence: the ledger never shows ${unproven.map(caseLabel).join(", ")} both passing and failing at one revision` });
+      else if (unproven.length) put({ ...base, status: "fail", detail: `quarantined without evidence: the ledger never shows ${unproven.map(caseLabel).join(", ")} both passing and failing at one revision. Flake evidence is two runs recorded in this ledger. ${LOCAL_ONLY}` });
       else if (q.expires < asOf) put({ ...base, status: "fail", detail: `quarantine expired on ${q.expires} (owner: ${q.owner})` });
       else if (steady.length) put({ ...base, status: "fail", detail: `failed at this revision in case(s) the quarantine does not cover: ${steady.join(", ")}. The quarantine sets aside only ${q.cases.map(caseLabel).join(", ")}` });
       else put({ ...base, status: "quarantined", detail: `quarantined until ${q.expires} (owner: ${q.owner}): ${q.reason}. Set aside: ${q.cases.map(caseLabel).join(", ")}${setAside.length ? `; failing at this revision: ${setAside.join(", ")}` : ""}` });
@@ -453,7 +459,7 @@ export function decide(input) {
   const failFirstSeen = new Set(ledger.filter((r) => r.kind === "failfirst").map((r) => String(r.target)));
   const killsNow = /** @type {Record<string, number>} */ (mut?.kills_by_target ?? {});
   const failFirstMissing = evidenceObs.filter((o) => !failFirstSeen.has(o.id) && !(killsNow[o.id] > 0)).map((o) => o.id);
-  if (failFirstMissing.length && config.calibration.fail_first === "require") failures.push(`calibration: never seen failing: ${failFirstMissing.join(", ")}. Record a fail-first run (\`harness record --format failfirst\`) or a mutation report in which a check citing each of them kills a planted bug`);
+  if (failFirstMissing.length && config.calibration.fail_first === "require") failures.push(`calibration: never seen failing: ${failFirstMissing.join(", ")}. Record a fail-first run (\`harness record --format failfirst\`) or a mutation report in which a check citing each of them kills a planted bug. A fail-first run is ${LOCAL_ONLY.slice(LOCAL_ONLY.indexOf("made"))}`);
   else if (failFirstMissing.length && config.calibration.fail_first === "warn") notes.push(`Never seen failing (no fail-first record, no planted bug killed): ${failFirstMissing.join(", ")}.`);
 
   // uncited failures: a failing test that names no obligation gates nothing, so it must at least be seen
@@ -491,7 +497,7 @@ export function decide(input) {
     else notes.push(`Review recorded, but ${anonymous} result(s) do not say who wrote the checks (--author): independence unknown.`);
   }
   if (config.review.required) {
-    if (reviewers.length < config.review.min_reviewers) failures.push(`review: ${reviewers.length} reviewer(s) recorded, ${config.review.min_reviewers} required`);
+    if (reviewers.length < config.review.min_reviewers) failures.push(`review: ${reviewers.length} reviewer(s) recorded, ${config.review.min_reviewers} required. ${LOCAL_ONLY}`);
     if (softScore === null) failures.push("review: no review carries any confidence, so there is no evidence to weigh");
     else if (softScore < config.review.tau) failures.push(`review: score ${softScore.toFixed(3)} is below tau ${config.review.tau}`);
   } else if (reviews.length === 0) notes.push("No independent review recorded at this revision.");

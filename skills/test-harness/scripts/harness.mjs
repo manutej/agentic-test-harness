@@ -534,7 +534,7 @@ function cmdInit(root, flags) {
     "  8. harness gate",
     "  9. harness lock         anchor the contract, settings and kept cases; commit .harness/",
     "Commit .harness/ (its .gitignore leaves out the per-run ledger and reports). In CI, record and gate from CI's own test run.",
-    ...(flags.strict === true ? ["", "Strict settings: each obligation must have been seen failing (fail-first or a killed mutant), a mutation score of 0.6,", "an independent review of 0.75, reuse declared, two agreeing runs of service and product checks, and no failing test left uncited."] : []));
+    ...(flags.strict === true ? ["", "Strict settings: each obligation must have been seen failing (fail-first or a killed mutant), a mutation score of 0.6,", "an independent review of 0.75, reuse declared, two agreeing runs of service and product checks, and no failing test left uncited.", "Fail-first and review records are made outside CI: a CI job that makes its own ledger never sees them (references/09-ci-and-agents.md, What CI cannot record)."] : []));
   return EXIT.commit;
 }
 
