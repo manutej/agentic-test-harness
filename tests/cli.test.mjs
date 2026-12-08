@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ciHost, parseArgs } from "../skills/test-harness/scripts/harness.mjs";
+import { ciHost, parseArgs, planRun, quoteForCmd } from "../skills/test-harness/scripts/harness.mjs";
 import { CLI, REPO, baseContract, cli, fixture, signed, tmp, writeContract } from "./helpers.mjs";
 
 const SIGN = { HARNESS_SIGN_NONINTERACTIVE: "1" };
@@ -915,4 +915,22 @@ test("X14: a record made on any common CI host is marked as recorded in CI, with
   const rec = JSON.parse(readFileSync(join(root, ".harness", "ledger.jsonl"), "utf8").trim().split("\n")[0]);
   assert.equal(rec.recorded_in_ci, true);
   assert.equal(rec.ci_env, "JENKINS_URL");
+});
+
+test("X15: on Windows, run quotes every argument for cmd.exe instead of joining them with spaces (X-15; built and checked on Linux, not run on Windows)", () => {
+  assert.equal(quoteForCmd("a b", false), '^"a^ b^"');
+  assert.equal(quoteForCmd('say "hi"', false), '^"say^ \\^"hi\\^"^"');
+  assert.equal(quoteForCmd("%PATH%", false), '^"^%PATH^%^"', "no variable expansion");
+  assert.equal(quoteForCmd("C:\\dir with space\\", false), '^"C:\\dir^ with^ space\\\\^"', "a trailing backslash does not escape the closing quote");
+  assert.equal(quoteForCmd("a&b", true), '^^^"a^^^&b^^^"', "a .cmd shim is parsed twice, so it is escaped twice");
+  const exists = (/** @type {string} */ f) => f.toLowerCase() === "c:\\py\\scripts\\pytest.exe" || f.toLowerCase() === "c:\\node\\npm.cmd";
+  const env = { PATH: "C:\\py\\scripts;C:\\node", PATHEXT: ".COM;.EXE;.BAT;.CMD", ComSpec: "C:\\Windows\\system32\\cmd.exe" };
+  const py = planRun(["pytest", "-k", "slow and not db"], "win32", env, exists);
+  assert.equal(py.file, "C:\\Windows\\system32\\cmd.exe");
+  assert.deepEqual(py.args, ["/d", "/s", "/c", '"pytest ^"-k^" ^"slow^ and^ not^ db^""']);
+  assert.equal(py.windowsVerbatimArguments, true);
+  const npm = planRun(["npm", "test", "--", "a b"], "win32", env, exists);
+  assert.deepEqual(npm.args, ["/d", "/s", "/c", '"npm ^^^"test^^^" ^^^"--^^^" ^^^"a^^^ b^^^""']);
+  // elsewhere nothing goes through a shell
+  assert.deepEqual(planRun(["pytest", "-k", "slow and not db"], "linux", {}, () => false), { file: "pytest", args: ["-k", "slow and not db"], windowsVerbatimArguments: false });
 });

@@ -23,6 +23,7 @@ Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **form
 - **format** ledger records: new optional field `ci_env`, the variable that marked a record as made in CI; Jenkins,
   Azure, GitLab, CircleCI, Buildkite, TeamCity and Bitbucket are recognised (X14, X-11). New CI templates for GitLab,
   Jenkins, Azure Pipelines and CircleCI (not run).
+- `harness run` on Windows quotes each argument for cmd.exe (X15, X-15; not run on Windows).
 - New reference `12-javascript.md`; `init` prints a JUnit recipe per detected ecosystem (X-5, W-9).
 - **format** ledger result records: a case may carry `"passed_after_retry": true` (status `fail`). A case written more
   than once in one report (pytest-rerunfailures) is now one case; flake evidence is read across records only, so a

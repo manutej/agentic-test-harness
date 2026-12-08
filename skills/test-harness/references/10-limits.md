@@ -81,6 +81,9 @@ them apart. It then reads the case as not passed, or says plainly that it cannot
    refuses a file when it cannot account for every `testcase` element. Exotic XML (DTD entities, namespaces on
    `testcase`) is refused, not guessed at.
 8. **Windows is untested.** The code avoids POSIX-only calls, and CI runs on Windows, but nothing here was run there.
+   On Windows, `harness run` starts the command through cmd.exe with each argument quoted and escaped (the rule
+   the cross-spawn package uses; twice for a `.cmd` or `.bat` shim). A test checks the command line it builds;
+   it was not run on Windows.
 
 ## About testing with agents
 

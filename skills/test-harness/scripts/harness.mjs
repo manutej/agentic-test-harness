@@ -460,6 +460,49 @@ export function ciHost(env) {
   return ci === "true" || ci === "1" ? "CI" : "";
 }
 
+/** cmd.exe's special characters, each escaped with ^ (the rule cross-spawn uses). */
+const CMD_META = /([()\][%!^"`<>&|;, *?])/g;
+
+/**
+ * X15: one argument quoted for cmd.exe, so it reaches the program as one argument, unexpanded. Quotes and the
+ * backslashes before them are escaped for the program's own parser, then every cmd.exe special character gets a ^.
+ * A .cmd or .bat file is parsed by cmd.exe a second time, so its arguments are escaped twice.
+ * @param {string} arg
+ * @param {boolean} batch
+ * @returns {string}
+ */
+export function quoteForCmd(arg, batch) {
+  const quoted = `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, "$1$1")}"`.replace(CMD_META, "^$1");
+  return batch ? quoted.replace(CMD_META, "^$1") : quoted;
+}
+
+/**
+ * X15: how `harness run` starts a command. Elsewhere the program is started directly with its arguments. On
+ * Windows it goes through cmd.exe (so .cmd shims start), as one command line with every argument quoted: Node's
+ * shell option would only join the arguments with spaces.
+ * @param {string[]} argv the command and its arguments
+ * @param {string} platform process.platform
+ * @param {Record<string, string | undefined>} env
+ * @param {(file: string) => boolean} exists
+ * @returns {{ file: string, args: string[], windowsVerbatimArguments: boolean }}
+ */
+export function planRun(argv, platform, env, exists) {
+  if (platform !== "win32") return { file: argv[0], args: argv.slice(1), windowsVerbatimArguments: false };
+  const get = (/** @type {string} */ k) => env[Object.keys(env).find((x) => x.toUpperCase() === k) ?? k];
+  const cmd = argv[0];
+  let batch = /\.(cmd|bat)$/i.test(cmd);
+  if (!/\.[A-Za-z0-9]+$/.test(cmd)) {
+    const exts = (get("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
+    const dirs = /[\\/]/.test(cmd) ? [""] : (get("PATH") ?? "").split(";").filter(Boolean);
+    found: for (const d of dirs) for (const e of exts) {
+      const f = d === "" ? cmd + e : `${d.replace(/[\\/]$/, "")}\\${cmd}${e}`;
+      if (exists(f)) { batch = /^\.(cmd|bat)$/i.test(e); break found; }
+    }
+  }
+  const line = [cmd.replace(CMD_META, "^$1"), ...argv.slice(1).map((a) => quoteForCmd(a, batch))].join(" ");
+  return { file: get("COMSPEC") ?? "cmd.exe", args: ["/d", "/s", "/c", `"${line}"`], windowsVerbatimArguments: true };
+}
+
 /** The project files `init` recognises, and what each says about the project. */
 export const DETECT = /** @type {Array<[string, string]>} */ ([["package.json", "Node / TypeScript"], ["Cargo.toml", "Rust"], ["pom.xml", "JVM (Maven)"], ["build.gradle", "JVM (Gradle)"], ["build.gradle.kts", "JVM (Gradle)"], ["go.mod", "Go"], ["pyproject.toml", "Python"], ["pytest.ini", "Python (pytest)"], ["setup.py", "Python"], ["setup.cfg", "Python"], ["requirements.txt", "Python"], ["tox.ini", "Python"], ["playwright.config.ts", "Playwright"], ["playwright.config.js", "Playwright"], ["openapi.yaml", "OpenAPI"], ["openapi.json", "OpenAPI"]]);
 
@@ -848,8 +891,9 @@ function cmdRun(root, flags, rest) {
   const timeout = opt(flags, "timeout-ms") ? num(flags, "timeout-ms") : 600000;
   if (!(timeout > 0)) throw new Refusal("--timeout-ms must be a positive number of milliseconds");
   const started = Date.now();
-  // on Windows, npm, mvn, gradlew and pytest are .cmd shims that only a shell can start
-  const r = spawnSync(rest[0], rest.slice(1), { cwd: root, encoding: "utf8", timeout, maxBuffer: 256 * 1024 * 1024, shell: process.platform === "win32" });
+  // X15: on Windows, npm, mvn, gradlew and pytest are often .cmd shims that only cmd.exe can start; every argument is quoted for it
+  const plan = planRun(rest, process.platform, process.env, existsSync);
+  const r = spawnSync(plan.file, plan.args, { cwd: root, encoding: "utf8", timeout, maxBuffer: 256 * 1024 * 1024, windowsVerbatimArguments: plan.windowsVerbatimArguments });
   const out = (r.stdout ?? "") + (r.stderr ?? "");
   const timedOut = r.error !== undefined && /** @type {NodeJS.ErrnoException} */ (r.error).code === "ETIMEDOUT";
   // X8: a command that could not be started is a mistake in the command line, not evidence about the code
