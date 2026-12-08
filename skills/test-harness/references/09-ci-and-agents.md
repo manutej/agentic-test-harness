@@ -99,18 +99,25 @@ committed, survives CI: it is caught only by review of `.harness/` (CODEOWNERS) 
 3. a fail-first run with a planted bug or an old revision (`record --format failfirst`);
 4. a retraction;
 5. the flake evidence a quarantine needs: two runs at one revision, one passing and one failing, recorded in the
-   ledger the gate reads.
+   ledger the gate reads;
+6. a waiver of a proof scan marker (`record --format waiver`): a person, at a terminal, says one marker in one
+   file's exact content is a false alarm.
 
 With "CI records, CI gates" the ledger is made fresh by each CI run, so none of these reaches the CI gate. `quarantine.json`
 is committed and does reach it, but the flake evidence behind it does not. So, under the default set-up, a contract
-with a `policy` obligation, `review.required`, `"fail_first": "require"`, `init --strict`, or a quarantine, does not
-commit in CI. The gate says so in each such failure, and names this section.
+with a `policy` obligation, `review.required`, `"fail_first": "require"`, `init --strict`, a quarantine, or a proof
+that needs a waiver, does not commit in CI. The gate says so in each such failure, and names this section.
 
 What to do, until the harness can carry person-made records into CI:
 
 1. Leave those settings off for CI, and keep `policy` obligations out of contracts gated there; or
 2. use the weaker set-up below, which commits the ledger, so local records reach CI; or
-3. for a flaky check, have the CI job run it twice and record both runs, so the evidence is CI's own.
+3. for a flaky check, have the CI job run it twice and record both runs, so the evidence is CI's own;
+4. for a proof scan marker that is a false alarm: for Lean 4 under the default settings, the markers that only
+   change what the text means (an instance `variable`, `namespace`, `notation` ...) do not count, because Lean itself
+   is asked what the theorem means, so they need no waiver. For a word the scan reads in a string (`"no sorry here"`),
+   change the text. Otherwise the waiver reaches CI only with the weaker set-up below. Every waiver standing in the
+   ledger the gate reads is listed in every report.
 
 The weaker alternative, for a team that cannot run tests in CI: commit the ledger (remove it from
 `.harness/.gitignore`), anchor it with `harness lock --with-ledger`, and have CI run only `lock --check` and

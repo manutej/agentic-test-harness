@@ -105,7 +105,7 @@ export function judgeProof(o, p, config, ENGINES, waived, files) {
   if (o.proof && engine !== o.proof.engine) return fail(`proved with ${engine}, but the contract names ${o.proof.engine}`);
   if (p.statement_found !== true) return fail(`the proof files do not declare the contract's statement: nothing ties this checker run to the claim${typeof p.statement_why === "string" ? ` (${p.statement_why})` : ""}`);
   if (forbidden === null) return fail("the proof source was not scanned for unproven assumptions");
-  if (forbidden.length > 0) return fail(`the proof rests on ${forbidden.join(", ")}: that is a hole, not a proof`);
+  if (forbidden.length > 0) return fail(`the proof rests on ${forbidden.join(", ")}: that is a hole, not a proof. If a marker is a false alarm, a person can waive it (record --format waiver); a waiver is made by a person outside CI, and a ledger CI makes from its own run never holds it (references/09-ci-and-agents.md, What CI cannot record)`);
   if (p.scan_list_sha256 !== scanListHash(engine, config.proof?.forbid?.[engine] ?? [], ENGINES)) return fail("scanned with another marker list than the one in force now (the built-in list or proof.forbid in config.json changed since): run the checker and record again");
   if (def?.one_check === true && p.checks !== 1) return fail(`the proof files hold ${typeof p.checks === "number" ? p.checks : "no counted"} (check-sat) command(s): exactly one is needed, so that the solver's one line of output is its verdict on the statement`);
   if (def && !def.exit_means_proved && p.output_checked !== true) return fail(`for ${engine}, exit 0 does not mean proved, and this record did not read the checker's output: record it with --output-file and --expect or --expect-all`);

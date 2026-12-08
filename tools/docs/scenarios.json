@@ -2710,7 +2710,7 @@
      "say": "Record the checker's run, with the proof source.",
      "who": "cli",
      "cmd": "harness record --format proof --target C1.p --engine lean4 --exit-code 0 --proof-file proofs/NoOverlap.lean",
-     "out": "Note: the proof source contains sorry: that is an unproven assumption. The gate will fail this obligation.\nIf it is a false alarm (the scan could not tell a word from the construct), a person can waive that marker in that exact file: harness record --format waiver --target <id> --marker <m> --proof-file <f> --reason R --by WHO. Every gate report lists the waiver.\nNote: the exit code was typed in, not observed. proof.require_run is false, so it can count; every gate report lists it as typed in.\nC1.p  PASS (checker) -- the gate will fail it: the proof rests on sorry: that is a hole, not a proof  a5768c5b99f6",
+     "out": "Note: the proof source contains sorry: that is an unproven assumption. The gate will fail this obligation.\nIf it is a false alarm (the scan could not tell a word from the construct), a person can waive that marker in that exact file: harness record --format waiver --target <id> --marker <m> --proof-file <f> --reason R --by WHO. Every gate report lists the waiver.\nNote: the exit code was typed in, not observed. proof.require_run is false, so it can count; every gate report lists it as typed in.\nC1.p  PASS (checker) -- the gate will fail it: the proof rests on sorry: that is a hole, not a proof. If a marker is a false alarm, a person can waive it (record --format waiver); a waiver is made by a person outside CI, and a ledger CI makes from its own run never holds it (references/09-ci-and-agents.md, What CI cannot record)  a5768c5b99f6",
      "code": 0,
      "verdict": "",
      "cells": [
@@ -2763,7 +2763,7 @@
      "say": "The checker exited 0, and the obligation still fails. “sorry” tells Lean to accept a goal without proof. A proof that needs it has not proved the statement.",
      "who": "cli",
      "cmd": "harness gate",
-     "out": "GATE: REJECT (exit 2) for code state tree.26a61b6183b1\n  failed:  C1.p: the proof rests on sorry: that is a hole, not a proof\n  relaxed: proof.require_run is false in config.json: a typed-in proof exit code counts, and a Lean 4 proof counts without Lean's own check of what it means.\n  4 of 7 obligation(s) pass; 2 open; kept 0/0.\n  Report: .harness/GATE.md",
+     "out": "GATE: REJECT (exit 2) for code state tree.26a61b6183b1\n  failed:  C1.p: the proof rests on sorry: that is a hole, not a proof. If a marker is a false alarm, a person can waive it (record --format waiver); a waiver is made by a person outside CI, and a ledger CI makes from its own run never holds it (references/09-ci-and-agents.md, What CI cannot record)\n  relaxed: proof.require_run is false in config.json: a typed-in proof exit code counts, and a Lean 4 proof counts without Lean's own check of what it means.\n  4 of 7 obligation(s) pass; 2 open; kept 0/0.\n  Report: .harness/GATE.md",
      "code": 2,
      "verdict": "REJECT",
      "cells": [

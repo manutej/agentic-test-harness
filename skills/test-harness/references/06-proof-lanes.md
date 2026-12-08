@@ -201,6 +201,8 @@ harness record --format waiver --target C1.p --marker sorry --proof-file Proofs/
 1. It needs a person at a terminal; an agent is refused.
 2. It covers one marker in one file's exact content. Any change to the file ends it.
 3. Every gate report lists every waiver, with who gave it and why. Take one back with `record --format retract`.
+4. A waiver is a record in the ledger, which is not committed. Under "CI records, CI gates" it does not reach CI
+   (`09-ci-and-agents.md`, "What CI cannot record", says what to do instead).
 
 None of these engines checks Java or Python source. For a Java or Python codebase, `proven` therefore means
 `subject: "model"`: you prove the rule on a model written in the prover's language, and a `generated` obligation
