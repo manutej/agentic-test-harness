@@ -536,3 +536,9 @@ test("EV6 (VP-7): a Rust alias of assume or admit (use kani::assume as precondit
   assert.deepEqual(scanProof("verus", "proof fn f() ensures true { } // we assume nothing"), [], "a word in a comment is not a construct");
   assert.deepEqual(scanProof("verus", "fn f() { let assumed = admitted(); }"), [], "a longer name is not the word");
 });
+
+test("PF1 (VP-10): something other than an attribute or a modifier before the statement on its line does not tie (open ... in, a namespace's other name)", () => {
+  assert.equal(statementInSources("theorem f_pos (n : Nat) : f n > 0", ["open Hack in theorem f_pos (n : Nat) : f n > 0 := by decide\n"], "lean4"), false);
+  assert.equal(statementInSources("fn check()", ["#[kani::proof] let x = 1; fn check() {}\n"], "kani"), false);
+  assert.equal(statementInSources("theorem f_pos (n : Nat) : f n > 0", ["@[simp] private theorem f_pos (n : Nat) : f n > 0 := by decide\n"], "lean4"), true, "attributes and modifiers may stand before it");
+});

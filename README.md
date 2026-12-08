@@ -36,7 +36,7 @@ Every test answers two questions. Most confusion about "the testing pyramid" com
 
 <details><summary>The same grid as a table</summary>
 
-| where it is checked ↓ / how strong the evidence → | `example`: one case in, one result out | `generated`: a rule on many generated inputs, seed recorded | `proven`: checked for all inputs |
+| where it is checked ↓ / how strong the evidence → | `example`: one case in, one result out | `generated`: a rule on many generated inputs, seed recorded | `proven`: checked by a prover for all inputs, or exhaustively within stated bounds |
 |---|---|---|---|
 | **`product`** the whole system through the UI | Selenium or Playwright test of a user story | crawl every reachable page | — |
 | **`service`** one deployable with its real database | API or integration test | schema-driven and stateful tests | model check of the protocol |

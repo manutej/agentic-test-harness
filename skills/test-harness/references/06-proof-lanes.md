@@ -227,6 +227,11 @@ TLC's, and nothing beyond it.
 1. Write the property and the loop over the domain in one file. `main` returns 1 when every case passes.
 2. In the contract: `engine: "bend"`, `subject: "model"` with a `bridge`, and `bounds` naming the domain
    (`"a, b in 0..15"`). `harness check` refuses a Bend proof without bounds.
+   The `statement` is the definition of the function that tests the property for one value, copied from the file
+   from `def` to the end of its body (`def check_b(a, b): ...`), so the person signing reads the property itself.
+   Bend has no theorem syntax: the harness checks only that this text is in the file (whole names at its ends). It
+   cannot see that `main` calls it on every value of the domain, nor that `main` returns its answer: a file whose
+   `main` returns 1 without calling it ties and passes. A person reads `main` (step 4).
 3. Run it through the harness. `bend run-rs` exits 0 whether the property held (`Result: 1`) or not
    (`Result: 0`), so the harness refuses a Bend run without `--expect`:
 

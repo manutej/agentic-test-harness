@@ -1,6 +1,6 @@
 ---
 name: test-harness
-description: Plans, writes and gates tests as recorded evidence for claims. Use when asked to test a feature or user story, add unit, integration, end-to-end, regression, backend/API, UI (Selenium, Playwright), property-based or formal-verification (Lean 4, Verus, Bend) checks, decide whether a change is safe to merge, explain the testing pyramid or which layer a test belongs to, triage a failing or flaky test, measure mutation score, or reuse shared test patterns. Built for Java (JUnit 5, jqwik, PIT) and Python (pytest, Hypothesis); any runner that writes JUnit XML works.
+description: Plans, writes and gates tests as recorded evidence for claims. Use when asked to test a feature or user story, add unit, integration, end-to-end, regression, backend/API, UI (Selenium, Playwright), property-based or formal-verification (Lean 4, Verus, Dafny, SMT) or bounded (Kani, TLA+, Bend) checks, decide whether a change is safe to merge, explain the testing pyramid or which layer a test belongs to, triage a failing or flaky test, measure mutation score, or reuse shared test patterns. Built for Java (JUnit 5, jqwik, PIT) and Python (pytest, Hypothesis); any runner that writes JUnit XML works.
 license: MIT
 compatibility: Needs Node.js 18 or later to run the bundled CLI. No install, no network access, no model calls.
 metadata:
@@ -38,7 +38,7 @@ claim is checked and **how strongly**.
 | `policy` | a named person judged it | exploratory testing, review |
 | `example` | one input, one expected result | example test |
 | `generated` | a rule checked on many generated inputs, seed recorded | property-based, metamorphic, fuzz |
-| `proven` | a checker verified the rule for all inputs of a named subject | formal verification |
+| `proven` | a checker accepted the rule for a named subject: for all inputs, or within stated bounds (Kani, TLA+, Bend) | formal verification, or a bounded exhaustive check |
 
 Two rails run beside every cell:
 
