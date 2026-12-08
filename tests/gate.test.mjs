@@ -441,3 +441,19 @@ test("G3 (C7): a contract held only by holes checked nothing, so it does not com
   const q = decide(gateInput({ bodies: [...greenLedger(), result("C2.a", "fail")], quarantine: [{ target: "C2.a", reason: "t", owner: "ana", expires: "2026-12-31", added: "2026-12-07", via: "terminal", cases: [""] }] }));
   assert.equal(q.decision, "commit", "one obligation passed: something was checked");
 });
+
+test("RT2, RT3: the gate refuses a retraction of a failing hard-stop result; a retraction that was itself retracted no longer applies", () => {
+  const c = baseContract();
+  c.claims[1].hard_stop = true;
+  const base = [...greenLedger().slice(0, 2), result("C2.a", "fail")];
+  const ids = chainOf(base);
+  const forged = chainOf([...base, { kind: "retract", rev: REV, retracts: ids[2].id, reason: "blip", by: "agent" }, result("C2.a")]);
+  const r = decide({ ...gateInput({ contract: signed(c) }), ledger: forged });
+  assert.equal(r.decision, "invalid");
+  assert.ok(r.refusals.some((x) => x.includes("hard-stop")));
+  const plain = chainOf([...greenLedger(), result("C1.a", "fail")]);
+  const rt = chainOf([...greenLedger(), result("C1.a", "fail"), { kind: "retract", rev: REV, retracts: plain[3].id, reason: "wrong", by: "Ana" }]);
+  const undone = chainOf([...greenLedger(), result("C1.a", "fail"), { kind: "retract", rev: REV, retracts: plain[3].id, reason: "wrong", by: "Ana" }, { kind: "retract", rev: REV, retracts: rt[4].id, reason: "it was right", by: "Ana" }]);
+  assert.equal(decide({ ...gateInput(), ledger: rt }).decision, "commit");
+  assert.equal(decide({ ...gateInput(), ledger: undone }).decision, "reject");
+});

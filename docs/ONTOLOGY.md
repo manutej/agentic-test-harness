@@ -31,6 +31,7 @@ Harness                                   global laws G1-G7
 │   ├── report readers                    JU1-JU8, EV3-EV5, EV7
 │   ├── verdict                           EV1-EV2
 │   ├── proof scan and statement tie      EV6, EV9
+│   ├── retraction                        RT1-RT3
 │   └── revision                          EV8
 ├── Gate                                  the pure decision (holds G1-G7)
 │   └── policy judgements                 PJ1
@@ -49,7 +50,7 @@ Harness                                   global laws G1-G7
 | G1 | Determinism: the same inputs give the same report, byte for byte. | example | `tests/gate.test.mjs` |
 | G2 | Veto dominance: one failed obligation means no commit, whatever else is green. | generated | `tests/gate.test.mjs` |
 | G3 | Evidence or hole: every active obligation is passed by evidence for this exact code, or is a signed, unexpired hole; a contract held only by holes and quarantines checked nothing and does not commit. A flake is the same case passing and failing; two different cases, one red, are a failure. A check can be asked to agree with itself more than once (determinism); one report file recorded twice is one run. | example | `tests/gate.test.mjs` |
-| G4 | No silent self-approval: unsigned, edited, rolled-back or unknown inputs are invalid, and an author's review does not count. What only a person may do (sign, retire a kept case, judge a policy) is refused without a terminal; done through the test switch, the report says so. | example | `tests/gate.test.mjs` |
+| G4 | No silent self-approval: unsigned, edited, rolled-back or unknown inputs are invalid, and an author's review does not count. What only a person may do (sign, retire a kept case, judge a policy, quarantine, retract a record) is refused without a terminal; done through the test switch, the report says so. | example | `tests/gate.test.mjs` |
 | G5 | Kept stays kept: every kept case that was not retired passes at this revision. | example | `tests/gate.test.mjs` |
 | G6 | Weaker is louder: holes, quarantines, missing calibration, the settings in force, a missing lock, results recorded outside CI, retractions and anything done through the test switch are always listed. | example | `tests/gate.test.mjs` |
 | G7 | Order: the order of unrelated ledger records never changes the decision. | generated | `tests/gate.test.mjs` |
@@ -125,6 +126,9 @@ Harness                                   global laws G1-G7
 | EV7 | A leading bracket citation is always deliberate; any other spelling counts only when its claim exists, so parameter ids and ordinary names are left alone. A retired kept key is dropped quietly. | example | `tests/ledger.test.mjs` |
 | EV8 | The revision is a fingerprint of content, not history: it moves when a file outside `.harness/` is edited, added or deleted (also one Git was told to stop watching); it does not move on staging, committing, or a clean checkout of the same content; a Git failure is an error, never a clean tree. | example | `tests/ledger.test.mjs` |
 | EV9 | A proof record is tied to its statement only when the statement's text is in the proof source. | example | `tests/ledger.test.mjs` |
+| RT1 | Retracting a record is a person's act: refused without a terminal, and named in every report at its revision. | example | `tests/cli.test.mjs` |
+| RT2 | A failing result of a hard-stop obligation cannot be retracted: the CLI refuses it and the gate refuses a ledger that does. A person re-signs the contract instead. | example | `tests/gate.test.mjs` |
+| RT3 | A retraction can itself be retracted; the record it named then counts again. | example | `tests/gate.test.mjs` |
 
 ## Gate
 

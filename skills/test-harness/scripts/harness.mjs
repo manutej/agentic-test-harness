@@ -683,11 +683,16 @@ function cmdRecord(root, flags) {
   }
   if (format === "retract") {
     const idPrefix = req(flags, "id");
-    const hits = readChain(paths(root).ledger).records.filter((r) => r.id.startsWith(idPrefix) && r.kind !== "retract");
+    // RT3: a retraction can be taken back too; it is a record like any other
+    const hits = readChain(paths(root).ledger).records.filter((r) => r.id.startsWith(idPrefix));
     if (idPrefix.length < 8 || hits.length !== 1) throw new Refusal(`--id must name exactly one ledger record by at least 8 characters of its id (${hits.length} match). Ids are printed by \`harness record\`.`);
+    const h = hits[0];
+    // RT2: a failing result of a hard-stop obligation stays; only a re-signed contract changes what it means
+    if (h.kind === "result" && h.verdict !== "pass" && obs.get(String(h.target ?? ""))?.hard_stop === true) throw new Refusal([`${String(h.target)} is a hard-stop obligation: its failing result cannot be retracted.`, "If the check itself was wrong, a person changes the contract (the obligation or the claim) and signs it again."]);
+    // RT1: retracting is a person's act
     const via = personOnly("retracting a record");
     const r = put(root, { kind: "retract", rev: String(hits[0].rev ?? rev), retracts: hits[0].id, reason: req(flags, "reason"), by: req(flags, "by"), via });
-    say(`retracted ${hits[0].id.slice(0, 12)} (${String(hits[0].kind)} ${String(hits[0].target ?? hits[0].lens ?? "")})  ${r.id.slice(0, 12)}`, "The record stays in the ledger; the gate ignores it and says that it was retracted, by whom and why.");
+    say(`retracted ${hits[0].id.slice(0, 12)} (${String(hits[0].kind)} ${String(hits[0].target ?? hits[0].lens ?? hits[0].retracts?.toString().slice(0, 12) ?? "")})  ${r.id.slice(0, 12)}`, "The record stays in the ledger; the gate ignores it and says that it was retracted, by whom and why.");
     return EXIT.commit;
   }
   if (format === "review") {
@@ -1018,7 +1023,7 @@ Evidence (nothing is run unless you use \`run\`)
   record --format review --lens L --score 0..1 --confidence 0..1 --reviewer WHO
   record --format failfirst --target <id> --base-rev REV --file <xml>
   record --format judgement --target <id> --verdict pass|fail --by WHO        (a person, at a terminal)
-  record --format retract --id <ledger id> --reason R --by WHO                (a person takes back a mistaken record)
+  record --format retract --id <ledger id> --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
   run --target <id> [--expect TEXT] [--timeout-ms N] -- <command ...>
 
 Rails

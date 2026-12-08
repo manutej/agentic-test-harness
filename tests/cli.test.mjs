@@ -630,6 +630,34 @@ test("a mistaken record is taken back by a person, stays in the ledger, and the 
   assert.ok(readFileSync(join(root, ".harness", "ledger.jsonl"), "utf8").includes(id), "the retracted record is still there");
 });
 
+test("RT1-RT3: a retraction is a person's act, cannot take back a failing result of a hard-stop obligation, and can itself be taken back", () => {
+  const c = baseContract();
+  c.claims[1].hard_stop = true;
+  const root = tmp();
+  writeContract(root, signed(c));
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  const failed = cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "1"]);
+  const failId = (/([0-9a-f]{12})\s*$/.exec(failed.out.trim()) ?? ["", ""])[1];
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 5);
+  const rt = cli(root, ["record", "--format", "retract", "--id", failId, "--reason", "infra blip", "--by", "Ana"], SIGN);
+  assert.equal(rt.code, 3, "RT2");
+  assert.match(rt.err, /hard-stop/);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 5, "the gate still halts");
+  // RT3: a mistaken retraction can be taken back, by a person, as a record of its own
+  const other = project();
+  cli(other, ["record", "--format", "junit", "--file", put(other, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  const bad = cli(other, ["record", "--format", "exit", "--target", "C1.a", "--exit-code", "1"]);
+  const badId = (/([0-9a-f]{12})\s*$/.exec(bad.out.trim()) ?? ["", ""])[1];
+  const first = cli(other, ["record", "--format", "retract", "--id", badId, "--reason", "wrong flag", "--by", "Ana"], SIGN);
+  assert.equal(first.code, 0, first.err);
+  assert.equal(cli(other, ["gate", "--as-of", "2026-12-07"]).code, 0);
+  const rtId = (/([0-9a-f]{12})\s*$/.exec(first.out.split("\n")[0].trim()) ?? ["", ""])[1];
+  assert.equal(cli(other, ["record", "--format", "retract", "--id", rtId, "--reason", "the flag was right", "--by", "Ana"]).code, 3, "RT1: a person's act");
+  const undo = cli(other, ["record", "--format", "retract", "--id", rtId, "--reason", "the flag was right", "--by", "Ana"], SIGN);
+  assert.equal(undo.code, 0, undo.err);
+  assert.equal(cli(other, ["gate", "--as-of", "2026-12-07"]).code, 2, "the failing record counts again");
+});
+
 test("X10: from a subfolder the project is found by walking up; a missing contract says where it looked", () => {
   const root = project();
   mkdirSync(join(root, "src", "deep"), { recursive: true });

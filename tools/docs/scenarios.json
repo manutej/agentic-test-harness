@@ -258,7 +258,7 @@
      "say": "Record what pytest printed: six test cases, each named for the obligation it holds.",
      "who": "cli",
      "cmd": "harness record --format junit --file reports/pytest.xml --seed 20261207 --author copilot-agent",
-     "out": "C1.a  PASS  (1 case(s))  1501dce08838\nC1.b  PASS  (1 case(s))  daedafd45725\nC1.c  PASS  (1 case(s))  d414f871497c\nC2.a  PASS  (2 case(s))  09134afae85f\nK1  PASS  (1 case(s))  74cf5794eaca",
+     "out": "C1.a  PASS  (1 case(s))  a136872eadf6\nC1.b  PASS  (1 case(s))  76b2051d3692\nC1.c  PASS  (1 case(s))  5b9f028cf451\nC2.a  PASS  (2 case(s))  1d3b47e565fe\nK1  PASS  (1 case(s))  4c03fe76252e",
      "code": 0,
      "verdict": "",
      "cells": [
@@ -736,7 +736,7 @@
      "say": "Record the red report too. A failure is evidence.",
      "who": "cli",
      "cmd": "harness record --format junit --file reports/pytest.xml --seed 20261207 --author copilot-agent",
-     "out": "C1.a  PASS  (1 case(s))  26cffc0fa7bc\nC1.b  PASS  (1 case(s))  a442c24b952b\nC1.c  PASS  (1 case(s))  702bec3f09d9\nC2.a  PASS  (2 case(s))  cb449a301082\nK1  FAIL  (1 case(s))  b68769e34efa",
+     "out": "C1.a  PASS  (1 case(s))  98969a216028\nC1.b  PASS  (1 case(s))  57ae2027291c\nC1.c  PASS  (1 case(s))  2c5b9f97e5ea\nC2.a  PASS  (2 case(s))  5e272ba76383\nK1  FAIL  (1 case(s))  2399a4b59d1c",
      "code": 0,
      "verdict": "",
      "cells": [
@@ -1141,7 +1141,7 @@
      "say": "So the tests are really rerun, and the red report is recorded.",
      "who": "cli",
      "cmd": "harness record --format junit --file reports/pytest.xml --seed 20261207 --author copilot-agent",
-     "out": "C1.a  PASS  (1 case(s))  514d471e1484\nC1.b  PASS  (1 case(s))  b64aa07e86a7\nC1.c  PASS  (1 case(s))  c6e5afc2739d\nC2.a  PASS  (2 case(s))  04f05639d48e\nK1  FAIL  (1 case(s))  f4ae170224c7",
+     "out": "C1.a  PASS  (1 case(s))  af903904158d\nC1.b  PASS  (1 case(s))  ae3cfddc2b85\nC1.c  PASS  (1 case(s))  5c1254b4cf2b\nC2.a  PASS  (2 case(s))  c79bdd34e5cf\nK1  FAIL  (1 case(s))  56043b286aa8",
      "code": 0,
      "verdict": "",
      "cells": [
@@ -1546,7 +1546,7 @@
      "say": "pytest runs them; the harness records what it printed.",
      "who": "cli",
      "cmd": "harness record --format junit --file reports/pytest.xml --seed 20261207 --author copilot-agent",
-     "out": "C1.a  PASS  (1 case(s))  660d8184a1d2\nC1.b  PASS  (1 case(s))  052fc4fc9b52",
+     "out": "C1.a  PASS  (1 case(s))  0564d9543f6a\nC1.b  PASS  (1 case(s))  b0396008e8d8",
      "code": 0,
      "verdict": "",
      "cells": [
@@ -1898,7 +1898,7 @@
      "say": "Record the logic checks for the signed contract.",
      "who": "cli",
      "cmd": "harness record --format junit --file reports/pytest.xml --seed 20261207 --author copilot-agent",
-     "out": "note: ./reports-sample/pytest.sample.xml was already recorded for this code. It is the same run, and the gate counts it once: a second agreeing run needs the tests run again.\nC1.a  PASS  (1 case(s))  11497ce4cbba\nC1.b  PASS  (1 case(s))  a3ea2e4c93f5\nC1.c  PASS  (1 case(s))  f6824f6e06ac\nC2.a  PASS  (2 case(s))  8366d897dd1e\nK1  PASS  (1 case(s))  351cae9721f6",
+     "out": "note: ./reports-sample/pytest.sample.xml was already recorded for this code. It is the same run, and the gate counts it once: a second agreeing run needs the tests run again.\nC1.a  PASS  (1 case(s))  b51f861eb81c\nC1.b  PASS  (1 case(s))  c229e3b3f197\nC1.c  PASS  (1 case(s))  16bfa35a320b\nC2.a  PASS  (2 case(s))  c1d27d9ad553\nK1  PASS  (1 case(s))  b77f1ec458a8",
      "code": 0,
      "verdict": "",
      "cells": [
@@ -1951,7 +1951,7 @@
      "say": "Record the browser check. (This report is a hand-written sample: no browser was driven to build this page.)",
      "who": "cli",
      "cmd": "harness record --format junit --file reports/ui.xml --seed 20261207 --author copilot-agent",
-     "out": "C1.e  PASS  (1 case(s))  47002b970f75",
+     "out": "C1.e  PASS  (1 case(s))  35d98efa5e34",
      "code": 0,
      "verdict": "",
      "cells": [
@@ -2205,7 +2205,7 @@
      "say": "The service checks run against the real API and their report is recorded. (A hand-written sample here.)",
      "who": "cli",
      "cmd": "harness record --format junit --file reports/service.xml --seed 20261207 --author copilot-agent",
-     "out": "C3.a  PASS  (1 case(s))  d1a70984c95f\nC3.b  PASS  (1 case(s))  94007c4d0f30\nC3.c  PASS  (1 case(s))  e7d6a2366cf3",
+     "out": "C3.a  PASS  (1 case(s))  1ca2d7676731\nC3.b  PASS  (1 case(s))  d807edb763b8\nC3.c  PASS  (1 case(s))  0372eef3cbea",
      "code": 0,
      "verdict": "",
      "cells": [
@@ -2411,7 +2411,7 @@
      "say": "Record it. (A hand-written sample here.)",
      "who": "cli",
      "cmd": "harness record --format junit --file reports/service.xml --seed 20261207 --author copilot-agent",
-     "out": "C3.a  FAIL  (1 case(s))  6777b727960c\nC3.b  FAIL  (1 case(s))  88a126c8461f\nC3.c  PASS  (1 case(s))  9fa46161eacd",
+     "out": "C3.a  FAIL  (1 case(s))  b637fe7dded5\nC3.b  FAIL  (1 case(s))  0edad66d99a8\nC3.c  PASS  (1 case(s))  8b36e982a0b6",
      "code": 0,
      "verdict": "",
      "cells": [
@@ -2657,7 +2657,7 @@
      "say": "Record the checker's run, with the proof source.",
      "who": "cli",
      "cmd": "harness record --format proof --target C1.p --engine lean4 --exit-code 0 --proof-file proofs/NoOverlap.lean",
-     "out": "Note: the proof source contains sorry: that is an unproven assumption. The gate will fail this obligation.\nC1.p  RECORDED, NOT A PROOF (see the note above; the gate will reject it)  879f67c89271",
+     "out": "Note: the proof source contains sorry: that is an unproven assumption. The gate will fail this obligation.\nC1.p  RECORDED, NOT A PROOF (see the note above; the gate will reject it)  026996c648e5",
      "code": 0,
      "verdict": "",
      "cells": [

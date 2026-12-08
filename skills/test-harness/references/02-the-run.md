@@ -199,6 +199,11 @@ The ledger is append-only. A person takes a record back, with a reason; it stays
 harness record --format retract --id <first 12 characters of the record's id> --reason "typo in --expect" --by "Ana Souza"
 ```
 
+1. A retraction needs a person at a terminal.
+2. A failing result of a hard-stop obligation cannot be retracted. If the check itself was wrong, a person changes the
+   contract and signs it again.
+3. A mistaken retraction is taken back the same way: retract the retraction, by its id. The record it named counts again.
+
 ## 9. Keep, quarantine, capture, lock
 
 ```bash

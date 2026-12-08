@@ -7,7 +7,7 @@
  *   G2 veto dominance   one failed obligation means no commit, whatever else is green
  *   G3 evidence or hole every active obligation is passed by evidence at THIS revision, or is a signed, unexpired hole
  *   G4 no silent self-approval  unsigned, edited, rolled-back or unknown inputs are invalid, and an author's review does not count.
- *                       What only a person may do (sign, retire a kept case, judge a policy) is refused without a terminal;
+ *                       What only a person may do (sign, retire a kept case, judge a policy, quarantine, retract) is refused without a terminal;
  *                       when the test switch is used instead, the report says so. What the tool cannot prove is in references/10-limits.md.
  *   G5 kept stays kept  every kept case that was not retired passes at this revision
  *   G6 weaker is louder holes, quarantines, missing calibration and unproven assumptions are always listed, never hidden
@@ -117,8 +117,24 @@ function casesOf(r) {
  * @returns {ChainRecord[]}
  */
 function live(ledger) {
-  const gone = new Set(ledger.filter((r) => r.kind === "retract").map((r) => String(r.retracts ?? "")));
+  const gone = retracted(ledger);
   return ledger.filter((r) => !gone.has(r.id));
+}
+
+/**
+ * RT3: the ids taken back by a retraction that is itself still standing. A retraction only names an earlier record,
+ * so walking from the newest record back decides each one: a retraction that a later one took back takes back nothing.
+ * @param {ChainRecord[]} ledger
+ * @returns {Set<string>}
+ */
+function retracted(ledger) {
+  /** @type {Set<string>} */
+  const gone = new Set();
+  for (let i = ledger.length - 1; i >= 0; i--) {
+    const r = ledger[i];
+    if (r.kind === "retract" && !gone.has(r.id)) gone.add(String(r.retracts ?? ""));
+  }
+  return gone;
 }
 
 /**
@@ -205,9 +221,15 @@ function judgeResults(results, elsewhere = "", latestOnly = false) {
  */
 export function decide(input) {
   const { contract, config, kept, quarantine, rev, asOf } = input;
-  const ledger = live(input.ledger);
-  const retractions = input.ledger.filter((r) => r.kind === "retract" && input.ledger.some((x) => x.id === r.retracts && x.rev === rev));
   const refusals = [...input.refusals];
+  // RT2: a failing result of a hard-stop obligation is not taken back by a retraction: a person re-signs the contract instead
+  const hardStopIds = new Set(obligationsOf(contract).filter((o) => o.hard_stop).map((o) => o.id));
+  const gone = retracted(input.ledger);
+  for (const r of input.ledger) {
+    if (gone.has(r.id) && r.kind === "result" && r.verdict !== "pass" && hardStopIds.has(String(r.target ?? ""))) refusals.push(`the ledger retracts a failing result of ${String(r.target)}, a hard-stop obligation (record ${r.id.slice(0, 12)}): that is not undone by a retraction; a person changes and re-signs the contract instead`);
+  }
+  const ledger = live(input.ledger);
+  const retractions = input.ledger.filter((r) => r.kind === "retract" && !gone.has(r.id) && input.ledger.some((x) => x.id === r.retracts && x.rev === rev));
   /** @type {string[]} */
   const failures = [];
   /** @type {string[]} */
