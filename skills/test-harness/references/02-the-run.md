@@ -216,7 +216,7 @@ harness quarantine add --target C5.a --reason "depends on wall-clock time" --own
 harness quarantine lift --target C5.a        # when the flake is fixed
 
 harness capture --kind lesson --id touching-intervals --title "Touching intervals are not overlaps" \
-  --summary "Half-open slots that touch do not overlap; test the boundary." --tags interval,boundary --from notes/touching.md
+  --summary "Half-open slots that touch do not overlap; test the boundary." --tags interval,boundary --from /tmp/touching.md   # a draft outside the repository: a file written inside it changes the revision
 harness index
 
 harness lock            # write the anchor; commit it

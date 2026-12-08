@@ -15,6 +15,7 @@
     "via": { "enum": ["terminal", "no-terminal"] },
     "contract_sha256": { "type": "string", "description": "The contract this record was made under." },
     "rev": { "type": "string", "description": "tree.<24 hex>: a fingerprint of the content of the code outside .harness/; 'unversioned' outside git." },
+    "rev_tops": { "type": "object", "description": "A short digest per top-level entry of the repository at that revision, so stale evidence can name what changed.", "additionalProperties": { "type": "string" } },
     "target": { "type": "string", "description": "An obligation id or a kept key." },
     "verdict": { "enum": ["pass", "fail", "error", "unknown", "skipped"] },
     "counts": { "type": "object", "properties": { "total": { "type": "integer" }, "pass": { "type": "integer" }, "fail": { "type": "integer" }, "error": { "type": "integer" }, "skipped": { "type": "integer" } } },

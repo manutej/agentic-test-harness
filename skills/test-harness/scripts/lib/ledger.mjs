@@ -224,10 +224,20 @@ export function statementInSources(statement, sources) {
  * @returns {string}
  */
 export function currentRev(cwd) {
+  return revisionOf(cwd).rev;
+}
+
+/**
+ * The revision, and a short digest per top-level entry of the repository (W-8): when evidence goes stale, comparing
+ * two of these names what changed ("reports/", "gate.json") instead of only saying that something did.
+ * @param {string} cwd
+ * @returns {{ rev: string, tops: Record<string, string> | null }}
+ */
+export function revisionOf(cwd) {
   /** @param {string[]} args @param {string} [dir] @param {string} [input] */
   const git = (args, dir = cwd, input) => spawnSync("git", args, { cwd: dir, encoding: "utf8", maxBuffer: 1024 * 1024 * 1024, input });
   const inside = git(["rev-parse", "--is-inside-work-tree"]);
-  if (inside.error || inside.status !== 0 || inside.stdout.trim() !== "true") return "unversioned";
+  if (inside.error || inside.status !== 0 || inside.stdout.trim() !== "true") return { rev: "unversioned", tops: null };
   const top = git(["rev-parse", "--show-toplevel"]).stdout.trim();
   const prefix = git(["rev-parse", "--show-prefix"]).stdout.trim();
   const scope = ["--", ".", `:(exclude)${prefix}.harness`];
@@ -275,6 +285,15 @@ export function currentRev(cwd) {
     if (ids.length !== plain.length) throw new Error(`could not read the git state of ${top}: hash-object answered ${ids.length} of ${plain.length} paths`);
     plain.forEach((p, i) => state.set(p, ids[i]));
   }
-  const text = [...state.entries()].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)).map(([p, id]) => `${p}\0${id}`).join("\n");
-  return `tree.${sha256(text).slice(0, 24)}`;
+  const sorted = [...state.entries()].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0));
+  const text = sorted.map(([p, id]) => `${p}\0${id}`).join("\n");
+  /** @type {Map<string, string[]>} */
+  const groups = new Map();
+  for (const [p, id] of sorted) {
+    const cut = p.indexOf("/");
+    const top = cut === -1 ? p : p.slice(0, cut + 1);
+    groups.set(top, [...(groups.get(top) ?? []), `${p}\0${id}`]);
+  }
+  const tops = Object.fromEntries([...groups.entries()].map(([t, lines]) => [t, sha256(lines.join("\n")).slice(0, 12)]));
+  return { rev: `tree.${sha256(text).slice(0, 24)}`, tops };
 }

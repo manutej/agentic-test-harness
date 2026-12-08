@@ -13,6 +13,8 @@ Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **form
   quarantine, so an existing quarantine needs `harness lock` once, after a person reads it (LK2).
 - **format** `lock.json`: new field `config`, the settings as locked, so `lock --check` and the gate name each changed
   key. A lock without it still reports a change, without the keys (W-5).
+- **format** ledger result records: new optional field `rev_tops`, a digest per top-level entry of the repository, so
+  stale evidence names what changed (W-8, X-10). `harness init` adds `reports/` and Python caches to `.gitignore`.
 - **format** `gate.json`: new field `kept_retired` (key, title, by, reason); GATE.md lists retired kept cases (W-7).
 
 ## 0.1.0 — 2026-12-07

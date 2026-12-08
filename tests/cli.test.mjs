@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "../skills/test-harness/scripts/harness.mjs";
 import { CLI, REPO, baseContract, cli, fixture, signed, tmp, writeContract } from "./helpers.mjs";
@@ -570,6 +570,46 @@ test("X9 (C6, X-8): any report file is refused for different code: mutation-elem
   const f2 = cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", ff]);
   assert.equal(f2.code, 3, f2.out);
   assert.match(f2.err, /already recorded for other code/);
+});
+
+test("G3 (W-8, X-10): stale evidence names what changed at the top of the repository: a new report folder, a redirected gate output", () => {
+  const root = project();
+  const git = (/** @type {string[]} */ a) => execFileSync("git", a, { cwd: root, encoding: "utf8" });
+  git(["init", "-q", "-b", "main"]); git(["config", "user.email", "t@example.invalid"]); git(["config", "user.name", "t"]);
+  mkdirSync(join(root, "src"));
+  put(root, "src/app.py", "x = 1\n");
+  const r = put(root, "r.xml", JUNIT_GREEN);
+  git(["add", "."]); git(["commit", "-q", "-m", "one"]);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", r, "--seed", "1"]).code, 0);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
+  mkdirSync(join(root, "reports"));
+  put(root, "reports/new.xml", "<testsuite/>");
+  const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
+  assert.equal(g.code, 2);
+  assert.match(g.out, /top of the repository: reports\//);
+  rmSync(join(root, "reports"), { recursive: true });
+  put(root, "gate.json", "{}");
+  assert.match(cli(root, ["gate", "--as-of", "2026-12-07"]).out, /top of the repository: gate\.json/, "X-10: gate output redirected into the checkout");
+  rmSync(join(root, "gate.json"));
+  put(root, "src/app.py", "x = 2\n");
+  assert.match(cli(root, ["gate", "--as-of", "2026-12-07"]).out, /top of the repository: src\//);
+});
+
+test("W-8: init keeps the report and cache folders it suggests out of the revision, once", () => {
+  const root = tmp();
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: root });
+  put(root, "app.py", "x = 1\n");
+  put(root, ".gitignore", "*.log");
+  const first = cli(root, ["init", "--as-of", "2026-12-07"]);
+  assert.equal(first.code, 0, first.err);
+  assert.match(first.out, /Added to \.gitignore: reports\/ \.hypothesis\/ \.pytest_cache\/ __pycache__\//);
+  const ignore = readFileSync(join(root, ".gitignore"), "utf8");
+  assert.match(ignore, /^\*\.log\n/, "what was there stays, and gets its missing newline");
+  for (const d of ["reports/", "__pycache__/"]) assert.ok(ignore.includes(`\n${d}\n`), d);
+  const other = tmp();
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: other });
+  put(other, ".gitignore", "reports/\n");
+  assert.doesNotMatch(cli(other, ["init", "--as-of", "2026-12-07"]).out, /Added to \.gitignore/, "already ignored: nothing added");
 });
 
 test("EV8: a file git was told to stop watching still moves the revision", () => {

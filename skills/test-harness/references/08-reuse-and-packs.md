@@ -87,7 +87,9 @@ harness capture --kind relation --id price-monotone-in-quantity \
 harness index
 ```
 
-1. Capture writes to `.harness/packs/local/` unless you pass `--pack <name>`.
+1. Capture writes to `.harness/packs/local/` unless you pass `--pack <name>`. Keep the draft you capture `--from`
+   outside the repository, or delete it after capture: a new file inside the repository changes the code revision,
+   and evidence recorded before it stops counting.
 2. It never overwrites an item. It bumps the pack's version and updates the index in the same step.
 3. A good item is short and stands alone: what the rule is, when to use it, one worked example in each language
    you use, and what it cannot see.

@@ -79,6 +79,11 @@ The gate is one process with an exit code. `assets/ci-github-actions.yml` is a s
 3. `harness lock --check`, then `harness gate`;
 4. upload `.harness/GATE.md` and add it to the job summary.
 
+The gate writes `.harness/GATE.md` and `.harness/gate.json` itself; publish those. Never redirect its output into the
+checkout (`harness gate --json > gate.json`, `harness gate | tee gate.log`): the shell creates that file before the
+gate reads the revision, so the new file changes the revision and every result goes stale. Write such copies outside
+the checkout (`$RUNNER_TEMP`). When evidence is stale, the gate names the top-level entries that changed.
+
 **CI records, CI gates.** This is the set-up to use. The CI job checks out the code, empties its report folder,
 runs the tests, fails if the test tool wrote no report, records that report, and gates. The ledger is not
 committed; each run makes its own. Agents and developers record locally to see where they stand, and the report

@@ -34,6 +34,7 @@ import { DEPTHS, ENGINES, EXIT, SCOPES } from "./taxonomy.mjs";
  * @property {ChainRecord[]} kept            already chain-verified
  * @property {Quarantine[]} quarantine
  * @property {string} rev
+ * @property {Record<string, string> | null} [tops]  a digest per top-level entry of the repository now (W-8), when read from Git
  * @property {string} asOf                   YYYY-MM-DD; the only clock the gate knows
  * @property {string[]} refusals             reasons the inputs cannot be trusted (found while loading)
  * @property {Set<string> | null} packItems  "<pack>/<item>" for every installed item, or null when no pack is installed
@@ -177,6 +178,21 @@ function plusDays(iso, days) {
 }
 
 /**
+ * W-8: name the top-level entries of the repository that differ between a record's revision and now.
+ * @param {ChainRecord} then
+ * @param {Record<string, string> | null} now
+ * @returns {string}
+ */
+function whatChanged(then, now) {
+  const was = /** @type {Record<string, string> | undefined} */ (then.rev_tops);
+  if (!now || !was || typeof was !== "object") return "a file changed, appeared or disappeared since";
+  const names = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((k) => was[k] !== now[k]).sort();
+  if (names.length === 0) return "a file changed, appeared or disappeared since";
+  const shown = names.slice(0, 5).join(", ") + (names.length > 5 ? ` and ${names.length - 5} more` : "");
+  return `changed, appeared or disappeared since, at the top of the repository: ${shown}. A report or output written inside the repository counts: keep such folders in .gitignore, and never redirect gate output into the checkout`;
+}
+
+/**
  * G3 determinism: how many runs these records are. One report file recorded twice is one run (its bytes are the
  * same); real reruns differ, because reports carry times. A record with no source file (`harness run` ran the
  * command itself) is one run each.
@@ -193,14 +209,15 @@ function distinctRuns(results) {
 /**
  * Judge the recorded results for one target at one revision.
  * @param {ChainRecord[]} results every result record for the target at this revision, in ledger order
- * @param {string} [elsewhere] the latest other revision that has a result for this target, if any
+ * @param {ChainRecord} [elsewhere] the latest result for this target at another revision, if any
  * @param {boolean} [latestOnly] true when the tree is unversioned
+ * @param {Record<string, string> | null} [tops] the digest per top-level entry now
  * @returns {{ ok: boolean, detail: string, last: ChainRecord | null }}
  */
-function judgeResults(results, elsewhere = "", latestOnly = false) {
+function judgeResults(results, elsewhere, latestOnly = false, tops = null) {
   // outside git every run shares one "revision", so a fix after a failure would read as a flake for ever: judge the latest run
   if (latestOnly && results.length > 1) results = [results[results.length - 1]];
-  if (results.length === 0) return { ok: false, detail: elsewhere ? `no evidence for this code (last recorded for ${elsewhere.slice(0, 17)}; a file changed, appeared or disappeared since: rerun the tests and record again)` : "no evidence for this code", last: null };
+  if (results.length === 0) return { ok: false, detail: elsewhere ? `no evidence for this code (last recorded for ${String(elsewhere.rev).slice(0, 17)}; ${whatChanged(elsewhere, tops)}: rerun the tests and record again)` : "no evidence for this code", last: null };
   const passes = results.filter((r) => r.verdict === "pass").length;
   if (passes > 0 && passes < results.length) {
     return sameCaseDisagrees(results)
@@ -255,9 +272,9 @@ export function decide(input) {
     byTarget.set(t, list);
   }
   /** the latest revision, other than this one, at which each target has a result: used only to explain stale evidence */
-  /** @type {Map<string, string>} */
+  /** @type {Map<string, ChainRecord>} */
   const elsewhere = new Map();
-  for (const r of ledger) if (r.kind === "result" && r.rev !== rev && typeof r.rev === "string") elsewhere.set(String(r.target ?? ""), r.rev);
+  for (const r of ledger) if (r.kind === "result" && r.rev !== rev && typeof r.rev === "string") elsewhere.set(String(r.target ?? ""), r);
   const known = new Set([...obligations.map((o) => o.id), ...kept.filter((k) => k.kind === "kept").map((k) => String(k.key))]);
   for (const r of ledger) {
     // evidence recorded under an earlier version of the contract, for an obligation a person has since removed, is ignored
@@ -328,7 +345,7 @@ export function decide(input) {
       else put({ ...base, status: "quarantined", detail: `quarantined until ${q.expires} (owner: ${q.owner}): ${q.reason}. Set aside: ${q.cases.map(caseLabel).join(", ")}${setAside.length ? `; failing at this revision: ${setAside.join(", ")}` : ""}` });
       continue;
     }
-    const j = judgeResults(byTarget.get(o.id) ?? [], elsewhere.get(o.id), unversioned);
+    const j = judgeResults(byTarget.get(o.id) ?? [], elsewhere.get(o.id), unversioned, input.tops ?? null);
     if (!j.ok || !j.last) { put({ ...base, status: "fail", detail: j.detail }); continue; }
     // outside git only the latest run is judged, so only the passing runs at the end agree with it (C9)
     const mine = byTarget.get(o.id) ?? [];
@@ -395,7 +412,7 @@ export function decide(input) {
     if (retired.has(key)) continue;
     const q = quarantined.get(key);
     if (q && q.cases.length > 0 && q.cases.every((c) => flakyCases(ledger, key).includes(c)) && q.expires >= asOf) { keptOut.push({ key, title: String(k.title ?? ""), status: "fail", detail: `quarantined until ${q.expires}: a kept case that is not running is not kept` }); failures.push(`${key}: kept case is quarantined`); continue; }
-    const j = judgeResults(byTarget.get(key) ?? [], elsewhere.get(key), unversioned);
+    const j = judgeResults(byTarget.get(key) ?? [], elsewhere.get(key), unversioned, input.tops ?? null);
     keptOut.push({ key, title: String(k.title ?? ""), status: j.ok ? "pass" : "fail", detail: j.detail });
     if (!j.ok) failures.push(`${key} (kept): ${j.detail}`);
   }

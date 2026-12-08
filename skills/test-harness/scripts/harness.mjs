@@ -15,7 +15,7 @@ import { hashOf, sha256 } from "./lib/canon.mjs";
 import { appendChain, containsHead, headOf, readChain, verifyChain } from "./lib/chain.mjs";
 import { KEPT_KEY, checkSignature, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
 import { decide, flakyCases } from "./lib/gate.mjs";
-import { countsOf, currentRev, groupJUnit, mutationScore, readMutationElements, readPitXml, scanProof, statementInSources, verdictOf } from "./lib/ledger.mjs";
+import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanProof, statementInSources, verdictOf } from "./lib/ledger.mjs";
 import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib/packs.mjs";
 import { renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
 import { BINS, ENGINES, EXIT, ORACLES, PACK_KINDS, isOneOf } from "./lib/taxonomy.mjs";
@@ -279,7 +279,18 @@ function findRoot(cwd, cmd, here = false) {
  * @returns {string}
  */
 function revOf(root, flags) {
-  return opt(flags, "rev") ?? refusing(() => currentRev(root));
+  return revDetailOf(root, flags).rev;
+}
+
+/**
+ * The revision and, when it was read from Git, a digest per top-level entry (W-8: to name what changed later).
+ * @param {string} root
+ * @param {Flags} flags
+ * @returns {{ rev: string, tops: Record<string, string> | null }}
+ */
+function revDetailOf(root, flags) {
+  const given = opt(flags, "rev");
+  return given !== undefined ? { rev: given, tops: null } : refusing(() => revisionOf(root));
 }
 
 /** @param {string} root */
@@ -373,8 +384,8 @@ function loadAll(root, flags) {
     const it = o.uses ? items.find((i) => i.ref === o.uses) : undefined;
     if (it && it.status === "deprecated") notes.push(`${o.id} uses ${o.uses}, which is marked deprecated: read the item and move to its replacement.`);
   }
-  const rev = revOf(root, flags);
-  return { p, contract, config, ledger, kept, quarantine, refusals, notes, packs, items, packItems: new Set(items.map((i) => i.ref)), rev, asOf: asOfOf(flags) };
+  const { rev, tops } = revDetailOf(root, flags);
+  return { p, contract, config, ledger, kept, quarantine, refusals, notes, packs, items, packItems: new Set(items.map((i) => i.ref)), rev, tops, asOf: asOfOf(flags) };
 }
 
 /** @param {string} root @param {Contract} contract @returns {{ known: Set<string>, retired: Set<string> }} */
@@ -466,10 +477,23 @@ function cmdInit(root, flags) {
   walk(root, 0);
   if (seen.py > 0 && !found.some((n) => n.startsWith("Python"))) found.push("Python");
   if (seen.java > 0 && !found.some((n) => n.startsWith("JVM"))) found.push("Java");
+  // W-8: a report or cache folder inside the repository changes the revision, so the folders the next steps write are ignored
+  const ignoreAdded = (() => {
+    const inGit = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], { cwd: root, encoding: "utf8" });
+    if (inGit.status !== 0 || inGit.stdout.trim() !== "true") return [];
+    const want = ["reports/", ...(found.some((n) => n.startsWith("Python")) ? [".hypothesis/", ".pytest_cache/", "__pycache__/"] : [])];
+    const missing = want.filter((d) => spawnSync("git", ["check-ignore", "-q", `${d}x`], { cwd: root }).status !== 0);
+    if (missing.length === 0) return [];
+    const file = join(root, ".gitignore");
+    const before = existsSync(file) ? readFileSync(file, "utf8") : "";
+    writeFileSync(file, before + (before === "" || before.endsWith("\n") ? "" : "\n") + "# test reports and caches change the code revision: keep them out of it (harness init)\n" + missing.join("\n") + "\n");
+    return missing;
+  })();
   say(`Created ${p.dir} (contract.json, config.json, quarantine.json).`, found.length ? `Detected: ${[...new Set(found)].join(", ")}.` : "No known project files detected; any runner that writes JUnit XML will work.",
     ...(seen.tests === 0 ? ["No tests found in this repository. That is a fine place to start: read references/11-starting-from-zero.md in the skill folder.",
       ...(seen.py > 0 ? ["  Python: pip install pytest hypothesis   then   pytest --junitxml=reports/pytest.xml"] : []),
       ...(seen.java > 0 ? ["  Java: add junit-jupiter (and jqwik) as test dependencies; Maven writes target/surefire-reports, Gradle build/test-results/test"] : [])] : [`Found ${seen.tests} test file(s): cite obligations in the names of the tests that matter first; the rest keep running as they are.`]),
+    ...(ignoreAdded.length ? [`Added to .gitignore: ${ignoreAdded.join(" ")} (a report or cache inside the repository would change the code revision and make your evidence stale).`] : []),
     "", "Next:",
     "  1. Rewrite .harness/contract.json: the story, then one claim per promise.",
     "  2. harness check        validate it; every problem is named",
@@ -572,7 +596,8 @@ function advanceLock(root, which) {
 function cmdRecord(root, flags) {
   const contract = loadContract(root);
   const format = req(flags, "format");
-  const rev = revOf(root, flags);
+  const { rev, tops } = revDetailOf(root, flags);
+  const rev_tops = tops ?? undefined;
   const rev_override = opt(flags, "rev") !== undefined ? true : undefined;
   const { known, retired } = knownTargets(root, contract);
   /**
@@ -625,7 +650,7 @@ function cmdRecord(root, flags) {
     if (g.byTarget.size === 0) throw new Refusal([`none of the ${g.total} case(s) in ${src.path} cites an obligation.`, 'Name tests after what they check: test_C1_a__rejects_overlap (Python), C1_a__rejectsOverlap (Java) or "[C1.a] rejects overlap". Or pass --target <id> to bind the whole report to one obligation.']);
     sameRunNote([src]);
     for (const [target, cases] of [...g.byTarget.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
-      const r = put(root, { kind: "result", rev, rev_override, target, verdict: verdictOf(cases), counts: countsOf(cases), cases, format, tool, source: src, seed, author });
+      const r = put(root, { kind: "result", rev, rev_override, rev_tops, target, verdict: verdictOf(cases), counts: countsOf(cases), cases, format, tool, source: src, seed, author });
       say(`${target}  ${String(r.verdict).toUpperCase()}  (${cases.length} case(s))  ${r.id.slice(0, 12)}`);
     }
     // a failing test that names no obligation gates nothing; it is recorded so the gate can say so (or fail on it, in the strict profile)
@@ -650,7 +675,7 @@ function cmdRecord(root, flags) {
     let verdict = flags["timed-out"] === true ? "unknown" : code === 0 ? "pass" : "fail";
     if (verdict === "pass" && expect !== undefined && !(out && out.text.includes(expect))) verdict = "fail";
     /** @type {Record<string, unknown>} */
-    const body = { kind: "result", rev, rev_override, target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: 0, skipped: 0 }, format, tool, seed, author, exit_code: code };
+    const body = { kind: "result", rev, rev_override, rev_tops, target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: 0, skipped: 0 }, format, tool, seed, author, exit_code: code };
     if (out) body.source = { path: out.path, sha256: out.sha256 };
     if (format === "proof") {
       const o = obs.get(target);
@@ -785,7 +810,8 @@ function cmdRun(root, flags, rest) {
   /** @type {string} */
   let verdict = timedOut ? "unknown" : r.error ? "error" : r.status === 0 ? "pass" : "fail";
   if (verdict === "pass" && expect !== undefined && !out.includes(expect)) verdict = "fail";
-  const rec = put(root, { kind: "result", rev: revOf(root, flags), target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: verdict === "error" ? 1 : 0, skipped: 0 }, format: "exit", tool: { name: rest[0], version: "", command: rest.join(" ") }, exit_code: r.status ?? -1, output_sha256: sha256(out), duration_ms: Date.now() - started, seed: opt(flags, "seed") ?? "", author: opt(flags, "author") ?? "" });
+  const runRev = revDetailOf(root, flags);
+  const rec = put(root, { kind: "result", rev: runRev.rev, rev_tops: runRev.tops ?? undefined, target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: verdict === "error" ? 1 : 0, skipped: 0 }, format: "exit", tool: { name: rest[0], version: "", command: rest.join(" ") }, exit_code: r.status ?? -1, output_sha256: sha256(out), duration_ms: Date.now() - started, seed: opt(flags, "seed") ?? "", author: opt(flags, "author") ?? "" });
   say(`${target}  ${verdict.toUpperCase()}  exit ${r.status ?? "none"}  ${rec.id.slice(0, 12)}`);
   return EXIT.commit;
 }
@@ -884,7 +910,7 @@ function cmdQuarantine(root, pos, flags) {
 /** @param {string} root @param {Flags} flags */
 function cmdGate(root, flags) {
   const a = loadAll(root, flags);
-  const report = decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems, notes: a.notes });
+  const report = decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, tops: a.tops, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems, notes: a.notes });
   mkdirSync(a.p.dir, { recursive: true });
   writeFileSync(a.p.gateMd, renderGate(report));
   writeFileSync(a.p.gateJson, JSON.stringify(report, null, 2) + "\n");
@@ -1026,7 +1052,7 @@ function cmdIndex(root) {
 /** @param {string} root @param {Flags} flags */
 function cmdExportTnh(root, flags) {
   const a = loadAll(root, flags);
-  const report = decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems, notes: a.notes });
+  const report = decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, tops: a.tops, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems, notes: a.notes });
   const hardStop = new Set(obligationsOf(a.contract).filter((o) => o.hard_stop).map((o) => o.id));
   const x = exportTnh({ contract: a.contract, report, ledger: a.ledger, hardStop, before: num(flags, "before"), tau: a.config.review.tau, weights: a.config.review.weights });
   if (!x.ok) throw new Refusal(x.message);
