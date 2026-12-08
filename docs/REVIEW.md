@@ -264,3 +264,4 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | VA-10 | "One report is one run" promised more than its wording (a one-byte edit or per-class files count as more runs) | P3 | fixed (documents: the same bytes count once; a rerun is trusted to be a rerun; 10-limits item 12) |
 | VA-17 | 09 said strict calibration cannot commit in CI | P3 | fixed (a mutation run CI makes meets fail-first and mutation; remedy 3 for flaky checks says what works today) |
 | VA-18 | A node:test suite titled like an unknown id blocks the record | P3 | fixed (one line in `12-javascript.md`: by design, as for a test's own leading bracket) |
+| VB-11 | The upgrade refusal said quarantine.json was edited when the lock was simply old | P3 | fixed (an old lock is named as old; a person reads quarantine.json and writes the lock) |

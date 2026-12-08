@@ -93,6 +93,8 @@ an older revision no longer strands the ledger (VA-5).
   or kept case fails with "exit code TYPED IN" (it committed before). A typed fail still fails. What to do: record
   with `harness run --target <id> -- <command>`, which runs the command; or a person sets `evidence.require_run` to
   false, which every report then prints with the targets typed in. The shipped CI templates never typed an exit code.
+- Upgrade message (fix round E2, VB-11): a lock written by 0.1.0 with a non-empty `quarantine.json` is refused as "written
+  by an older version", not as a hand edit; a person reads `quarantine.json` and runs `harness lock`.
 - Documents (fix round E2, VA-10, VA-17, VA-18): "one report is one run" holds byte for byte only; strict calibration
   can be met in CI by a mutation run CI records; a quarantine commits in CI only when CI's own runs show the flake;
   a node:test suite titled with an unknown bracketed id makes `record` refuse.

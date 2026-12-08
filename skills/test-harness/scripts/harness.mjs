@@ -397,7 +397,7 @@ function loadAll(root, flags) {
         notes.push(`The gate settings (config.json) changed since the last \`harness lock\`${keys ? `: ${keys.join("; ")}` : " (this lock does not record the settings, so the keys cannot be named: run `harness lock` once a person agrees)"}.`);
       }
       // LK2: quarantine.json moves the lock only through `harness quarantine`; a lock written before it was anchored counts as an empty list
-      if (String(lock.quarantine_sha256 ?? hashOf([])) !== hashOf(qList)) refusals.push("quarantine.json changed without the lock following: it was edited outside `harness quarantine` (once a person has read the diff, run `harness lock` again)");
+      if (String(lock.quarantine_sha256 ?? hashOf([])) !== hashOf(qList)) refusals.push(lock.quarantine_sha256 === undefined ? "the lock was written by an older version, before it covered quarantine.json: after a person reads quarantine.json, a person runs `harness lock` in a terminal (VB-11)" : "quarantine.json changed without the lock following: it was edited outside `harness quarantine` (once a person has read the diff, a person runs `harness lock` again)");
     }
   } else notes.push("NO LOCK: .harness/lock.json is missing, so deleting kept cases or relaxing the settings would go unnoticed. A person runs `harness lock` in a terminal, and it is committed.");
   // code hidden under .harness/ would be outside the revision: nothing but the harness's own files may live there

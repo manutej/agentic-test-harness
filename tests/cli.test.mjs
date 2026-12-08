@@ -332,6 +332,23 @@ test("LK1 (VA-4): deleting the last kept case and then keeping another does not 
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 3);
 });
 
+test("LK2 (VB-11): a lock written before it covered quarantine.json is named as old, not as a hand edit", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "1"]);
+  cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "0"]);
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"], SIGN).code, 0);
+  assert.equal(cli(root, ["quarantine", "add", "--target", "C2.a", "--reason", "timing", "--owner", "ana", "--expires", "2026-12-31", "--as-of", "2026-12-07"], SIGN).code, 0);
+  const lockFile = join(root, ".harness", "lock.json");
+  const lock = JSON.parse(readFileSync(lockFile, "utf8"));
+  delete lock.quarantine_sha256;
+  writeFileSync(lockFile, JSON.stringify(lock, null, 2) + "\n");
+  const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
+  assert.equal(g.code, 3);
+  assert.match(g.out, /the lock was written by an older version, before it covered quarantine\.json/);
+  assert.doesNotMatch(g.out, /edited outside `harness quarantine`/);
+});
+
 test("G6 (C14): quarantine add refuses a hard-stop obligation, which the gate would never set aside", () => {
   const c = baseContract();
   c.claims[1].hard_stop = true;
