@@ -26,7 +26,9 @@ A proof is the strongest depth and the easiest to misread. Three questions decid
 1. `engine`: `lean4`, `verus`, `bend`, `dafny`, `kani`, `tla` or `other`.
 2. `subject: "model"` requires `bridge`: an `example` or `generated` obligation of the same claim that runs the
    real code. If the bridge fails, the proof stops counting.
-3. `bounds`: state them when the engine is bounded (Kani unwind depth, TLA+ model size).
+3. `bounds`: required for a bounded engine (Kani: the unwind depth; TLA+: the model's constants and size; Bend:
+   the domain checked). `harness check` refuses a Kani, TLA+ or Bend proof without one. The bound is signed with
+   the statement and printed in every pass.
 
 ## Recording
 

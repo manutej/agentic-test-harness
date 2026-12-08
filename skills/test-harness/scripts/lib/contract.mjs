@@ -178,6 +178,8 @@ export function validateContract(doc) {
         if (!(typeof p.engine === "string" && Object.hasOwn(ENGINES, p.engine))) out.push({ law: "V12", where: `${oat}.proof.engine`, message: `engine must be one of ${Object.keys(ENGINES).join(", ")}` });
         if (!isOneOf(PROOF_SUBJECTS, p.subject)) out.push({ law: "V12", where: `${oat}.proof.subject`, message: 'subject must be "code" or "model": say what was proven' });
         if (!nonEmpty(p.statement)) out.push({ law: "V12", where: `${oat}.proof.statement`, message: "the statement being proven is required; it is locked so nobody can weaken it later" });
+        // V12 (P-5): a bounded checker proves nothing beyond its bound, so the signed statement says what the bound is
+        if (typeof p.engine === "string" && Object.hasOwn(ENGINES, p.engine) && ENGINES[p.engine].bounded && !(nonEmpty(p.bounds) && !/^\s*(none|n\/a|-)\s*$/i.test(String(p.bounds)))) out.push({ law: "V12", where: `${oat}.proof.bounds`, message: `${p.engine} checks within a bound: state it in bounds (Kani: the unwind depth; TLA+: the model's constants; Bend: the domain checked). It is signed with the statement` });
         if (p.engine === "tla" && p.subject !== "model") out.push({ law: "V12", where: `${oat}.proof.subject`, message: "a model checker proves a model, not the code" });
         if (p.subject === "model") {
           const bridge = typeof p.bridge === "string" ? p.bridge : "";

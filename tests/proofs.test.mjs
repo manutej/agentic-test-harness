@@ -11,7 +11,7 @@ import { tieStatement } from "../skills/test-harness/scripts/lib/proof.mjs";
 import { scanProof, statementInSources } from "../skills/test-harness/scripts/lib/ledger.mjs";
 import { HERE, REV, baseContract, cli, gateInput, greenLedger, signed, tmp, writeContract } from "./helpers.mjs";
 import { decide } from "../skills/test-harness/scripts/lib/gate.mjs";
-import { statementHash } from "../skills/test-harness/scripts/lib/contract.mjs";
+import { statementHash, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
 
 /** @param {string} name */
 const proofFixture = (name) => readFileSync(join(HERE, "fixtures", "proofs", name), "utf8");
@@ -197,4 +197,19 @@ test("PF3: the gate fails a proof whose engine needs its output read when the re
   assert.equal(status(proof)?.status, "fail");
   assert.match(status(proof)?.detail ?? "", /exit 0 does not mean proved/);
   assert.equal(status({ ...proof, output_checked: true })?.status, "pass");
+});
+
+test("V12 (P-5): a bounded engine (Kani, TLA+, Bend) needs its bound in the contract; an unbounded one does not", () => {
+  /** @param {Record<string, unknown>} proof */
+  const issues = (proof) => {
+    const c = baseContract();
+    c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof });
+    return validateContract(c).filter((i) => i.law === "V12").map((i) => i.where);
+  };
+  assert.deepEqual(issues({ engine: "kani", subject: "code", statement: "fn check()" }), ["claims[0].obligations[3].proof.bounds"]);
+  assert.equal(issues({ engine: "kani", subject: "code", statement: "fn check()", bounds: "none" }).length, 1, '"none" is not a bound');
+  assert.equal(issues({ engine: "tla", subject: "model", statement: "Inv == TRUE", bridge: "C1.b", bounds: " " }).length, 1);
+  assert.equal(issues({ engine: "bend", subject: "model", statement: "def check", bridge: "C1.b" }).length, 1);
+  assert.deepEqual(issues({ engine: "kani", subject: "code", statement: "fn check()", bounds: "unwind 9" }), []);
+  assert.deepEqual(issues({ engine: "lean4", subject: "code", statement: "theorem t : P" }), []);
 });

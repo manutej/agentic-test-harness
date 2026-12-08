@@ -83,7 +83,7 @@ Harness                                   global laws G1-G7
 | V9 | A hole has a reason, an owner and a real expiry date; a policy names its judge. | example | `tests/contract.test.mjs` |
 | V10 | A recorded or judged oracle names a person (`approved_by`). The other oracles (`specified`, `relational`, `reference`, `implicit`) and `quality` are descriptive: the gate does not read them. | example | `tests/contract.test.mjs` |
 | V11 | `uses` and `novel` are exclusive; `uses` is `<pack>/<item>`; at every depth. | example | `tests/contract.test.mjs` |
-| V12 | A proven obligation names engine, subject and statement; a model checker proves a model. | example | `tests/contract.test.mjs` |
+| V12 | A proven obligation names engine, subject and statement; a model checker proves a model; a bounded engine (Kani, TLA+, Bend) states its bound in `bounds` (not empty, not "none"), signed with the statement (P-5 in `tests/proofs.test.mjs`). | example | `tests/contract.test.mjs` |
 | V13 | A proof about a model has a bridge that runs real code. | example | `tests/contract.test.mjs` |
 | V14 | A signature block has a signer and a 64-character hash. | example | `tests/contract.test.mjs` |
 | V15 | At least one claim is active: a contract of candidates gates nothing and is refused. | example | `tests/contract.test.mjs` |
