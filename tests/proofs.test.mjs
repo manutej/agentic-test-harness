@@ -6,10 +6,12 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { commandReads } from "../skills/test-harness/scripts/harness.mjs";
+import { commandReads, outputProves } from "../skills/test-harness/scripts/harness.mjs";
 import { tieStatement } from "../skills/test-harness/scripts/lib/proof.mjs";
 import { scanProof, statementInSources } from "../skills/test-harness/scripts/lib/ledger.mjs";
-import { HERE, baseContract, cli, signed, tmp, writeContract } from "./helpers.mjs";
+import { HERE, REV, baseContract, cli, gateInput, greenLedger, signed, tmp, writeContract } from "./helpers.mjs";
+import { decide } from "../skills/test-harness/scripts/lib/gate.mjs";
+import { statementHash } from "../skills/test-harness/scripts/lib/contract.mjs";
 
 /** @param {string} name */
 const proofFixture = (name) => readFileSync(join(HERE, "fixtures", "proofs", name), "utf8");
@@ -159,4 +161,40 @@ test("PF1 (P-3): a TLA+ invariant TLC is not told to check does not tie: no .cfg
   assert.match(tieStatement("tla", tla, files(["Mutex.tla"])).why, /pass the \.cfg/);
   for (const cfg of ["escape-commented-out.cfg", "escape-block-commented.cfg", "escape-listed-elsewhere.cfg"]) assert.equal(tieStatement("tla", tla, files(["Mutex.tla", cfg])).found, false, cfg);
   assert.equal(tieStatement("tla", tla, files(["Mutex.tla", "Mutex.cfg"])).found, true);
+});
+
+test("PF3: where exit 0 does not mean proved (engine other, here z3 4.x for real), a pass needs the output and a whole line, or every line", () => {
+  const smt = "(assert (not (>= (* x x) 0)))";
+  const root = proofProject({ engine: "other", statement: smt });
+  const src = putFile(root, "proofs/good.smt2", proofFixture("smt/good.smt2"));
+  /** @param {string} name */
+  const out = (name) => putFile(root, `proofs/${name}.out`, proofFixture(`smt/${name}.out`));
+  const rec = (/** @type {string[]} */ more) => cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "other", "--exit-code", "0", "--proof-file", src, ...more]);
+  const bare = rec([]);
+  assert.equal(bare.code, 3, "z3 exits 0 for sat: an exit code alone is refused");
+  assert.match(bare.err, /exit 0 does not mean proved/);
+  assert.equal(rec(["--output-file", out("good")]).code, 3, "output without the line that says proved");
+  assert.equal(rec(["--output-file", out("popped"), "--expect-all", "unsat"]).code, 0);
+  assert.equal(gateOn(root).status, "fail", "the contract's assertion was popped: z3 printed sat");
+  assert.equal(rec(["--output-file", out("two"), "--expect-all", "unsat"]).code, 0);
+  assert.equal(gateOn(root).status, "fail", "unsat then sat: not every check-sat was unsat");
+  writeFileSync(join(root, "proofs", "not.out"), "not unsat\n");
+  assert.equal(rec(["--output-file", join(root, "proofs", "not.out"), "--expect", "unsat"]).code, 0);
+  assert.equal(gateOn(root).status, "fail", "--expect is a whole line, not a piece of one");
+  assert.equal(rec(["--output-file", out("good"), "--expect-all", "unsat"]).code, 0);
+  assert.equal(gateOn(root).status, "pass");
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "other", "--proof-file", src, "--", process.execPath, "-e", "0", "proofs/good.smt2"]).code, 3, "run refuses before running");
+  assert.equal(outputProves("unsat\nsat\n", "unsat", undefined), true, "one whole line: why SMT needs --expect-all");
+  assert.equal(outputProves("", undefined, "unsat"), false, "no line at all proves nothing");
+});
+
+test("PF3: the gate fails a proof whose engine needs its output read when the record did not read it (an older or hand-made record)", () => {
+  const c = baseContract();
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "other", subject: "code", statement: "(assert false)" } });
+  const proof = { engine: "other", via: "run", statement_sha256: statementHash("(assert false)"), statement_found: true, scanned: 0, forbidden: [], files: [] };
+  /** @param {Record<string, unknown>} p */
+  const status = (p) => decide(gateInput({ contract: signed(c), bodies: [...greenLedger(), { kind: "result", rev: REV, target: "C1.p", verdict: "pass", format: "proof", proof: p }] })).obligations.find((o) => o.id === "C1.p");
+  assert.equal(status(proof)?.status, "fail");
+  assert.match(status(proof)?.detail ?? "", /exit 0 does not mean proved/);
+  assert.equal(status({ ...proof, output_checked: true })?.status, "pass");
 });

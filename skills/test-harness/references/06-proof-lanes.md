@@ -51,6 +51,24 @@ lists that proof as "typed in, not observed", in CI or not:
 lake env lean Proofs/NoOverlap.lean; harness record --format proof --target C1.p --engine lean4 --exit-code $? --proof-file Proofs/NoOverlap.lean
 ```
 
+### When exit 0 does not mean "proved"
+
+Some checkers exit 0 whatever they found. z3 and cvc5 print `sat` (a counterexample exists) and exit 0. For these
+engines (`other` and `bend`, and any engine your settings declare so) a pass needs the checker's output and the
+line that says proved:
+
+1. `--expect LINE`: one line of the output, white space at its ends aside, is exactly `LINE`. A line that only
+   contains it (`not unsat`) does not count.
+2. `--expect-all LINE`: every non-blank line is exactly `LINE`, and there is at least one. Use this for SMT, where
+   each `(check-sat)` prints one line: `--expect-all unsat`.
+
+```bash
+z3 proofs/square.smt2 > z3.out; harness record --format proof --target C5.p --engine other --exit-code $? --output-file z3.out --expect-all unsat --proof-file proofs/square.smt2
+harness run --target C5.p --engine other --proof-file proofs/square.smt2 --expect-all unsat -- z3 proofs/square.smt2
+```
+
+Without them `record` and `run` refuse, and the gate fails an older record that did not read the output.
+
 Pass every source file the proof depends on with repeated `--proof-file`. Each must be inside the repository and
 not ignored by Git, so that the revision covers it; the gate also reads each file again and fails the proof if it
 changed since it was scanned. The harness:

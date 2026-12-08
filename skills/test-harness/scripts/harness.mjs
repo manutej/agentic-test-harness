@@ -41,7 +41,7 @@ class Refusal extends Error {
 /** Options that take no value. */
 const BOOL_FLAGS = new Set(["strict", "json", "check", "timed-out", "help", "with-ledger", "here"]);
 /** Options that take exactly one value (some may be repeated). Anything else is refused: a typo must never be silently dropped. */
-const VALUE_FLAGS = new Set(["root", "as-of", "rev", "by", "format", "file", "target", "seed", "author", "tool", "tool-version", "command", "exit-code", "output-file", "expect", "engine", "proof-file",
+const VALUE_FLAGS = new Set(["root", "as-of", "rev", "by", "format", "file", "target", "seed", "author", "tool", "tool-version", "command", "exit-code", "output-file", "expect", "expect-all", "engine", "proof-file",
   "killed", "survived", "timeout", "no-coverage", "scope", "lens", "score", "confidence", "reviewer", "note", "base-rev", "verdict", "timeout-ms", "title", "origin", "oracle", "approved-by", "bin",
   "key", "reason", "owner", "expires", "kind", "id", "summary", "tags", "from", "pack", "out", "before", "as", "to", "killing"]);
 
@@ -715,12 +715,15 @@ function proofSources(root, given) {
  * @param {string} engine
  * @param {Array<{ path: string, sha256: string, text: string }>} files
  * @param {"typed" | "run"} via typed: the exit code was typed in (record); run: the harness ran the checker (run --engine)
+ * @param {{ out: string | null, expect?: string, expectAll?: string, passed: boolean }} check what the checker printed and what it had to print
  * @returns {Record<string, unknown>}
  */
-function proofOf(root, contract, target, engine, files, via) {
+function proofOf(root, contract, target, engine, files, via, check) {
   const o = obligationsOf(contract).find((x) => x.id === target);
   if (!o || o.depth !== "proven" || !o.proof) throw new Refusal(`${target} is not a proven obligation`);
   if (!Object.hasOwn(ENGINES, engine)) throw new Refusal(`--engine must be one of ${Object.keys(ENGINES).join(", ")}`);
+  if (check.passed) needsOutputCheck(engine, check.expect, check.expectAll, check.out !== null);
+  const output_checked = check.out !== null && (check.expect !== undefined || check.expectAll !== undefined);
   const claimed = statementHash(o.proof.statement);
   const tie = tieStatement(engine, o.proof.statement, files);
   const found = tie.found;
@@ -732,7 +735,37 @@ function proofOf(root, contract, target, engine, files, via) {
   if (forbidden.length) say(`Note: the proof source contains ${forbidden.join(", ")}: that is an unproven assumption. The gate will fail this obligation.`);
   if (engine !== o.proof.engine) say(`Note: the contract names ${o.proof.engine} for ${target}, not ${engine}. The gate will fail this obligation.`);
   if (via === "typed") say("Note: the exit code was typed in, not observed. Every gate report lists this proof as typed in; `harness run --engine` runs the checker and records what it did.");
-  return { engine, via, statement_sha256: claimed, statement_found: found, ...(found ? {} : { statement_why: tie.why }), scanned, forbidden, files: files.map((f) => ({ path: f.path, sha256: f.sha256 })) };
+  return { engine, via, statement_sha256: claimed, statement_found: found, ...(found ? {} : { statement_why: tie.why }), scanned, forbidden, files: files.map((f) => ({ path: f.path, sha256: f.sha256 })), output_checked, ...(output_checked ? { expect: { line: check.expect, all: check.expectAll }, output_sha256: sha256(check.out ?? "") } : {}) };
+}
+
+/**
+ * PF3: where the engine's exit code does not mean "proved" (z3 exits 0 for sat), a pass needs the output and the
+ * line that says proved. Refused before anything is recorded (or run).
+ * @param {string} engine
+ * @param {string | undefined} expect
+ * @param {string | undefined} expectAll
+ * @param {boolean} hasOutput
+ */
+function needsOutputCheck(engine, expect, expectAll, hasOutput) {
+  const e = ENGINES[engine];
+  if (!e || e.exit_means_proved) return;
+  if (hasOutput && (expect !== undefined || expectAll !== undefined)) return;
+  throw new Refusal([`for engine ${engine}, exit 0 does not mean proved (z3, for one, exits 0 when it prints sat).`, "Give the checker's output and the line that says proved: record --output-file F --expect <line>, or --expect-all <line> when every line must say it (z3, cvc5: --expect-all unsat). With run --engine the output is captured; give --expect or --expect-all.", "Nothing was recorded."]);
+}
+
+/**
+ * PF3: --expect is a whole line of the output (white space at its ends aside), never a piece of one; --expect-all
+ * needs every non-blank line to be that line, and at least one.
+ * @param {string} text
+ * @param {string | undefined} line
+ * @param {string | undefined} all
+ * @returns {boolean}
+ */
+export function outputProves(text, line, all) {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "");
+  if (line !== undefined && !lines.includes(line.trim())) return false;
+  if (all !== undefined && (lines.length === 0 || lines.some((l) => l !== all.trim()))) return false;
+  return true;
 }
 
 /** @param {string} root @param {Flags} flags */
@@ -814,16 +847,20 @@ function cmdRecord(root, flags) {
     const outFile = opt(flags, "output-file");
     const out = outFile ? source(outFile) : null;
     const expect = opt(flags, "expect");
+    const expectAll = opt(flags, "expect-all");
+    if (format !== "proof" && expectAll !== undefined) throw new Refusal("--expect-all is for proofs (record --format proof, run --engine)");
     /** @type {string} */
     let verdict = flags["timed-out"] === true ? "unknown" : code === 0 ? "pass" : "fail";
-    if (verdict === "pass" && expect !== undefined && !(out && out.text.includes(expect))) verdict = "fail";
+    // PF3: for a proof, --expect is a whole line of the output, never a piece of one
+    if (verdict === "pass" && format === "proof" && (expect !== undefined || expectAll !== undefined)) verdict = out && outputProves(out.text, expect, expectAll) ? "pass" : "fail";
+    else if (verdict === "pass" && expect !== undefined && !(out && out.text.includes(expect))) verdict = "fail";
     /** @type {Record<string, unknown>} */
     const body = { kind: "result", rev, rev_override, rev_tops, target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: 0, skipped: 0 }, format, tool, seed, author, exit_code: code };
     if (out) body.source = { path: out.path, sha256: out.sha256 };
     if (format === "proof") {
       const engine = req(flags, "engine");
       const files = proofSources(root, many(flags, "proof-file"));
-      body.proof = proofOf(root, contract, target, engine, files, "typed");
+      body.proof = proofOf(root, contract, target, engine, files, "typed", { out: out ? out.text : null, expect, expectAll, passed: verdict === "pass" });
     }
     const r = put(root, body);
     const proofBad = format === "proof" && verdict === "pass" && (() => { const p = /** @type {any} */ (body.proof); return p.forbidden.length > 0 || p.statement_found !== true || p.engine !== obs.get(target)?.proof?.engine; })();
@@ -972,6 +1009,9 @@ function cmdRun(root, flags, rest) {
   const engine = opt(flags, "engine");
   const proofFiles = engine === undefined ? null : proofSources(root, many(flags, "proof-file"));
   if (engine === undefined && many(flags, "proof-file").length) throw new Refusal("--proof-file needs --engine: a proof run names its checker");
+  const expectAll = opt(flags, "expect-all");
+  if (engine === undefined && expectAll !== undefined) throw new Refusal("--expect-all is for proofs: give --engine");
+  if (engine !== undefined) needsOutputCheck(engine, opt(flags, "expect"), expectAll, true);
   /** @type {Array<{ path: string, sha256: string, named: string }>} */
   const ties = [];
   if (proofFiles) {
@@ -993,12 +1033,13 @@ function cmdRun(root, flags, rest) {
   const expect = opt(flags, "expect");
   /** @type {string} */
   let verdict = timedOut ? "unknown" : r.error ? "error" : r.status === 0 ? "pass" : "fail";
-  if (verdict === "pass" && expect !== undefined && !out.includes(expect)) verdict = "fail";
+  if (verdict === "pass" && proofFiles && (expect !== undefined || expectAll !== undefined)) verdict = outputProves(out, expect, expectAll) ? "pass" : "fail";
+  else if (verdict === "pass" && expect !== undefined && !out.includes(expect)) verdict = "fail";
   const runRev = revDetailOf(root, flags);
   /** @type {Record<string, unknown> | undefined} */
   let proof;
   if (proofFiles && engine !== undefined) {
-    proof = { ...proofOf(root, contract, target, engine, proofFiles, "run"), command: rest, ties: ties.map((t) => ({ path: t.path, named: t.named })) };
+    proof = { ...proofOf(root, contract, target, engine, proofFiles, "run", { out, expect, expectAll, passed: verdict === "pass" }), command: rest, ties: ties.map((t) => ({ path: t.path, named: t.named })) };
     if (ties.some((t) => t.named !== "argument")) say(`Note: ${ties.filter((t) => t.named !== "argument").map((t) => t.path).join(", ")} ${ties.filter((t) => t.named !== "argument").length === 1 ? "is" : "are"} only inside the package the command builds; a file the build does not import is not checked. Name it in the command to be sure.`);
   }
   const rec = put(root, { kind: "result", rev: runRev.rev, rev_tops: runRev.tops ?? undefined, target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: verdict === "error" ? 1 : 0, skipped: 0 }, format: proof ? "proof" : "exit", proof, tool: { name: rest[0], version: "", command: rest.join(" ") }, exit_code: r.status ?? -1, output_sha256: sha256(out), duration_ms: Date.now() - started, seed: opt(flags, "seed") ?? "", author: opt(flags, "author") ?? "" });
@@ -1291,7 +1332,7 @@ First run
 Evidence (nothing is run unless you use \`run\`)
   record --format junit --file <xml or directory of xml> [--seed S] [--author A] [--target <id>]   (--file may repeat)
   record --format exit --target <id> --exit-code N [--output-file F] [--expect TEXT] [--timed-out]
-  record --format proof --target <id> --engine <lean4|verus|bend|dafny|kani|tla|other> --exit-code N --proof-file F [--proof-file F ...]
+  record --format proof --target <id> --engine <lean4|verus|bend|dafny|kani|tla|other> --exit-code N --proof-file F [--proof-file F ...] [--output-file F --expect LINE | --expect-all LINE]
   record --format mutation-pit --file mutations.xml [--scope S]          (Java: PIT)
   record --format mutation-elements --file <json> [--scope S]            (Stryker family)
   record --format mutation-summary --killed N --survived N [--timeout N] [--no-coverage N] [--killing C1.a,C2.a] [--scope S]   (any other tool, e.g. mutmut)
@@ -1300,7 +1341,7 @@ Evidence (nothing is run unless you use \`run\`)
   record --format judgement --target <id> --verdict pass|fail --by WHO [--note TEXT]   (a person, at a terminal)
   record ... [--tool NAME] [--tool-version V] [--command CMD]   (any format: the tool that made the report; --scope S: how much a mutation run covered)
   record --format retract --id <ledger id> --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
-  run --target <id> [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] [--engine E --proof-file F ...] -- <command ...>   (with --engine: a proof; the command must read each F)
+  run --target <id> [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] [--engine E --proof-file F ... [--expect-all LINE]] -- <command ...>   (with --engine: a proof; the command must read each F)
 
 Rails
   keep add --title T [--target <id>] [--origin <ledger id>] [--oracle O] [--approved-by WHO] [--bin B]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO

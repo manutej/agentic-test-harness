@@ -1,0 +1,5 @@
+(declare-const x Int)
+(push)
+(assert (not (>= (* x x) 0)))
+(pop)
+(check-sat)
