@@ -33,6 +33,7 @@ Harness                                   global laws G1-G7
 │   ├── proof scan and statement tie      EV6, EV9
 │   └── revision                          EV8
 ├── Gate                                  the pure decision (holds G1-G7)
+│   └── policy judgements                 PJ1
 ├── Rails                                 kept · calibration · quarantine (decided inside the gate: G5, G6)
 ├── Reuse                                 PK1-PK9
 ├── Export (to tnh)                       TN1-TN4
@@ -123,6 +124,14 @@ Harness                                   global laws G1-G7
 | EV7 | A leading bracket citation is always deliberate; any other spelling counts only when its claim exists, so parameter ids and ordinary names are left alone. A retired kept key is dropped quietly. | example | `tests/ledger.test.mjs` |
 | EV8 | The revision is a fingerprint of content, not history: it moves when a file outside `.harness/` is edited, added or deleted (also one Git was told to stop watching); it does not move on staging, committing, or a clean checkout of the same content; a Git failure is an error, never a clean tree. | example | `tests/ledger.test.mjs` |
 | EV9 | A proof record is tied to its statement only when the statement's text is in the proof source. | example | `tests/ledger.test.mjs` |
+
+## Gate
+
+The global laws G1-G7 are the gate's laws. These are local to one kind of obligation.
+
+| Id | Law | Tier | Test |
+|---|---|---|---|
+| PJ1 | A recorded failing judgement is a veto: a later pass does not erase it, only a person's retraction does. A judgement by someone other than the judge the contract names is said in the obligation's detail and in the notes. | example | `tests/gate.test.mjs` |
 
 ## Reuse
 

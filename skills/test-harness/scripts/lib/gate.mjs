@@ -222,10 +222,22 @@ export function decide(input) {
       continue;
     }
     if (o.depth === "policy") {
+      // PJ1: a recorded failing judgement is a veto, as a failing result is; it stands until a person retracts it
       const js = at(ledger, "judgement", rev).filter((r) => r.target === o.id);
+      const vetoes = js.filter((r) => r.verdict !== "pass");
       const last = js[js.length - 1];
+      const terminal = (/** @type {ChainRecord} */ r) => (r.via === "no-terminal" ? " (recorded without a terminal)" : "");
+      if (vetoes.length) {
+        const v = vetoes[vetoes.length - 1];
+        put({ ...base, status: "fail", detail: `judged fail by ${String(v.by ?? "?")}${terminal(v)}: a failing judgement stands until a person retracts it (judge: ${o.judge})` });
+        continue;
+      }
       const ok = last !== undefined && last.verdict === "pass" && typeof last.by === "string" && last.by.trim() !== "";
-      put({ ...base, status: ok ? "pass" : "fail", detail: ok ? `judged by ${String(last.by)}${last.via === "no-terminal" ? " (recorded without a terminal)" : ""}` : `no passing judgement recorded at this revision (judge: ${o.judge})` });
+      if (!ok) { put({ ...base, status: "fail", detail: `no judgement recorded at this revision (judge: ${o.judge})` }); continue; }
+      // PJ1: who judged is shown against the judge the contract names, every time
+      const someoneElse = String(last.by).trim() !== String(o.judge ?? "").trim();
+      if (someoneElse) notes.push(`${o.id} was judged by ${String(last.by)}, who is not the judge the contract names (${o.judge}).`);
+      put({ ...base, status: "pass", detail: `judged by ${String(last.by)}${terminal(last)}${someoneElse ? `, who is not the judge the contract names (${o.judge})` : ""}` });
       continue;
     }
     const q = quarantined.get(o.id);

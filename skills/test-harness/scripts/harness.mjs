@@ -704,6 +704,8 @@ function cmdRecord(root, flags) {
     const via = personOnly("recording a person's judgement");
     const r = put(root, { kind: "judgement", rev, target, verdict, by: req(flags, "by"), note: opt(flags, "note") ?? "", via });
     say(`${target}  judged ${verdict} by ${String(r.by)}  ${r.id.slice(0, 12)}`);
+    if (String(r.by).trim() !== String(o.judge ?? "").trim()) say(`note: the contract names ${o.judge} as the judge of ${target}. Every gate report will say that ${String(r.by)} judged instead.`);
+    if (verdict === "fail") say("A failing judgement stands until a person retracts it (record --format retract); a later pass does not erase it.");
     return EXIT.commit;
   }
   throw new Refusal("--format must be one of junit, exit, proof, mutation-pit, mutation-elements, mutation-summary, review, failfirst, judgement, retract");

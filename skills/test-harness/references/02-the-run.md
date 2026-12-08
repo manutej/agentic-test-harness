@@ -136,6 +136,10 @@ harness record --format proof --target C1.p --engine lean4 --exit-code 0 --proof
 harness record --format judgement --target C4.a --verdict pass --by "Dana (release manager)" --note "walked the story on Safari"
 ```
 
+A judgement of `fail` is a veto: a later `pass` does not erase it. It stands until a person retracts it
+(`record --format retract`). Write `--by` as the contract's `judge` is written: when someone else judges, every gate
+report says so.
+
 ## 6. Calibrate
 
 ```bash

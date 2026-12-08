@@ -382,3 +382,25 @@ test("G3 determinism (C2): one report recorded twice is one run, not two agreein
   const two = decide(gateInput({ contract: s, config: cfg, bodies: [...greenLedger().slice(0, 2), result("C2.a", "pass", same), result("C2.a", "pass", { source: { path: "r.xml", sha256: "2".repeat(64) } })] }));
   assert.equal(two.decision, "commit", "two different report files are two runs");
 });
+
+test("PJ1: a recorded failing judgement vetoes until a person retracts it; a judgement by someone other than the named judge is said out loud", () => {
+  const c = baseContract();
+  c.claims[0].obligations[2] = { id: "C1.h", scope: "product", depth: "policy", judge: "Security lead (Maria)" };
+  const s = signed(c);
+  const fail = { kind: "judgement", rev: REV, target: "C1.h", verdict: "fail", by: "Security lead (Maria)" };
+  const laterPass = { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "the agent" };
+  const vetoed = decide(gateInput({ contract: s, bodies: [...greenLedger(), fail, laterPass] }));
+  assert.equal(vetoed.decision, "reject", "a later pass does not erase a recorded fail");
+  assert.match(ob(vetoed, "C1.h")?.detail ?? "", /judged fail by Security lead \(Maria\)/);
+  const failOnly = decide(gateInput({ contract: s, bodies: [...greenLedger(), fail] }));
+  assert.doesNotMatch(ob(failOnly, "C1.h")?.detail ?? "", /no passing judgement/, "C14: a failing judgement is reported as one");
+  const ledger = chainOf([...greenLedger(), fail]);
+  const retracted = chainOf([...greenLedger(), fail, { kind: "retract", rev: REV, retracts: ledger[ledger.length - 1].id, reason: "judged the wrong build", by: "Security lead (Maria)" }, { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Security lead (Maria)" }]);
+  const ok = decide({ ...gateInput({ contract: s }), ledger: retracted });
+  assert.equal(ok.decision, "commit", "retracted by a person, the fail no longer stands");
+  const other = decide(gateInput({ contract: s, bodies: [...greenLedger(), laterPass] }));
+  assert.match(ob(other, "C1.h")?.detail ?? "", /not the judge the contract names \(Security lead \(Maria\)\)/);
+  assert.ok(other.notes.some((n) => n.includes("C1.h") && n.includes("the agent") && n.includes("Security lead (Maria)")), "named in the notes too");
+  const named = decide(gateInput({ contract: s, bodies: [...greenLedger(), { ...laterPass, by: "Security lead (Maria)" }] }));
+  assert.equal(named.notes.some((n) => n.includes("not the judge")), false);
+});
