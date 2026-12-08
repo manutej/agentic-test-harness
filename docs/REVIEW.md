@@ -137,6 +137,7 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | C8 | Retraction had no law and could take back a failing hard-stop result; a mistaken retraction was permanent | P2 | fixed (RT1-RT3) |
 | C9 | Outside Git, a failed run and a later passing run counted as two agreeing runs | P2 | fixed (G3: only the trailing passing runs count) |
 | C10 | Oracle `judged` needed no person; the other oracles are labels the gate never reads | P2 | fixed (V10, decision 3: `judged` needs `approved_by`; the others are stated as descriptive) |
+| C11 | The schema and the validator disagreed in both directions on 24 of 31 shapes and 242 of 4000 random obligations | P2 | fixed (V16, V11, PK1; schema tightened). Re-run of the reviewer's differential: 0 of 4000 random obligations differ; 4 hand cases still differ by design (a cross-reference or a date when formats are not asserted), named in the schema's description |
 
 ## What no reviewer could check
 

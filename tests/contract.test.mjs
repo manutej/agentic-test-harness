@@ -1,5 +1,5 @@
 // @ts-check
-// Local laws of the contract element: V0-V14 (validation), SG1-SG3 (signature), CT1-CT3 (citations).
+// Local laws of the contract element: V0-V16 (validation), SG1-SG3 (signature), CT1-CT3 (citations).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkSignature, citationForms, citations, contractHash, normaliseContract, obligationsOf, statementHash, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
@@ -186,4 +186,22 @@ test("V15: a contract with only candidate claims gates nothing and is refused; a
   for (const cl of c.claims) cl.status = "candidate";
   assert.ok(laws(c).includes("V15"));
   assert.ok(laws(mutated((x) => { x.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "toString", subject: "code", statement: "s" } }); })).includes("V12"));
+});
+
+test("V16, V11 (C11): a field that means nothing at its depth is refused, and uses/novel are checked at every depth", () => {
+  /** @type {Array<[string, (c: any) => void, string]>} */
+  const table = [
+    ["proof on a hole", (c) => { c.claims[0].obligations[2].proof = { engine: "lean4", subject: "code", statement: "t" }; }, "V16"],
+    ["oracle on a hole", (c) => { c.claims[0].obligations[2].oracle = "specified"; }, "V16"],
+    ["made-up oracle on a hole", (c) => { c.claims[0].obligations[2].oracle = "made-up"; }, "V16"],
+    ["approved_by on a hole", (c) => { c.claims[0].obligations[2].approved_by = "ana"; }, "V16"],
+    ["expires on an example", (c) => { c.claims[0].obligations[0].expires = "2027-02-30"; }, "V16"],
+    ["owner on an example", (c) => { c.claims[0].obligations[0].owner = "ana"; }, "V16"],
+    ["judge on an example", (c) => { c.claims[0].obligations[0].judge = "ana"; }, "V16"],
+    ["oracle on a policy", (c) => { c.claims[0].obligations[2] = { id: "C1.h", scope: "product", depth: "policy", judge: "dana", oracle: "recorded" }; }, "V16"],
+    ["uses not a ref on a hole", (c) => { c.claims[0].obligations[2].uses = "Not A Ref"; }, "V11"],
+    ["uses and novel on a policy", (c) => { c.claims[0].obligations[2] = { id: "C1.h", scope: "product", depth: "policy", judge: "dana", uses: "core/symmetry", novel: "n" }; }, "V11"],
+  ];
+  for (const [name, edit, law] of table) assert.ok(laws(mutated(edit)).includes(law), name);
+  assert.deepEqual(laws(mutated((c) => { c.claims[0].obligations[2].note = "kept for the record"; c.claims[0].obligations[2].novel = "no pack covers it"; })), [], "note, uses and novel belong at every depth");
 });

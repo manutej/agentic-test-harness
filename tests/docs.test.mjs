@@ -7,7 +7,7 @@ import { existsSync, readFileSync, readdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { normaliseContract, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
 import { allItems, loadPacks } from "../skills/test-harness/scripts/lib/packs.mjs";
-import { DEPTHS, ENGINES, ORACLES, PACK_KINDS, QUALITIES, SCOPES, VERDICTS } from "../skills/test-harness/scripts/lib/taxonomy.mjs";
+import { DEPTHS, DEPTH_ALIASES, ENGINES, ORACLES, PACK_KINDS, QUALITIES, SCOPES, SCOPE_ALIASES, VERDICTS } from "../skills/test-harness/scripts/lib/taxonomy.mjs";
 import { record } from "../tools/build-demo.mjs";
 import { build } from "../tools/build-docs.mjs";
 import { install } from "../tools/install.mjs";
@@ -37,8 +37,10 @@ function frontmatter(text) {
 test("X4: schema enumerations equal the vocabulary in code", () => {
   const c = json("skills", "test-harness", "schemas", "contract.schema.json");
   const ob = c.$defs.obligation.properties;
-  assert.deepEqual(ob.scope.enum, [...SCOPES]);
-  assert.deepEqual(ob.depth.enum, [...DEPTHS]);
+  assert.deepEqual(ob.scope.oneOf[0].enum, [...SCOPES]);
+  assert.deepEqual(ob.depth.oneOf[0].enum, [...DEPTHS]);
+  assert.deepEqual(ob.scope.oneOf[1].enum, Object.keys(SCOPE_ALIASES), "C11: the documented aliases are in the schema");
+  assert.deepEqual(ob.depth.oneOf[1].enum, Object.keys(DEPTH_ALIASES));
   assert.deepEqual(ob.oracle.enum, [...ORACLES]);
   assert.deepEqual(ob.proof.properties.engine.enum, Object.keys(ENGINES));
   assert.deepEqual(c.$defs.claim.properties.quality.enum, [...QUALITIES]);
@@ -59,6 +61,19 @@ test("X4: every schema field name the validator accepts is in the schema, and th
   assert.deepEqual(Object.keys(c.$defs.claim.properties).sort(), keys("CLAIM_KEYS").sort());
   assert.deepEqual(Object.keys(c.$defs.obligation.properties).sort(), keys("OBLIGATION_KEYS").sort());
   assert.deepEqual(Object.keys(c.$defs.obligation.properties.proof.properties).sort(), keys("PROOF_KEYS").sort());
+});
+
+test("X4 (C11): the contract schema carries the rules the validator holds: no blank required text, fields only at their depth, an active claim, a bridge for a model", () => {
+  const c = json("skills", "test-harness", "schemas", "contract.schema.json");
+  /** @type {any[]} */
+  const strings = [];
+  const walk = (/** @type {any} */ n) => { if (n && typeof n === "object") { if (n.type === "string" && n.minLength === 1) strings.push(n); Object.values(n).forEach(walk); } };
+  walk(c);
+  assert.ok(strings.length >= 10 && strings.every((n) => n.pattern === "\\S"), "every required string has a non-blank pattern");
+  assert.deepEqual(c.properties.claims.contains, { not: { properties: { status: { const: "candidate" } }, required: ["status"] } }, "V15");
+  const thens = c.$defs.obligation.allOf.map((/** @type {any} */ r) => JSON.stringify(r.then ?? {}) + JSON.stringify(r.else ?? {})).join(" ");
+  for (const f of ["oracle", "approved_by", "judge", "proof", "reason", "owner", "expires"]) assert.ok(thens.includes(`"${f}":false`), `V16: ${f} is refused off its depth`);
+  assert.ok(JSON.stringify(c.$defs.obligation.properties.proof.allOf).includes('"required":["bridge"]'), "V13");
 });
 
 test("CF1, X4: the settings schema closes every section the loader closes, and opens only the two maps", () => {

@@ -29,6 +29,16 @@ test("PK1: a pack whose index names a missing file, an unknown kind or a duplica
   assert.ok(validatePack(bad, dir).length >= 3);
 });
 
+test("PK1 (C11): an item status other than active or deprecated, or an empty summary, is refused as the schema refuses it", () => {
+  const dir = tmp();
+  mkdirSync(join(dir, "relations"), { recursive: true });
+  writeFileSync(join(dir, "relations", "a.md"), "# A\n");
+  const one = (/** @type {Record<string, unknown>} */ extra) => ({ format: "ath-pack/v1", name: "p", version: "1.0.0", description: "d", items: [{ id: "a", kind: "relation", title: "A", summary: "s", tags: [], file: "relations/a.md", ...extra }] });
+  assert.deepEqual(validatePack(one({}), dir), []);
+  assert.match(validatePack(one({ status: "Deprecated" }), dir).join("\n"), /status/);
+  assert.match(validatePack(one({ summary: " " }), dir).join("\n"), /summary/);
+});
+
 test("PK2: search is deterministic, ranks title and tags over summary, and filters by kind", () => {
   const items = allItems(loadPacks([CORE]).packs);
   const a = search(items, "overlap booking", undefined).map((i) => i.ref);

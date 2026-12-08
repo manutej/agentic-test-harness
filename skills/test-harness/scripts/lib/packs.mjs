@@ -60,7 +60,9 @@ export function validatePack(doc, dir) {
     seen.add(id);
     if (!isOneOf(PACK_KINDS, it.kind)) out.push(`items[${i}].kind must be one of ${PACK_KINDS.join(", ")}`);
     if (typeof it.title !== "string" || it.title.trim() === "") out.push(`items[${i}].title is required`);
-    if (typeof it.summary !== "string") out.push(`items[${i}].summary is required`);
+    if (typeof it.summary !== "string" || it.summary.trim() === "") out.push(`items[${i}].summary is required`);
+    // C11: a misspelt status ("Deprecated") must not read as active
+    if (it.status !== undefined && it.status !== "active" && it.status !== "deprecated") out.push(`items[${i}].status must be "active" or "deprecated"`);
     if (!Array.isArray(it.tags) || !it.tags.every((/** @type {unknown} */ t) => typeof t === "string")) out.push(`items[${i}].tags must be a list of words`);
     if (typeof it.file !== "string" || it.file.includes("..") || it.file.startsWith("/")) out.push(`items[${i}].file must be a path inside the pack`);
     else if (!existsSync(join(dir, it.file))) out.push(`items[${i}] lists ${it.file}, which does not exist`);

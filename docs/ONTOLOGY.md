@@ -22,7 +22,7 @@ holds it. `tests/docs.test.mjs` fails if a law listed here is not named in the t
 ```
 Harness                                   global laws G1-G7
 ├── Contract                              what must be true, and who agreed
-│   ├── validation                        V0-V15
+│   ├── validation                        V0-V16
 │   ├── signature                         SG1-SG3
 │   └── citation                          CT1-CT3
 ├── Evidence                              what the tools printed
@@ -80,11 +80,12 @@ Harness                                   global laws G1-G7
 | V8 | `scope`, `depth` and `oracle` are closed vocabularies. | example | `tests/contract.test.mjs` |
 | V9 | A hole has a reason, an owner and a real expiry date; a policy names its judge. | example | `tests/contract.test.mjs` |
 | V10 | A recorded or judged oracle names a person (`approved_by`). The other oracles (`specified`, `relational`, `reference`, `implicit`) and `quality` are descriptive: the gate does not read them. | example | `tests/contract.test.mjs` |
-| V11 | `uses` and `novel` are exclusive; `uses` is `<pack>/<item>`. | example | `tests/contract.test.mjs` |
+| V11 | `uses` and `novel` are exclusive; `uses` is `<pack>/<item>`; at every depth. | example | `tests/contract.test.mjs` |
 | V12 | A proven obligation names engine, subject and statement; a model checker proves a model. | example | `tests/contract.test.mjs` |
 | V13 | A proof about a model has a bridge that runs real code. | example | `tests/contract.test.mjs` |
 | V14 | A signature block has a signer and a 64-character hash. | example | `tests/contract.test.mjs` |
 | V15 | At least one claim is active: a contract of candidates gates nothing and is refused. | example | `tests/contract.test.mjs` |
+| V16 | A field belongs to its depth: `oracle`, `approved_by` to the evidence depths, `proof` to proven, `reason`, `owner`, `expires` to hole, `judge` to policy. Elsewhere it is refused. The schema says the same; what it cannot say is named in its description. | example | `tests/contract.test.mjs` |
 | SG1 | An unsigned contract is not accepted. | example | `tests/contract.test.mjs` |
 | SG2 | Any change to the story or an active claim voids the signature. | example | `tests/contract.test.mjs` |
 | SG3 | A candidate claim is outside the signature; promoting it voids the signature. | example | `tests/contract.test.mjs` |
@@ -149,7 +150,7 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 
 | Id | Law | Tier | Test |
 |---|---|---|---|
-| PK1 | A pack is valid only if every item has a known kind, a unique id and an existing file. The shipped pack is valid. | example | `tests/packs.test.mjs` |
+| PK1 | A pack is valid only if every item has a known kind, a unique id, a summary, a known status and an existing file. The shipped pack is valid. | example | `tests/packs.test.mjs` |
 | PK2 | Search is deterministic and ranks title and tags over summary. | example | `tests/packs.test.mjs` |
 | PK3 | A repository pack is found next to the shipped one and overrides it by name. | example | `tests/packs.test.mjs` |
 | PK4 | Capture never overwrites an item. | example | `tests/packs.test.mjs` |

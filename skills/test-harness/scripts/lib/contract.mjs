@@ -31,6 +31,11 @@ const STORY_KEYS = ["id", "title", "as", "want", "so", "acceptance"];
 const CLAIM_KEYS = ["id", "statement", "quality", "status", "hard_stop", "obligations"];
 const OBLIGATION_KEYS = ["id", "scope", "depth", "oracle", "approved_by", "uses", "novel", "proof", "judge", "reason", "owner", "expires", "note"];
 const PROOF_KEYS = ["engine", "subject", "statement", "bounds", "bridge"];
+/** V16: the depths each depth-specific field belongs to. Fields not listed (id, scope, depth, uses, novel, note) belong everywhere. */
+const FIELD_DEPTHS = /** @type {Record<string, string[]>} */ ({
+  oracle: ["example", "generated", "proven"], approved_by: ["example", "generated", "proven"], proof: ["proven"],
+  reason: ["hole"], owner: ["hole"], expires: ["hole"], judge: ["policy"],
+});
 
 /**
  * @param {unknown} v
@@ -132,6 +137,17 @@ export function validateContract(doc) {
       if (!isOneOf(SCOPES, o.scope)) out.push({ law: "V8", where: `${oat}.scope`, message: `scope must be one of ${SCOPES.join(", ")}` });
       if (!isOneOf(DEPTHS, o.depth)) { out.push({ law: "V8", where: `${oat}.depth`, message: `depth must be one of ${DEPTHS.join(", ")}` }); return; }
       const depth = /** @type {string} */ (o.depth);
+      // V16: a field that means nothing at this depth is refused, so nobody reads a promise the gate never checks
+      for (const k of Object.keys(o)) {
+        const home = FIELD_DEPTHS[k];
+        if (home && !home.includes(depth)) out.push({ law: "V16", where: `${oat}.${k}`, message: `${k} belongs to depth ${home.join(" or ")}, not ${depth}: remove it, or change the depth` });
+      }
+      // V11 holds on every obligation that carries these fields, whatever its depth
+      if (depth === "hole" || depth === "policy") {
+        if (o.uses !== undefined && !(typeof o.uses === "string" && /^[a-z0-9-]+\/[a-z0-9-]+$/.test(o.uses))) out.push({ law: "V11", where: `${oat}.uses`, message: 'uses must be "<pack>/<item>"' });
+        if (o.uses !== undefined && o.novel !== undefined) out.push({ law: "V11", where: oat, message: "give either uses or novel, not both" });
+        if (o.novel !== undefined && !nonEmpty(o.novel)) out.push({ law: "V11", where: `${oat}.novel`, message: "novel is one line on why nothing existing fit" });
+      }
 
       if (depth === "hole") {
         if (!nonEmpty(o.reason)) out.push({ law: "V9", where: `${oat}.reason`, message: "a hole needs a reason" });

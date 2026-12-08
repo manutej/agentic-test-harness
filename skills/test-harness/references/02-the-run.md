@@ -66,8 +66,9 @@ Rules the validator enforces (`harness check` names every problem, with the rule
    Obligation ids are the claim id, a dot, then lowercase letters or digits (`C1.a`).
 3. `scope` is `static`, `logic`, `service` or `product`. `depth` is `hole`, `policy`, `example`, `generated` or `proven`.
    Common words are accepted and normalised: `unit`, `api`, `backend`, `ui`, `e2e`, `property`, `fuzz`, `formal`.
-4. A `hole` needs `reason`, `owner`, `expires`. A `policy` needs `judge`.
-5. `example`, `generated` and `proven` need an `oracle`. A `recorded` oracle needs `approved_by`.
+4. A `hole` needs `reason`, `owner`, `expires`. A `policy` needs `judge`. A field that belongs to another depth is
+   refused: `expires` on an example would read as if it expired, and the gate would never check it.
+5. `example`, `generated` and `proven` need an `oracle`. A `recorded` or `judged` oracle needs `approved_by`.
 6. Give `uses` (a pack item) or `novel` (one line on why nothing fit), not both.
 7. A `proven` obligation needs `proof: { engine, subject, statement }`. `subject` is `code` or `model`.
    A proof about a `model` needs `bridge`: an `example` or `generated` obligation of the same claim that runs real code.
