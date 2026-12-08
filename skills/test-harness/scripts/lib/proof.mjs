@@ -324,3 +324,24 @@ export function leanAxioms(statement, output) {
   }
   return null;
 }
+
+/**
+ * PF7 (P-13): when the statement does not tie, the line of the proof files that shares the most of its words, so a
+ * person sees why (`ℕ` for `Nat`, `n+0` for `n + 0`).
+ * @param {string} statement
+ * @param {Array<{ path: string, text: string }>} files
+ * @returns {{ path: string, line: number, text: string } | null}
+ */
+export function nearestLine(statement, files) {
+  const words = (/** @type {string} */ t) => new Set(t.normalize("NFC").split(/[^\p{L}\p{N}_']+/u).filter((w) => w.length > 1));
+  const want = words(statement);
+  /** @type {{ path: string, line: number, text: string } | null} */
+  let best = null;
+  let score = 0;
+  for (const f of files) f.text.split(/\r?\n/).forEach((l, i) => {
+    let n = 0;
+    for (const w of words(l)) if (want.has(w)) n++;
+    if (n > score) { score = n; best = { path: f.path, line: i + 1, text: l.trim().slice(0, 160) }; }
+  });
+  return best;
+}

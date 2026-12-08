@@ -16,7 +16,7 @@ import { appendChain, containsHead, headOf, readChain, verifyChain } from "./lib
 import { KEPT_KEY, checkSignature, citationHint, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
 import { decide, flakyCases } from "./lib/gate.mjs";
 import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanListHash, scanProof, verdictOf } from "./lib/ledger.mjs";
-import { leanAxioms, tieStatement } from "./lib/proof.mjs";
+import { leanAxioms, nearestLine, tieStatement } from "./lib/proof.mjs";
 import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib/packs.mjs";
 import { proofSummary, renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
 import { BINS, EXIT, ORACLES, PACK_KINDS, checkEngineDefs, enginesOf, isOneOf } from "./lib/taxonomy.mjs";
@@ -760,6 +760,8 @@ function proofOf(root, contract, target, engine, files, via, check) {
   const forbidden = [...new Set(perFile.flat())].sort();
   const scanned = ENGINES[engine].forbid.length + ENGINES[engine].patterns.length + extra.length;
   if (scanned === 0) say(`Note: there is no assumption scan for ${engine}. Add markers under proof.forbid in .harness/config.json; the gate report will say the scan did not exist.`);
+  const near = found ? null : nearestLine(o.proof.statement, files);
+  if (near) say(`Nearest line: ${near.path}:${near.line}: ${near.text}`);
   if (!found) say(`Note: the contract's statement is not a declaration the checker elaborates in these files: ${tie.why}.`, "The gate will not accept this record: the proof must declare exactly what the contract says, in code (not a comment, a string or dead code), followed by its proof.");
   if (forbidden.length) say(`Note: the proof source contains ${forbidden.join(", ")}: that is an unproven assumption. The gate will fail this obligation.`, "If it is a false alarm (the scan could not tell a word from the construct), a person can waive that marker in that exact file: harness record --format waiver --target <id> --marker <m> --proof-file <f> --reason R --by WHO. Every gate report lists the waiver.");
   if (engine !== o.proof.engine) say(`Note: the contract names ${o.proof.engine} for ${target}, not ${engine}. The gate will fail this obligation.`);

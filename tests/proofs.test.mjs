@@ -403,3 +403,13 @@ test("V13 (P-12): a bridge must compare the code with the model (oracle specifie
   const root = proofProject();
   assert.match(cli(root, ["check"]).out, /WARNING: C1\.p is a lean4 proof "about the code"/);
 });
+
+test("PF7 (P-13): the statement and the source are compared in Unicode NFC (Rust normalizes identifiers to NFC); on a miss record names the nearest line", () => {
+  const nfc = "proof fn lemma_café_pos(a: int, b: int) requires a > 0, b > 0, ensures a * b > 0,";
+  assert.notEqual(proofFixture("verus/real-nfd-name.rs").includes(nfc), true, "the file is written decomposed (NFD)");
+  assert.equal(accepted("verus", nfc, ["verus/real-nfd-name.rs"]), true, "not run: no Verus binary");
+  const root = proofProject();
+  const f = putFile(root, "Proofs/A.lean", "theorem add_zero' (n : Nat) : n+0 = n := by simp\n");
+  const r = cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", f]);
+  assert.match(r.out, /Nearest line: Proofs\/A\.lean:1: theorem add_zero' \(n : Nat\) : n\+0 = n := by simp/);
+});

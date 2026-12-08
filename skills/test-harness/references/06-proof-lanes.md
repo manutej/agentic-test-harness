@@ -94,7 +94,9 @@ changed since it was scanned. The harness:
    Text in a comment, a string, a Lean syntax quotation, after Lean's `#exit` or outside a TLA+ module does not
    count. A declaration that goes on after the contract's text (`... ∨ True`, one more `ensures`) does not count.
    A Verus item must be inside `verus! { }` or marked `#[verus_verify]` (in attribute mode an unmarked item is
-   not verified). A Kani function must carry `#[kani::proof]`. When the tie fails, `record` says why;
+   not verified). A Kani function must carry `#[kani::proof]`. Both sides are compared in Unicode NFC (so an
+   accent saved decomposed still matches); `ℕ` is not `Nat` and `n+0` is not `n + 0`. When the tie fails, `record`
+   says why and prints the nearest line of the proof files;
 3. scans the source for constructs that skip the work, and reports the obligation as failed if it finds one;
 4. requires the engine to be the one the contract names.
 
