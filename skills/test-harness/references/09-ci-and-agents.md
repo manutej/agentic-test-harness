@@ -87,9 +87,10 @@ the checkout (`$RUNNER_TEMP`). When evidence is stale, the gate names the top-le
 **CI records, CI gates.** This is the set-up to use. The CI job checks out the code, empties its report folder,
 runs the tests, fails if the test tool wrote no report, records that report, and gates. The ledger is not
 committed; each run makes its own. Agents and developers record locally to see where they stand, and the report
-says so: "recorded outside CI". Every way of getting an undeserved green that an independent red-team found
-needs write access to the working tree; none of them survives a gate that CI runs from its own test run on a clean
-checkout, with a committed lock and review of `.harness/`.
+says so: "recorded outside CI". Every undeserved green an independent red team found
+needs an edit to the repository, and a pull request is one. CI recording from its own test run on a clean checkout
+removes the ones that forge evidence. A forged signature written by hand, or a relaxed `config.json` when no lock is
+committed, survives CI: it is caught only by review of `.harness/` (CODEOWNERS) and a committed lock.
 
 **What CI cannot record.** Some records are made by a person or a reviewer, outside CI:
 

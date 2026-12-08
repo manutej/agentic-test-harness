@@ -387,3 +387,14 @@ test("X4: the starting guide's pytest.ini imports a src/ layout, and it points a
   assert.doesNotMatch(start, /`examples\/booking-java\/pom\.xml` in the repository is/);
   assert.match(start, /agentic-test-harness repository on GitHub/);
 });
+
+test("X4 (R-11): the guide's Plate X and 09-ci-and-agents.md say which undeserved greens CI removes and which only review of .harness/ and a committed lock catch", () => {
+  const plate = /<section[^>]*id="ci"[\s\S]*?<\/section>/.exec(read("docs", "guide.html"));
+  assert.ok(plate, "Plate X is in the guide");
+  for (const t of [plate[0], read("skills", "test-harness", "references", "09-ci-and-agents.md")]) {
+    assert.doesNotMatch(t, /None survives a gate that CI runs|none of them survives a gate/, "no claim that CI alone defeats every red-team green");
+    assert.match(t, /CODEOWNERS/);
+    assert.match(t, /committed lock/);
+    assert.match(t, /forged signature|signature written by hand/);
+  }
+});

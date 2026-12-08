@@ -373,7 +373,7 @@ core/intervals  (generator)  Generating intervals and schedules
 </section>
 
 <section class="plate" id="ci" aria-labelledby="ci-h">
-  ${head(10, "ci", "CI records, CI gates", ["references/09-ci-and-agents.md", "assets/ci-github-actions.yml"], "The gate is one process with an exit code. Every way of getting an undeserved green that an independent red-team found needs write access to the working tree. None survives a gate that CI runs from its own test run.")}
+  ${head(10, "ci", "CI records, CI gates", ["references/09-ci-and-agents.md", "assets/ci-github-actions.yml"], "The gate is one process with an exit code. Every undeserved green an independent red team found needs an edit to the repository, and a pull request is one. CI recording from its own test run removes the ones that forge evidence. A forged signature written by hand, or a relaxed <code>config.json</code>, is caught only by review of <code>.harness/</code> (CODEOWNERS) and a committed lock.")}
   <div class="two">
     <ol class="steps">
       <li><div><h3>Check out the code and empty the report folder</h3></div></li>
