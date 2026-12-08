@@ -15,7 +15,7 @@
  */
 import { checkSignature, contractHash, needsEvidence, obligationsOf, statementHash } from "./contract.mjs";
 import { mutationScore, scanListHash } from "./ledger.mjs";
-import { DEPTHS, EXIT, SCOPES, enginesOf } from "./taxonomy.mjs";
+import { DEPTHS, EXIT, SCOPES, checkerOf, enginesOf } from "./taxonomy.mjs";
 
 /** @typedef {import("./types.mjs").Contract} Contract */
 /** @typedef {import("./types.mjs").Config} Config */
@@ -73,6 +73,15 @@ function axiomsOf(p) {
   const a = /** @type {any} */ (p.axioms);
   if (!a || !Array.isArray(a.list) || !Array.isArray(a.extra)) return { checked: false, list: [], extra: [] };
   return { checked: true, list: a.list.map(String), extra: a.extra.map(String) };
+}
+
+/**
+ * PF9 (VP-2): the command a run record says it started, or null when it does not say.
+ * @param {Record<string, unknown>} p
+ * @returns {string[] | null}
+ */
+function ranWhat(p) {
+  return Array.isArray(p.command) && p.command.length > 0 && p.command.every((x) => typeof x === "string") ? /** @type {string[]} */ (p.command) : null;
 }
 
 /**
@@ -427,7 +436,9 @@ export function decide(input) {
       else if (axiomsOf(p).extra.length) put({ ...base, status: "fail", detail: `Lean's #print axioms says the theorem rests on ${axiomsOf(p).extra.join(", ")}: that is a hole, not a proof` });
       else if (ENGINES[String(p.engine)] && !ENGINES[String(p.engine)].exit_means_proved && p.output_checked !== true) put({ ...base, status: "fail", detail: `for ${String(p.engine)}, exit 0 does not mean proved, and this record did not read the checker's output: record it with --output-file and --expect or --expect-all` });
       else if (changedProofFile(p, input.proofFiles)) put({ ...base, status: "fail", detail: `the proof file ${changedProofFile(p, input.proofFiles)} changed or is gone since it was scanned: run the checker and record again` });
-      else put({ ...base, status: "pass", detail: `${p.via === "run" ? "checker run by the harness" : "checker exit code TYPED IN"}, exit 0, statement present, ${Number(p.scanned ?? 0) > 0 ? "scan clean" : "NO assumption scan exists for this engine"}${p.engine === "lean4" ? (axiomsOf(p).checked ? `, axioms ${axiomsOf(p).list.join(", ") || "none"}` : ", axioms NOT checked (no #print axioms output)") : ""}${waivedCount ? `, ${waivedCount} marker(s) WAIVED by a person (see the notes)` : ""} (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` });
+      else if (p.via === "run" && ranWhat(p) === null) put({ ...base, status: "fail", detail: "the record does not say which command ran: run the checker with harness run --engine and record again" });
+      else if (p.via === "run" && ENGINES[String(p.engine)] && checkerOf(ENGINES[String(p.engine)].checkers, ranWhat(p) ?? []) === "") put({ ...base, status: "fail", detail: `the command that ran (${(ranWhat(p) ?? []).join(" ")}) is not a checker of ${String(p.engine)} under the settings in force (${ENGINES[String(p.engine)].checkers.join(", ") || "none named"})` });
+      else put({ ...base, status: "pass", detail: `${p.via === "run" ? `checker run by the harness (\`${(ranWhat(p) ?? []).join(" ")}\`)` : "checker exit code TYPED IN"}, exit 0, statement present, ${Number(p.scanned ?? 0) > 0 ? "scan clean" : "NO assumption scan exists for this engine"}${p.engine === "lean4" ? (axiomsOf(p).checked ? `, axioms ${axiomsOf(p).list.join(", ") || "none"}` : ", axioms NOT checked (no #print axioms output)") : ""}${waivedCount ? `, ${waivedCount} marker(s) WAIVED by a person (see the notes)` : ""} (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` });
       continue;
     }
     put({ ...base, status: "pass", detail: "pass" });
@@ -560,9 +571,9 @@ export function decide(input) {
   // G6: every setting is printed, so relaxing any one of them shows in the report (W-5)
   const weights = Object.entries(config.review.weights).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k} ${v}`).join(", ");
   // CF3: an engine the settings declare is printed whole: its markers, its success line, what it proves
-  const declared = Object.entries(config.proof?.engines ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k} (markers ${[...(v.forbid ?? []), ...(v.patterns ?? []).map((/** @type {[string, string]} */ x) => `${x[0]}=/${x[1]}/`)].join(", ")}; exit 0 means proved: ${v.exit_means_proved ? "yes" : `no, expect ${v.expect_all !== undefined ? `every line ${JSON.stringify(v.expect_all)}` : JSON.stringify(v.expect)}`}; bounded: ${v.bounded ? "yes" : "no"}; subjects ${(v.subjects ?? []).join("/")}; files ${(v.extensions ?? []).join(" ")})`).join("; ");
+  const declared = Object.entries(config.proof?.engines ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k} (markers ${[...(v.forbid ?? []), ...(v.patterns ?? []).map((/** @type {[string, string]} */ x) => `${x[0]}=/${x[1]}/`)].join(", ")}; exit 0 means proved: ${v.exit_means_proved ? "yes" : `no, expect ${v.expect_all !== undefined ? `every line ${JSON.stringify(v.expect_all)}` : JSON.stringify(v.expect)}`}; bounded: ${v.bounded ? "yes" : "no"}; subjects ${(v.subjects ?? []).join("/")}; files ${(v.extensions ?? []).join(" ")}; checkers ${(Array.isArray(v.checkers) ? v.checkers : []).join(", ") || "none"})`).join("; ");
   const forbid = Object.entries(config.proof?.forbid ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}: ${v.join(", ")}`).join("; ");
-  notes.push(`Gate settings: reuse ${config.reuse.require} · fail-first ${config.calibration.fail_first} · mutation ${config.calibration.mutation.required ? "required" : "not required"}, min score ${config.calibration.mutation.min_score} · review ${config.review.required ? "required" : "not required"}, ${config.review.min_reviewers} reviewer(s), tau ${config.review.tau}, weights ${weights || "all 1"} · seeds for generated checks ${config.generated.require_seed ? "required" : "NOT required"} · uncited failures ${uncitedMode} · runs needed for service and product checks ${minRuns} · extra proof markers ${forbid || "none"} · declared proof engines ${declared || "none"}.`);
+  notes.push(`Gate settings: reuse ${config.reuse.require} · fail-first ${config.calibration.fail_first} · mutation ${config.calibration.mutation.required ? "required" : "not required"}, min score ${config.calibration.mutation.min_score} · review ${config.review.required ? "required" : "not required"}, ${config.review.min_reviewers} reviewer(s), tau ${config.review.tau}, weights ${weights || "all 1"} · seeds for generated checks ${config.generated.require_seed ? "required" : "NOT required"} · uncited failures ${uncitedMode} · runs needed for service and product checks ${minRuns} · extra proof markers ${forbid || "none"} · declared proof engines ${declared || "none"} · checkers of engine other ${Array.isArray(config.proof?.other_checkers) && config.proof.other_checkers.length ? config.proof.other_checkers.join(", ") : "none"}.`);
   if (onceOnly.length) notes.push(`Run once only: ${onceOnly.join(", ")}. One run cannot show a service or product check is deterministic; record a second run.`);
   const local = results.filter((r) => r.recorded_in_ci !== true).length;
   if (local > 0) notes.push(`${local} of ${results.length} result(s) at this revision were recorded outside CI: they are as trustworthy as whoever ran them. The gate that counts is the one CI runs from its own test run.`);

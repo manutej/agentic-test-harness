@@ -25,7 +25,7 @@ export const SCOPE_ALIASES = /** @type {Record<string, string>} */ ({ unit: "log
 export const DEPTH_ALIASES = /** @type {Record<string, string>} */ ({ property: "generated", pbt: "generated", metamorphic: "generated", fuzz: "generated", proof: "proven", formal: "proven", fixture: "example", unit: "example" });
 
 /**
- * @typedef {{ forbid: string[], patterns: Array<[string, string]>, note: string, exit_means_proved: boolean, bounded: boolean, extensions: string[], subjects?: string[], expect?: string, expect_all?: string, configured?: boolean }} EngineDef
+ * @typedef {{ forbid: string[], patterns: Array<[string, string]>, note: string, exit_means_proved: boolean, bounded: boolean, extensions: string[], checkers: string[], refused_options?: string[], subjects?: string[], expect?: string, expect_all?: string, configured?: boolean }} EngineDef
  */
 
 /**
@@ -36,16 +36,19 @@ export const DEPTH_ALIASES = /** @type {Record<string, string>} */ ({ property: 
  * `bounded` (V12): the checker explores a bounded space (Kani unwinding, TLC model size, a Bend domain); the contract states the bound.
  * `extensions` (PF6): the files a --proof-file folder stands for.
  * `forbid` are plain substrings; `patterns` are [name, regular expression source] pairs for spellings a substring misses.
+ * `checkers` (PF9): the programs `run --engine` accepts as this engine's checker, as words a command must begin with
+ * (the program compared by its file name; `…` stands for exactly one word of any kind). `other` takes its list from
+ * proof.other_checkers in config.json. `refused_options` are options that make the checker run something else.
  * @type {Record<string, EngineDef>}
  */
 export const ENGINES = {
-  lean4: { extensions: [".lean"], bounded: false, exit_means_proved: true, forbid: [], patterns: [["sorry", "(?<![\\p{L}\\p{N}_'])sorry(?![\\p{L}\\p{N}_'])"], ["admit", "(?<![\\p{L}\\p{N}_'])admit(?![\\p{L}\\p{N}_'])"], ["native_decide", "(?<![\\p{L}\\p{N}_'])native_decide(?![\\p{L}\\p{N}_'])"], ["sorryAx", "(?<![\\p{L}\\p{N}_'])sorryAx(?![\\p{L}\\p{N}_'])"], ["mkSorry", "(?<![\\p{L}\\p{N}_'])mkSorry(?![\\p{L}\\p{N}_'])"], ["axiom", "\\baxiom\\s"], ["unsafe", "\\bunsafe\\s"], ["implemented_by", "implemented_by"], ["decide +native", "decide\\s*\\+native"], ["include", "\\binclude\\b"], ["variable [instance]", "\\bvariable\\b(?:[^\\n]|\\n(?=[ \\t\\[({⦃]))*?\\["], ["ofReduceBool", "\\bofReduce(?:Bool|Nat)\\b"], ["reduceBool", "\\breduce(?:Bool|Nat)\\b"], ["trustCompiler", "\\btrustCompiler\\b"], ["skipKernelTC", "skipKernelTC"], ["native := true", "\\bnative\\s*:=\\s*true\\b"]], note: "Any `axiom` declaration is also reported. Check `#print axioms` for the theorem." },
-  verus: { extensions: [".rs"], bounded: false, exit_means_proved: true, forbid: ["external_body", "verifier::external", "assume_specification"], patterns: [["assume(", "\\bassume\\s*\\("], ["admit(", "\\badmit\\s*\\("], ["cfg", "#!?\\[\\s*cfg(?:_attr)?\\s*\\("], ["verifier(external...)", "verifier\\s*(?:::|\\()\\s*external"], ["verus_verify(external)", "verus_verify\\s*\\(\\s*external"]], note: "SMT-backed: the solver is part of the trusted base." },
-  bend: { extensions: [".bend"], bounded: true, exit_means_proved: false, forbid: [], patterns: [], note: "Public Bend (0.2.x) has no proof mode: a Bend \"proof\" is a program that checks the property on every value of a finite domain, run with `bend run-rs` (exit 0 whatever it found, so --expect reads its `Result:` line). It is exhaustive only within `bounds`. A person must read `main` to see that it really covers the domain. There is no built-in assumption scan: add markers under proof.forbid in config.json." },
-  dafny: { extensions: [".dfy"], bounded: false, exit_means_proved: true, forbid: ["{:axiom}"], patterns: [["assume", "\\bassume\\b"], ["{:verify false}", "\\{:verify\\s+false\\}"], ["{:extern}", "\\{:\\s*extern"], ["{:only}", "\\{:\\s*only\\b"], ["{:axiom}", "\\{:\\s*axiom\\b"], ["expect", "\\bexpect\\b"], ["body-less declaration", "\\b(?:lemma|method|function|predicate)\\b[^{]*?(?=\\b(?:lemma|method|function|predicate|datatype|codatatype|class|module|trait|newtype|const|iterator|import)\\b|(?![\\s\\S]))"]], note: "SMT-backed. `expect` is an assumption for the verifier; a body-less lemma, method or function is accepted silently by `dafny verify`." },
-  kani: { extensions: [".rs"], bounded: true, exit_means_proved: true, forbid: [], patterns: [["assume(", "\\bassume\\s*\\("], ["cfg", "#!?\\[\\s*cfg(?:_attr)?\\s*\\((?!\\s*kani\\s*\\))"], ["any_where", "\\bany_where\\b"], ["kani::stub", "kani\\s*::\\s*stub"], ["should_panic", "\\bshould_panic\\b"]], note: "Bounded model checking: state the unwind bound in `bounds`." },
-  tla: { extensions: [".tla", ".cfg"], bounded: true, exit_means_proved: true, forbid: [], patterns: [], note: "Model checking is exhaustive only within the stated bounds. `subject` is always `model`. The invariant must be listed in the TLC configuration (.cfg) passed with --proof-file." },
-  other: { extensions: [], bounded: false, exit_means_proved: false, forbid: [], patterns: [], note: "Unknown engine: no trusted-base scan is possible, and the report says so. Its exit code does not mean proved: its output is read with --expect or --expect-all." },
+  lean4: { checkers: ["lean", "lake env lean", "lake build"], refused_options: ["--run", "--plugin", "--load-dynlib", "-D"], extensions: [".lean"], bounded: false, exit_means_proved: true, forbid: [], patterns: [["sorry", "(?<![\\p{L}\\p{N}_'])sorry(?![\\p{L}\\p{N}_'])"], ["admit", "(?<![\\p{L}\\p{N}_'])admit(?![\\p{L}\\p{N}_'])"], ["native_decide", "(?<![\\p{L}\\p{N}_'])native_decide(?![\\p{L}\\p{N}_'])"], ["sorryAx", "(?<![\\p{L}\\p{N}_'])sorryAx(?![\\p{L}\\p{N}_'])"], ["mkSorry", "(?<![\\p{L}\\p{N}_'])mkSorry(?![\\p{L}\\p{N}_'])"], ["axiom", "\\baxiom\\s"], ["unsafe", "\\bunsafe\\s"], ["implemented_by", "implemented_by"], ["decide +native", "decide\\s*\\+native"], ["include", "\\binclude\\b"], ["variable [instance]", "\\bvariable\\b(?:[^\\n]|\\n(?=[ \\t\\[({⦃]))*?\\["], ["ofReduceBool", "\\bofReduce(?:Bool|Nat)\\b"], ["reduceBool", "\\breduce(?:Bool|Nat)\\b"], ["trustCompiler", "\\btrustCompiler\\b"], ["skipKernelTC", "skipKernelTC"], ["native := true", "\\bnative\\s*:=\\s*true\\b"]], note: "Any `axiom` declaration is also reported. Check `#print axioms` for the theorem." },
+  verus: { checkers: ["verus", "cargo verus"], extensions: [".rs"], bounded: false, exit_means_proved: true, forbid: ["external_body", "verifier::external", "assume_specification"], patterns: [["assume(", "\\bassume\\s*\\("], ["admit(", "\\badmit\\s*\\("], ["cfg", "#!?\\[\\s*cfg(?:_attr)?\\s*\\("], ["verifier(external...)", "verifier\\s*(?:::|\\()\\s*external"], ["verus_verify(external)", "verus_verify\\s*\\(\\s*external"]], note: "SMT-backed: the solver is part of the trusted base." },
+  bend: { checkers: ["bend run-rs", "bend run", "bend run-c"], extensions: [".bend"], bounded: true, exit_means_proved: false, forbid: [], patterns: [], note: "Public Bend (0.2.x) has no proof mode: a Bend \"proof\" is a program that checks the property on every value of a finite domain, run with `bend run-rs` (exit 0 whatever it found, so --expect reads its `Result:` line). It is exhaustive only within `bounds`. A person must read `main` to see that it really covers the domain. There is no built-in assumption scan: add markers under proof.forbid in config.json." },
+  dafny: { checkers: ["dafny verify"], extensions: [".dfy"], bounded: false, exit_means_proved: true, forbid: ["{:axiom}"], patterns: [["assume", "\\bassume\\b"], ["{:verify false}", "\\{:verify\\s+false\\}"], ["{:extern}", "\\{:\\s*extern"], ["{:only}", "\\{:\\s*only\\b"], ["{:axiom}", "\\{:\\s*axiom\\b"], ["expect", "\\bexpect\\b"], ["body-less declaration", "\\b(?:lemma|method|function|predicate)\\b[^{]*?(?=\\b(?:lemma|method|function|predicate|datatype|codatatype|class|module|trait|newtype|const|iterator|import)\\b|(?![\\s\\S]))"]], note: "SMT-backed. `expect` is an assumption for the verifier; a body-less lemma, method or function is accepted silently by `dafny verify`." },
+  kani: { checkers: ["kani", "cargo kani"], extensions: [".rs"], bounded: true, exit_means_proved: true, forbid: [], patterns: [["assume(", "\\bassume\\s*\\("], ["cfg", "#!?\\[\\s*cfg(?:_attr)?\\s*\\((?!\\s*kani\\s*\\))"], ["any_where", "\\bany_where\\b"], ["kani::stub", "kani\\s*::\\s*stub"], ["should_panic", "\\bshould_panic\\b"]], note: "Bounded model checking: state the unwind bound in `bounds`." },
+  tla: { checkers: ["tlc", "java -cp … tlc2.TLC", "apalache-mc check"], extensions: [".tla", ".cfg"], bounded: true, exit_means_proved: true, forbid: [], patterns: [], note: "Model checking is exhaustive only within the stated bounds. `subject` is always `model`. The invariant must be listed in the TLC configuration (.cfg) passed with --proof-file." },
+  other: { checkers: [], extensions: [], bounded: false, exit_means_proved: false, forbid: [], patterns: [], note: "Unknown engine: no trusted-base scan is possible, and the report says so. Its exit code does not mean proved: its output is read with --expect or --expect-all." },
 };
 
 /**
@@ -149,6 +152,38 @@ export function isOneOf(set, v) {
 }
 
 /**
+ * PF9 (VP-2): the checker entry a command begins with, or "" when it begins with none. The program (the first word)
+ * is compared by its file name (`/usr/bin/lean` is `lean`; `.exe`, `.cmd` and `.bat` dropped); every other word
+ * exactly; `…` in an entry matches exactly one word of any kind.
+ * @param {readonly string[]} checkers
+ * @param {readonly string[]} argv
+ * @returns {string}
+ */
+export function checkerOf(checkers, argv) {
+  const prog = (argv[0] ?? "").replace(/\\/g, "/").split("/").pop()?.replace(/\.(exe|cmd|bat)$/i, "") ?? "";
+  const words = [prog, ...argv.slice(1)];
+  for (const c of checkers) {
+    const want = c.trim().split(/\s+/);
+    if (want.length > words.length) continue;
+    if (want.every((w, i) => w === "…" || w === words[i])) return c;
+  }
+  return "";
+}
+
+/**
+ * PF9: the built-in engine whose checker entries overlap this one (either could start the other's command), or "".
+ * A declared engine or `other` may not take a built-in engine's checker: that engine's own rules would be skipped.
+ * @param {string} entry
+ * @returns {string}
+ */
+export function reservedBy(entry) {
+  const a = entry.trim().split(/\s+/);
+  const meet = (/** @type {string[]} */ x, /** @type {string[]} */ y) => x.slice(0, Math.min(x.length, y.length)).every((w, i) => w === "…" || y[i] === "…" || w === y[i]);
+  for (const [name, def] of Object.entries(ENGINES)) for (const c of def.checkers) if (meet(a, c.trim().split(/\s+/))) return name;
+  return "";
+}
+
+/**
  * CF3 (P-11): the engines a team declared under proof.engines in config.json, checked. A declared engine cannot
  * redefine a built-in one (extend those with proof.forbid), must look for at least one marker, and, when its exit
  * code does not mean proved, must name the line that does (expect or expect_all). Every field but patterns, expect,
@@ -161,7 +196,7 @@ export function checkEngineDefs(engines) {
   const bad = [];
   if (engines === undefined) return bad;
   if (engines === null || typeof engines !== "object" || Array.isArray(engines)) return ["config.proof.engines must map engine names to definitions"];
-  const KEYS = ["forbid", "patterns", "exit_means_proved", "bounded", "subjects", "extensions", "expect", "expect_all", "note"];
+  const KEYS = ["forbid", "patterns", "exit_means_proved", "bounded", "subjects", "extensions", "checkers", "expect", "expect_all", "note"];
   for (const [name, d] of Object.entries(engines)) {
     const at = `config.proof.engines.${name}`;
     if (Object.hasOwn(ENGINES, name)) { bad.push(`${at}: ${name} is a built-in engine and cannot be redefined. Add markers to it under proof.forbid.${name} instead`); continue; }
@@ -180,16 +215,36 @@ export function checkEngineDefs(engines) {
     if (!(Array.isArray(v.extensions) && v.extensions.length > 0 && v.extensions.every((x) => typeof x === "string" && /^\.[A-Za-z0-9]+$/.test(x)))) bad.push(`${at}.extensions must list file extensions such as ".v"`);
     for (const k of ["expect", "expect_all", "note"]) if (v[k] !== undefined && !(typeof v[k] === "string" && String(v[k]).trim() !== "")) bad.push(`${at}.${k} must be a non-empty string`);
     if (v.exit_means_proved === false && v.expect === undefined && v.expect_all === undefined) bad.push(`${at}: its exit code does not mean proved, so name the line that does (expect, or expect_all when every line must say it)`);
+    bad.push(...checkerListIssues(v.checkers, `${at}.checkers`));
+  }
+  return bad;
+}
+
+/**
+ * PF9: what is wrong with a list of checker entries a team wrote (a declared engine's, or proof.other_checkers).
+ * @param {unknown} list
+ * @param {string} at
+ * @returns {string[]}
+ */
+export function checkerListIssues(list, at) {
+  if (!(Array.isArray(list) && list.length > 0 && list.every((x) => typeof x === "string" && x.trim() !== ""))) return [`${at} must list the checker programs run may start, as the words a command begins with ("coqc", "isabelle build"): run refuses any other program`];
+  /** @type {string[]} */
+  const bad = [];
+  for (const c of list) {
+    if (/^\s*…/.test(c)) bad.push(`${at}: "${c}" must begin with a program, not …`);
+    const owner = reservedBy(c);
+    if (owner) bad.push(`${at}: "${c}" is a checker of the built-in engine ${owner}; use engine ${owner}, whose own rules then apply`);
   }
   return bad;
 }
 
 /**
  * CF3: the built-in engines and the ones config.json declares (already checked by checkEngineDefs).
- * @param {{ proof?: { engines?: Record<string, any> } } | undefined} config
+ * @param {{ proof?: { engines?: Record<string, any>, other_checkers?: string[] } } | undefined} config
  * @returns {Record<string, EngineDef>}
  */
 export function enginesOf(config) {
   const declared = Object.entries(config?.proof?.engines ?? {}).filter(([k]) => !Object.hasOwn(ENGINES, k));
-  return { ...ENGINES, ...Object.fromEntries(declared.map(([k, v]) => [k, { ...v, patterns: v.patterns ?? [], note: v.note ?? `Declared in config.json (proof.engines.${k}); its markers and success line are the team's.`, configured: true }])) };
+  const other = { ...ENGINES.other, checkers: config?.proof?.other_checkers ?? [] };
+  return { ...ENGINES, other, ...Object.fromEntries(declared.map(([k, v]) => [k, { ...v, patterns: v.patterns ?? [], note: v.note ?? `Declared in config.json (proof.engines.${k}); its markers and success line are the team's.`, configured: true }])) };
 }

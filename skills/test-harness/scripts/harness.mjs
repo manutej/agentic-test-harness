@@ -19,7 +19,7 @@ import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, 
 import { leanAxioms, nearestLine, tieStatement } from "./lib/proof.mjs";
 import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib/packs.mjs";
 import { proofSummary, renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
-import { BINS, EXIT, ORACLES, PACK_KINDS, checkEngineDefs, enginesOf, isOneOf } from "./lib/taxonomy.mjs";
+import { BINS, EXIT, ORACLES, PACK_KINDS, checkEngineDefs, checkerListIssues, checkerOf, enginesOf, isOneOf } from "./lib/taxonomy.mjs";
 import { exportTnh } from "./lib/tnh.mjs";
 
 /** @typedef {import("./lib/types.mjs").Contract} Contract */
@@ -132,7 +132,7 @@ export const CONFIG_SHAPE = {
   review: { required: "leaf", min_reviewers: "leaf", tau: "leaf", weights: "map" },
   generated: { require_seed: "leaf" },
   evidence: { uncited_failures: "leaf" },
-  proof: { forbid: "map", engines: "map" },
+  proof: { forbid: "map", engines: "map", other_checkers: "leaf" },
 };
 
 /**
@@ -192,7 +192,7 @@ function loadConfig(root) {
     calibration: { fail_first: raw.calibration?.fail_first ?? d.calibration.fail_first, mutation: { required: raw.calibration?.mutation?.required ?? d.calibration.mutation.required, min_score: raw.calibration?.mutation?.min_score ?? d.calibration.mutation.min_score }, min_runs: raw.calibration?.min_runs ?? 1 },
     review: { required: raw.review?.required ?? d.review.required, min_reviewers: raw.review?.min_reviewers ?? d.review.min_reviewers, tau: raw.review?.tau ?? d.review.tau, weights: raw.review?.weights ?? {} },
     generated: { require_seed: raw.generated?.require_seed ?? d.generated.require_seed },
-    proof: { forbid: raw.proof?.forbid ?? {}, ...(raw.proof?.engines !== undefined ? { engines: raw.proof.engines } : {}) },
+    proof: { forbid: raw.proof?.forbid ?? {}, ...(raw.proof?.engines !== undefined ? { engines: raw.proof.engines } : {}), ...(raw.proof?.other_checkers !== undefined ? { other_checkers: raw.proof.other_checkers } : {}) },
     evidence: { uncited_failures: raw.evidence?.uncited_failures ?? "warn" },
   };
   const three = ["off", "warn", "require"];
@@ -215,6 +215,8 @@ function loadConfig(root) {
   // CF3 (P-11): engines a team declares, checked before anything uses them
   const engineIssues = checkEngineDefs(raw.proof?.engines);
   bad.push(...engineIssues);
+  // PF9 (VP-2): engine other runs only the checkers the team names, never a built-in engine's
+  if (raw.proof?.other_checkers !== undefined) bad.push(...checkerListIssues(raw.proof.other_checkers, "config.proof.other_checkers"));
   const ENGINES = enginesOf(engineIssues.length ? undefined : c);
   // CF2 (P-6): a misspelt engine (lean for lean4) would add markers to nothing, silently
   if (!(forbid === null || typeof forbid !== "object" || Array.isArray(forbid))) for (const k of Object.keys(forbid)) if (!Object.hasOwn(ENGINES, k)) bad.push(`config.proof.forbid.${k}: ${k} is not an engine. Engines: ${Object.keys(ENGINES).join(", ")}`);
@@ -1067,6 +1069,30 @@ export function commandReads(root, argv, file) {
   return "";
 }
 
+/**
+ * PF9 (VP-2): the checker entry of the engine that the command starts; refuses (nothing run, nothing recorded) a
+ * command that starts no checker of the engine, or passes it an option that makes it run something else.
+ * @param {string} root
+ * @param {string} engine
+ * @param {string[]} argv
+ * @returns {string}
+ */
+function checkerFor(root, engine, argv) {
+  const ENGINES = enginesOf(loadConfig(root));
+  if (!Object.hasOwn(ENGINES, engine)) throw new Refusal(`--engine must be one of ${Object.keys(ENGINES).join(", ")} (or one declared under proof.engines in config.json)`);
+  const def = ENGINES[engine];
+  const hit = checkerOf(def.checkers, argv);
+  if (hit === "") {
+    const list = def.checkers.length ? def.checkers.map((c) => `"${c}"`).join(", ") : "none: name them under proof.other_checkers in .harness/config.json";
+    throw new Refusal([`"${argv.join(" ")}" does not start a checker of engine ${engine}. Its checkers: ${list}.`, "A proof run must start the engine's own checker: any other program could print anything and exit 0. Nothing was run or recorded."]);
+  }
+  for (const o of def.refused_options ?? []) {
+    const a = argv.find((x) => x === o || x.startsWith(`${o}=`) || (o.length === 2 && x.startsWith(o)));
+    if (a !== undefined) throw new Refusal([`${a}: with this option ${argv[0]} runs or loads something other than the proof, or changes how it is checked.`, "Leave it out. Nothing was run or recorded."]);
+  }
+  return hit;
+}
+
 /** @param {string} root @param {Flags} flags @param {string[]} rest */
 function cmdRun(root, flags, rest) {
   const contract = loadContract(root);
@@ -1079,6 +1105,8 @@ function cmdRun(root, flags, rest) {
   // X15: on Windows, npm, mvn, gradlew and pytest are often .cmd shims that only cmd.exe can start; every argument is quoted for it
   // PF2: a proof run names its proof files, and each must be one the command really reads
   const engine = opt(flags, "engine");
+  // PF9 (VP-2): a proof run starts one of the engine's checkers, or nothing runs and nothing is recorded
+  const checker = engine === undefined ? "" : checkerFor(root, engine, rest);
   const proofFiles = engine === undefined ? null : proofSources(root, many(flags, "proof-file"), engine);
   if (engine === undefined && many(flags, "proof-file").length) throw new Refusal("--proof-file needs --engine: a proof run names its checker");
   const expectAll = engine === undefined ? opt(flags, "expect-all") : successLine(root, engine, opt(flags, "expect-all"), "expect_all");
@@ -1111,7 +1139,7 @@ function cmdRun(root, flags, rest) {
   /** @type {Record<string, unknown> | undefined} */
   let proof;
   if (proofFiles && engine !== undefined) {
-    proof = { ...proofOf(root, contract, target, engine, proofFiles, "run", { out, expect, expectAll, passed: verdict === "pass" }), command: rest, ties: ties.map((t) => ({ path: t.path, named: t.named })) };
+    proof = { ...proofOf(root, contract, target, engine, proofFiles, "run", { out, expect, expectAll, passed: verdict === "pass" }), command: rest, checker, ties: ties.map((t) => ({ path: t.path, named: t.named })) };
     if (ties.some((t) => t.named !== "argument")) say(`Note: ${ties.filter((t) => t.named !== "argument").map((t) => t.path).join(", ")} ${ties.filter((t) => t.named !== "argument").length === 1 ? "is" : "are"} only inside the package the command builds; a file the build does not import is not checked. Name it in the command to be sure.`);
   }
   const rec = put(root, { kind: "result", rev: runRev.rev, rev_tops: runRev.tops ?? undefined, target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: verdict === "error" ? 1 : 0, skipped: 0 }, format: proof ? "proof" : "exit", proof, tool: { name: rest[0], version: "", command: rest.join(" ") }, exit_code: r.status ?? -1, output_sha256: sha256(out), duration_ms: Date.now() - started, seed: opt(flags, "seed") ?? "", author: opt(flags, "author") ?? "" });
@@ -1415,7 +1443,7 @@ Evidence (nothing is run unless you use \`run\`)
   record ... [--tool NAME] [--tool-version V] [--command CMD]   (any format: the tool that made the report; --scope S: how much a mutation run covered)
   record --format retract --id <ledger id> --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
   record --format waiver --target <id> --marker M --proof-file F --reason R --by WHO   (a person: a scan marker in F is a false alarm)
-  run --target <id> [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] [--engine E --proof-file F ... [--expect-all LINE]] -- <command ...>   (with --engine: a proof; the command must read each F)
+  run --target <id> [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] [--engine E --proof-file F ... [--expect-all LINE]] -- <command ...>   (with --engine: a proof; the command must start one of the engine's checkers and read each F)
 
 Rails
   keep add --title T [--target <id>] [--origin <ledger id>] [--oracle O] [--approved-by WHO] [--bin B]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO

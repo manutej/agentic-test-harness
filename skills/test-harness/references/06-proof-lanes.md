@@ -44,7 +44,24 @@ Let the harness run the checker. It records the exit code it saw, the command an
 harness run --target C1.p --engine lean4 --proof-file Proofs/NoOverlap.lean -- lake env lean Proofs/NoOverlap.lean
 ```
 
-The command must read every `--proof-file`. `run` refuses, and runs nothing, unless each file is:
+The command must start one of the engine's own checkers. `run` refuses any other program, and runs and records
+nothing: a stand-in such as `true` or `echo` would exit 0 and print whatever it likes.
+
+| Engine | Checkers `run` accepts (the first word is compared by its file name; `…` is exactly one word) |
+|---|---|
+| lean4 | `lean`, `lake env lean`, `lake build` (never with `--run`, `--plugin`, `--load-dynlib` or `-D`) |
+| verus | `verus`, `cargo verus` |
+| kani | `kani`, `cargo kani` |
+| dafny | `dafny verify` |
+| tla | `tlc`, `java -cp … tlc2.TLC`, `apalache-mc check` |
+| bend | `bend run-rs`, `bend run`, `bend run-c` |
+| a declared engine | its `checkers` |
+| other | the list under `proof.other_checkers` in `.harness/config.json`; none by default |
+
+A declared engine or `other` may not name a built-in engine's checker: use that engine, whose rules then apply.
+The command is stored in the record, and every gate report prints it beside the proof.
+
+The command must also read every `--proof-file`. `run` refuses, and runs nothing, unless each file is:
 
 1. an argument of the command (`lake env lean Proofs/NoOverlap.lean`, `verus src/lib.rs`); or
 2. inside a folder the command names; or
@@ -72,7 +89,7 @@ line that says proved:
 
 ```bash
 z3 proofs/square.smt2 > z3.out; harness record --format proof --target C5.p --engine other --exit-code $? --output-file z3.out --expect-all unsat --proof-file proofs/square.smt2
-harness run --target C5.p --engine other --proof-file proofs/square.smt2 --expect-all unsat -- z3 proofs/square.smt2
+harness run --target C5.p --engine other --proof-file proofs/square.smt2 --expect-all unsat -- z3 proofs/square.smt2   # needs "other_checkers": ["z3"] in the settings
 ```
 
 Without them `record` and `run` refuse, and the gate fails an older record that did not read the output.
@@ -236,16 +253,18 @@ Declare it in `.harness/config.json`. No code changes. The harness refuses a dec
    (every line). `run` and `record` then use it, and refuse a different one on the command line.
 4. Say whether it is `bounded` (the contract must then state `bounds`), which `subjects` it proves, and its file
    `extensions` (for folders given as `--proof-file`).
+5. Name its `checkers`: the programs `run --engine` may start (`"coqc"`, `"isabelle build"`). A built-in engine's
+   checker (`lean`, `z3` ...) is refused.
 
 ```json
 {
   "format": "ath-config/v1",
   "proof": {
     "engines": {
-      "rocq": { "forbid": ["Admitted", "admit", "Axiom", "Parameter", "Conjecture", "Abort"], "exit_means_proved": true, "bounded": false, "subjects": ["model"], "extensions": [".v"] },
-      "isabelle": { "forbid": ["sorry", "oops", "axiomatization", "quick_and_dirty"], "exit_means_proved": true, "bounded": false, "subjects": ["model"], "extensions": [".thy"] },
-      "cbmc": { "forbid": ["__CPROVER_assume"], "exit_means_proved": true, "bounded": true, "subjects": ["code"], "extensions": [".c", ".h"] },
-      "smt": { "forbid": ["(push)"], "exit_means_proved": false, "expect_all": "unsat", "bounded": false, "subjects": ["model"], "extensions": [".smt2"] }
+      "rocq": { "forbid": ["Admitted", "admit", "Axiom", "Parameter", "Conjecture", "Abort"], "exit_means_proved": true, "bounded": false, "subjects": ["model"], "extensions": [".v"], "checkers": ["coqc"] },
+      "isabelle": { "forbid": ["sorry", "oops", "axiomatization", "quick_and_dirty"], "exit_means_proved": true, "bounded": false, "subjects": ["model"], "extensions": [".thy"], "checkers": ["isabelle build"] },
+      "cbmc": { "forbid": ["__CPROVER_assume"], "exit_means_proved": true, "bounded": true, "subjects": ["code"], "extensions": [".c", ".h"], "checkers": ["cbmc"] },
+      "smt": { "forbid": ["(push)"], "exit_means_proved": false, "expect_all": "unsat", "bounded": false, "subjects": ["model"], "extensions": [".smt2"], "checkers": ["z3", "cvc5"] }
     }
   }
 }

@@ -4,12 +4,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { commandReads, outputProves } from "../skills/test-harness/scripts/harness.mjs";
 import { leanAxioms, tieStatement } from "../skills/test-harness/scripts/lib/proof.mjs";
+import { ENGINES, checkerOf, reservedBy } from "../skills/test-harness/scripts/lib/taxonomy.mjs";
 import { scanListHash, scanProof, statementInSources } from "../skills/test-harness/scripts/lib/ledger.mjs";
-import { HERE, REV, baseContract, cli, gateInput, greenLedger, signed, tmp, writeContract } from "./helpers.mjs";
+import { HERE, REV, baseContract, cli, gateInput, greenLedger, lenient, signed, tmp, writeContract } from "./helpers.mjs";
 import { decide } from "../skills/test-harness/scripts/lib/gate.mjs";
 import { statementHash, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
 
@@ -82,6 +83,16 @@ function gateOn(root) {
   return { ...report.obligations.find((/** @type {any} */ x) => x.id === "C1.p"), notes: report.notes.join("\n"), code: g.code };
 }
 const CLEAN = "theorem add_zero' (n : Nat) : n + 0 = n := by simp\n";
+/**
+ * PF9: a stand-in for a real checker, named like it (run accepts only an engine's own checker programs, compared by
+ * file name). It runs the given JavaScript with Node. Not a checker: tests of the real ones find them on PATH.
+ * @param {string} root @param {string} name @param {string} js
+ */
+function fakeChecker(root, name, js) {
+  const f = putFile(root, `bin/${name}`, `#!${process.execPath}\n${js}\n`);
+  chmodSync(f, 0o755);
+  return f;
+}
 
 test("PF2: a proof file outside the repository or ignored by Git is refused; one edited after recording fails the gate", () => {
   const root = proofProject({ git: true });
@@ -106,12 +117,12 @@ test("PF2: run --engine records a proof only when the command reads each proof f
   const root = proofProject();
   const f = putFile(root, "Proofs/A.lean", CLEAN);
   const other = putFile(root, "Proofs/B.lean", "theorem b : True := trivial\n");
-  const checker = putFile(root, "check.mjs", "process.exit(0)\n");
-  const no = cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", process.execPath, checker, other]);
+  const lean = fakeChecker(root, "lean", "process.exit(0)");
+  const no = cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", lean, other]);
   assert.equal(no.code, 3, "the command reads another file");
   assert.match(no.err, /does not read/);
   assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", "sh", "-c", "exit 0"]).code, 3, "sh -c names nothing");
-  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", process.execPath, checker, "Proofs/A.lean"]).code, 0);
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", lean, "Proofs/A.lean"]).code, 0);
   const ran = gateOn(root);
   assert.equal(ran.status, "pass");
   assert.match(ran.detail, /checker run by the harness/);
@@ -121,7 +132,8 @@ test("PF2: run --engine records a proof only when the command reads each proof f
   assert.match(typed.detail, /TYPED IN/);
   assert.match(typed.notes, /Proof exit code typed in, not observed: C1\.p/);
   // a failing checker run is a failing record, not a refusal
-  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", process.execPath, "-e", "process.exit(1)", "Proofs/A.lean"]).code, 0);
+  const failing = fakeChecker(tmp(), "lean", "process.exit(1)");
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", failing, "Proofs/A.lean"]).code, 0);
   assert.equal(gateOn(root).status, "fail");
 });
 
@@ -191,9 +203,9 @@ test("PF3: where exit 0 does not mean proved (engine other, here z3 4.x for real
 test("PF3: the gate fails a proof whose engine needs its output read when the record did not read it (an older or hand-made record)", () => {
   const c = baseContract();
   c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "other", subject: "code", statement: "(assert false)" } });
-  const proof = { engine: "other", via: "run", statement_sha256: statementHash("(assert false)"), statement_found: true, scanned: 0, forbidden: [], files: [], scan_list_sha256: scanListHash("other") };
+  const proof = { engine: "other", via: "run", command: ["cvc5", "a.smt2"], statement_sha256: statementHash("(assert false)"), statement_found: true, scanned: 0, forbidden: [], files: [], scan_list_sha256: scanListHash("other") };
   /** @param {Record<string, unknown>} p */
-  const status = (p) => decide(gateInput({ contract: signed(c), bodies: [...greenLedger(), { kind: "result", rev: REV, target: "C1.p", verdict: "pass", format: "proof", proof: p }] })).obligations.find((o) => o.id === "C1.p");
+  const status = (p) => decide(gateInput({ contract: signed(c), config: { ...lenient(), proof: { forbid: {}, other_checkers: ["cvc5"] } }, bodies: [...greenLedger(), { kind: "result", rev: REV, target: "C1.p", verdict: "pass", format: "proof", proof: p }] })).obligations.find((o) => o.id === "C1.p");
   assert.equal(status(proof)?.status, "fail");
   assert.match(status(proof)?.detail ?? "", /exit 0 does not mean proved/);
   assert.equal(status({ ...proof, output_checked: true })?.status, "pass");
@@ -282,8 +294,8 @@ test("PF6 (P-8): Lean's #print axioms output is read; an axiom from a file not p
   assert.equal(g.status, "fail");
   assert.match(g.detail, /rests on cheat/);
   // run captures the output itself
-  const printer = putFile(root, "lean.mjs", `process.stdout.write(${JSON.stringify(proofFixture("lean/standard-axioms.out"))})`);
-  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", main, "--", process.execPath, printer, "Proofs/Main.lean"]).code, 0);
+  const printer = fakeChecker(root, "lean", `process.stdout.write(${JSON.stringify(proofFixture("lean/standard-axioms.out"))})`);
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", main, "--", printer, "Proofs/Main.lean"]).code, 0);
   assert.match(gateOn(root).detail, /axioms propext/);
   assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", main]).code, 0);
   assert.match(gateOn(root).detail, /axioms NOT checked/, "without the output, the pass says so");
@@ -340,7 +352,7 @@ test("X16 (P-10): signing and MAP.md show what the signature locks for a proof: 
   assert.match(map.out, /C1\.p\*\* engine kani, about the code, bounds: unwind 9\. statement: fn check_parse_never_panics\(\)/);
 });
 
-const ROCQ = { forbid: ["Admitted", "admit", "Axiom", "Parameter", "Conjecture", "Abort"], exit_means_proved: true, bounded: false, subjects: ["model"], extensions: [".v"] };
+const ROCQ = { forbid: ["Admitted", "admit", "Axiom", "Parameter", "Conjecture", "Abort"], exit_means_proved: true, bounded: false, subjects: ["model"], extensions: [".v"], checkers: ["coqc"] };
 
 test("CF3 (P-11): a team declares an engine in the settings, with no code change; it is checked, scanned, printed, and leaving it makes the contract invalid", () => {
   const c = baseContract();
@@ -381,11 +393,11 @@ test("CF3 (P-11): a declared engine's success line is used by run and record, an
   c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "smt", subject: "model", statement: "(assert (not (>= (* x x) 0)))", bridge: "C1.b" } });
   const root = tmp();
   writeContract(root, signed(c));
-  writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { engines: { smt: { forbid: ["(push)"], exit_means_proved: false, expect_all: "unsat", bounded: false, subjects: ["model"], extensions: [".smt2"] } } } }));
+  writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { engines: { smt: { forbid: ["(push)"], exit_means_proved: false, expect_all: "unsat", bounded: false, subjects: ["model"], extensions: [".smt2"], checkers: ["solver"] } } } }));
   const src = putFile(root, "proofs/popped.smt2", proofFixture("smt/popped.smt2"));
-  const z3 = putFile(root, "z3.mjs", `process.stdout.write(${JSON.stringify(proofFixture("smt/good.out"))})`);
-  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "smt", "--proof-file", src, "--expect-all", "sat", "--", process.execPath, z3, "proofs/popped.smt2"]).code, 3, "the settings fix the success line");
-  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "smt", "--proof-file", src, "--", process.execPath, z3, "proofs/popped.smt2"]).code, 0);
+  const z3 = fakeChecker(root, "solver", `process.stdout.write(${JSON.stringify(proofFixture("smt/good.out"))})`);
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "smt", "--proof-file", src, "--expect-all", "sat", "--", z3, "proofs/popped.smt2"]).code, 3, "the settings fix the success line");
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "smt", "--proof-file", src, "--", z3, "proofs/popped.smt2"]).code, 0);
   assert.match(gateOn(root).detail, /rests on \(push\)/, "the team's marker caught the pushed scope");
 });
 
@@ -412,4 +424,43 @@ test("PF7 (P-13): the statement and the source are compared in Unicode NFC (Rust
   const f = putFile(root, "Proofs/A.lean", "theorem add_zero' (n : Nat) : n+0 = n := by simp\n");
   const r = cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", f]);
   assert.match(r.out, /Nearest line: Proofs\/A\.lean:1: theorem add_zero' \(n : Nat\) : n\+0 = n := by simp/);
+});
+
+test("PF9 (VP-2): run --engine starts only the engine's own checker, or nothing runs and nothing is recorded; the gate prints the command and checks it again", () => {
+  const root = proofProject();
+  const f = putFile(root, "Proofs/A.lean", "theorem add_zero' (n : Nat) : n + 0 = n := rfl\n");
+  const ledger = join(root, ".harness", "ledger.jsonl");
+  const recorded = () => (existsSync(ledger) ? readFileSync(ledger, "utf8") : "").includes('"C1.p"');
+  for (const argv of [["true", "Proofs/A.lean"], ["echo", "lean", "Proofs/A.lean"], ["lake", "env", "true", "Proofs/A.lean"], [process.execPath, "-e", "0", "Proofs/A.lean"]]) {
+    const r = cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", ...argv]);
+    assert.equal(r.code, 3, argv.join(" "));
+    assert.match(r.err, /does not start a checker of engine lean4/);
+    assert.match(r.err, /Nothing was run or recorded/);
+  }
+  const lean = fakeChecker(root, "lean", "process.exit(0)");
+  for (const opt of ["--run", "--plugin=x.so", "--load-dynlib=x.so", "-Ddebug.skipKernelTC=true"]) assert.match(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", lean, opt, "Proofs/A.lean"]).err, /runs or loads something other than the proof/, opt);
+  assert.equal(recorded(), false, "nothing was recorded");
+  assert.equal(checkerOf(ENGINES.lean4.checkers, ["/usr/local/bin/lean", "A.lean"]), "lean", "the program is compared by its file name");
+  assert.equal(checkerOf(ENGINES.lean4.checkers, ["lake", "env", "lean", "A.lean"]), "lake env lean");
+  assert.equal(checkerOf(ENGINES.tla.checkers, ["java", "-cp", "tla2tools.jar", "tlc2.TLC", "M"]), "java -cp … tlc2.TLC", "… is one word");
+  assert.equal(checkerOf(ENGINES.tla.checkers, ["java", "-cp", "a.jar", "-Dx", "tlc2.TLC"]), "");
+  // engine other runs only what the settings name, never a built-in engine's checker
+  assert.match(reservedBy("lake"), /lean4/);
+  assert.equal(reservedBy("coqc"), "");
+  const cfg = (/** @type {any} */ proof) => { writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof })); return cli(root, ["check"]); };
+  assert.match(cfg({ forbid: {}, other_checkers: ["lean"] }).err, /checker of the built-in engine lean4/);
+  assert.match(cfg({ forbid: {}, other_checkers: [] }).err, /must list the checker programs/);
+  assert.match(cfg({ forbid: {}, engines: { rocq: { ...ROCQ, checkers: undefined } } }).err, /rocq\.checkers must list/);
+  // the gate prints the command, and fails a run record whose command is not a checker under the settings in force
+  cfg({ forbid: {} });
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", lean, "Proofs/A.lean"]).code, 0);
+  const g = gateOn(root);
+  assert.match(g.detail, new RegExp(`checker run by the harness \\(\`${lean.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")} Proofs/A\\.lean\`\\)`));
+  const lines = readFileSync(ledger, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const p = lines[lines.length - 1].proof;
+  const c = signed(JSON.parse(readFileSync(join(root, ".harness", "contract.json"), "utf8")));
+  /** @param {unknown} command */
+  const gate = (command) => decide(gateInput({ contract: c, bodies: [...greenLedger(), { kind: "result", rev: REV, target: "C1.p", verdict: "pass", format: "proof", proof: { ...p, files: [], command } }] })).obligations.find((o) => o.id === "C1.p");
+  assert.match(gate(["true", "Proofs/A.lean"])?.detail ?? "", /is not a checker of lean4/);
+  assert.match(gate(undefined)?.detail ?? "", /does not say which command ran/);
 });

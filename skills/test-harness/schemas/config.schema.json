@@ -42,11 +42,12 @@
       "additionalProperties": false,
       "properties": {
         "forbid": { "type": "object", "description": "Extra source text to report as an unproven assumption, per engine. Adds to the built-in list; cannot remove from it.", "additionalProperties": { "type": "array", "items": { "type": "string", "minLength": 2 } } },
+        "other_checkers": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "PF9: the checker programs engine other may start; run --engine other refuses any other program. A built-in engine's checker is refused: use that engine." },
         "engines": {
           "type": "object",
           "description": "CF3: engines a team declares (Coq/Rocq, Isabelle, CBMC, an SMT solver). A name may not be a built-in engine. Each looks for at least one marker; when its exit code does not mean proved it names its success line (expect or expect_all). The harness also refuses what this schema cannot say: an invalid regular expression, an empty scan, a missing success line.",
           "additionalProperties": {
-            "type": "object", "additionalProperties": false, "required": ["forbid", "exit_means_proved", "bounded", "subjects", "extensions"],
+            "type": "object", "additionalProperties": false, "required": ["forbid", "exit_means_proved", "bounded", "subjects", "extensions", "checkers"],
             "properties": {
               "forbid": { "type": "array", "items": { "type": "string", "minLength": 2 } },
               "patterns": { "type": "array", "items": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 2, "maxItems": 2 } },
@@ -56,7 +57,8 @@
               "extensions": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^\\.[A-Za-z0-9]+$" } },
               "expect": { "type": "string", "minLength": 1 },
               "expect_all": { "type": "string", "minLength": 1 },
-              "note": { "type": "string", "minLength": 1 }
+              "note": { "type": "string", "minLength": 1 },
+              "checkers": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "PF9: the checker programs run --engine may start, as the words a command begins with (the program compared by its file name; … is exactly one word). A built-in engine's checker is refused." }
             }
           }
         }

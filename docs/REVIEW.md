@@ -221,3 +221,9 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | R-16 | A drawing or block left by a renamed map was never checked | P3 | fixed (X4: `build-docs --check` names files in `docs/assets/maps/` and `docs/blocks/` no map makes; the build removes them) |
 | R-17 | Engineering: stack traces instead of refusals, a fixed walk cap, a map watching itself, two section readers, a recorder that swallowed failures, a README that never said to lock, external fonts, hooks without `node` | P3 | fixed: items 1-5 with R-5, R-1 and R-2 (map shape checked first; `maps.mjs` and `npm run docs` print a named refusal, never a stack trace); item 6 (README step "harness lock"); item 7 (README says the pages load Google Fonts); item 8 with R-3 |
 | R-15 | Statements in the pages that were false, stale or stronger than the code | P3 | fixed: every count the pages state is computed from the repository (`tools/docs/facts.mjs`), and every count the README and MAPS.md state is checked by a test that also fails on a new typed count; Plate VII shows recorded output; `help` says what `--root` defaults to and lists `rev`; a test checks that `help` and `guide` name only commands and options that exist; the law texts of maps.html and MAPS.md are one list; README, guide and showcase say what was not run (other CI hosts, other proof checkers, Windows) |
+
+### Fix round E1: proofs (after the independent verification `verify-proofs.md`)
+
+| Id | Finding | Severity | Status |
+|---|---|---|---|
+| VP-2 | `run --engine` took any program as the checker (`true`, `echo`, `lake env true`), and the report called it a checker run without printing the command | P1 | fixed (PF9: each engine's checker programs; anything else refused before it runs; command stored, printed and checked again by the gate) |

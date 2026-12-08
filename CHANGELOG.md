@@ -4,6 +4,10 @@
 
 Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **format**.
 
+- **format** `config.json` (fix round E1, VP-2): a declared engine needs `checkers`, the programs `run --engine` may
+  start; new setting `proof.other_checkers` for engine `other`. `run --engine` refuses any other program (PF9). A
+  declaration without `checkers` is refused with a message that names the field: add the checker you run.
+
 - **format** maps (this repository's tooling): a gate step lists `passes`, the conditions of its lines that let the
   run through (MP1, MP6); `covers` must be non-empty and outside `maps/`; `title`, `question` and every `label` must
   be set; only the exact word `always` means always. `maps/index.json` keys add `.yaml` and `Jenkinsfile`.
