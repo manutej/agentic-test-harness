@@ -380,7 +380,7 @@ test("calibration: a check has shown it can fail when it failed first OR killed 
   const withRetract = chainOf([...greenLedger(), result("C1.a", "fail"), { kind: "retract", rev: REV, retracts: bad.id, reason: "wrong flag", by: "Ana" }]);
   const r = decide({ ...input, ledger: withRetract });
   assert.equal(r.decision, "commit");
-  assert.ok(r.notes.some((n) => n.includes("retracted by Ana")));
+  assert.ok(r.notes.some((n) => n.includes("Retracted by Ana: result C1.a fail")));
 });
 
 test("G3 determinism (C2): one report recorded twice is one run, not two agreeing runs", () => {
@@ -497,6 +497,40 @@ test("RT2, RT3: the gate refuses a retraction of a failing hard-stop result; a r
   const undone = chainOf([...greenLedger(), result("C1.a", "fail"), { kind: "retract", rev: REV, retracts: plain[3].id, reason: "wrong", by: "Ana" }, { kind: "retract", rev: REV, retracts: rt[4].id, reason: "it was right", by: "Ana" }]);
   assert.equal(decide({ ...gateInput(), ledger: rt }).decision, "commit");
   assert.equal(decide({ ...gateInput(), ledger: undone }).decision, "reject");
+});
+
+test("RT2 (VA-5): only a retraction of a failing hard-stop result at this revision is refused, and the refusal says how to take the retraction back", () => {
+  const c = baseContract();
+  c.claims[1].hard_stop = true;
+  const old = "b".repeat(40);
+  // a ledger written before RT2: a failing result at an older revision, retracted then; the code changed and passes now
+  const base = [...greenLedger().slice(0, 2), result("C2.a", "fail", { rev: old })];
+  const ids = chainOf(base);
+  const then = chainOf([...base, { kind: "retract", rev: old, retracts: ids[2].id, reason: "blip", by: "Ana" }, result("C2.a")]);
+  assert.equal(decide({ ...gateInput({ contract: signed(c) }), ledger: then }).decision, "commit", "an old retraction at another revision does not strand the ledger");
+  const here = [...greenLedger().slice(0, 2), result("C2.a", "fail")];
+  const hids = chainOf(here);
+  const now = chainOf([...here, { kind: "retract", rev: REV, retracts: hids[2].id, reason: "blip", by: "Ana" }, result("C2.a")]);
+  const r = decide({ ...gateInput({ contract: signed(c) }), ledger: now });
+  assert.equal(r.decision, "invalid");
+  const msg = r.refusals.find((x) => x.includes("hard-stop")) ?? "";
+  assert.match(msg, new RegExp(`harness record --format retract --id ${now[3].id.slice(0, 12)}`), "names the retraction to take back");
+});
+
+test("RT2 (VA-6): a failing judgement of a hard-stop obligation cannot be retracted; every report says what each retraction took back", () => {
+  const c = baseContract();
+  c.claims[0].obligations[2] = { id: "C1.h", scope: "product", depth: "policy", judge: "Security lead (Maria)" };
+  c.claims[0].hard_stop = true;
+  const fail = { kind: "judgement", rev: REV, target: "C1.h", verdict: "fail", by: "Security lead (Maria)" };
+  const base = chainOf([...greenLedger(), fail]);
+  const forged = chainOf([...greenLedger(), fail, { kind: "retract", rev: REV, retracts: base[base.length - 1].id, reason: "changed my mind", by: "P" }, { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "the agent" }]);
+  const r = decide({ ...gateInput({ contract: signed(c) }), ledger: forged });
+  assert.equal(r.decision, "invalid", "a hard-stop veto stays");
+  assert.ok(r.refusals.some((x) => /failing judgement of C1\.h/.test(x) && /hard-stop/.test(x)), r.refusals.join(" | "));
+  // a retraction elsewhere is allowed, and the report names its kind, target, verdict and record
+  const plain = chainOf([...greenLedger(), result("C1.a", "fail")]);
+  const rt = decide({ ...gateInput(), ledger: chainOf([...greenLedger(), result("C1.a", "fail"), { kind: "retract", rev: REV, retracts: plain[3].id, reason: "wrong report", by: "Ana" }]) });
+  assert.ok(rt.notes.some((n) => n.includes(`Retracted by Ana: result C1.a fail (record ${plain[3].id.slice(0, 12)}): wrong report`)), rt.notes.join(" | "));
 });
 
 test("G3 outside git (C9): min_runs counts only the agreeing runs at the end, not a failure before them", () => {

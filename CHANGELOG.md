@@ -21,6 +21,13 @@ Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **form
   `quarantine` moves the lock only from the state it knew, so a hand edit followed by an ordinary command stays
   refused. What to do: scripts and CI jobs that ran `harness lock` stop working; a person runs it in a terminal and
   commits `lock.json` (CI runs only `lock --check`). Old locks without `via` keep working.
+- Retractions (fix round E2, VA-5, VA-6, laws RT1 and RT2): a failing judgement of a hard-stop obligation can no
+  longer be retracted (the CLI refuses; the gate refuses a ledger that holds one at the current code, INVALID).
+  The gate's refusal of a retracted hard-stop failure now applies only at the current revision: ledgers written
+  before review-2 that retracted such a failure at an older revision are accepted again. What to do when refused:
+  take the retraction back (`harness record --format retract --id <the retraction> ...`, the refusal names it) or
+  have a person change and re-sign the contract. Each retraction note now reads "Retracted by P: <kind> <target>
+  <verdict> (record <id>): <reason>"; scripts that matched "retracted by" in lower case must match the new text.
 - Maps (fix round E2, VB-1, law MP8): a `#` line inside HTML (a `<details>`, `<pre>`, `<div>`, `<script>` block, an
   element not yet closed, front matter) no longer ends a watched section; in doubt the section runs on. A map whose
   section held such a line may report stale once: re-read it and confirm it.

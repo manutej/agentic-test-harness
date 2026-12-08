@@ -161,7 +161,7 @@ harness record --format judgement --target C4.a --verdict pass --by "Dana (relea
 ```
 
 A judgement of `fail` is a veto: a later `pass` does not erase it. It stands until a person retracts it
-(`record --format retract`). Write `--by` as the contract's `judge` is written: when someone else judges, every gate
+(`record --format retract`); on a hard-stop obligation it cannot be retracted, only changed with the contract. Write `--by` as the contract's `judge` is written: when someone else judges, every gate
 report says so.
 
 ## 6. Calibrate
@@ -224,8 +224,10 @@ harness record --format retract --id <first 12 characters of the record's id> --
 ```
 
 1. A retraction needs a person at a terminal.
-2. A failing result of a hard-stop obligation cannot be retracted. If the check itself was wrong, a person changes the
-   contract and signs it again.
+2. A failing result or a failing judgement of a hard-stop obligation cannot be retracted. If the check itself was
+   wrong, a person changes the contract and signs it again. A ledger that holds such a retraction at the current code
+   is refused, and the refusal names the retraction to take back; one made at an earlier revision is left alone.
+4. Every gate report says what each retraction took back: the kind of record, its target, its verdict and its id.
 3. A mistaken retraction is taken back the same way: retract the retraction, by its id. The record it named counts again.
 
 ## 9. Keep, quarantine, capture, lock

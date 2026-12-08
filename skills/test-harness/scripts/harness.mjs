@@ -1040,8 +1040,8 @@ function cmdRecord(root, flags) {
     const hits = readChain(paths(root).ledger).records.filter((r) => r.id.startsWith(idPrefix));
     if (idPrefix.length < 8 || hits.length !== 1) throw new Refusal(`--id must name exactly one ledger record by at least 8 characters of its id (${hits.length} match). Ids are printed by \`harness record\`.`);
     const h = hits[0];
-    // RT2: a failing result of a hard-stop obligation stays; only a re-signed contract changes what it means
-    if (h.kind === "result" && h.verdict !== "pass" && obs.get(String(h.target ?? ""))?.hard_stop === true) throw new Refusal([`${String(h.target)} is a hard-stop obligation: its failing result cannot be retracted.`, "If the check itself was wrong, a person changes the contract (the obligation or the claim) and signs it again."]);
+    // RT2: a failing result or judgement of a hard-stop obligation stays; only a re-signed contract changes what it means (VA-6)
+    if ((h.kind === "result" || h.kind === "judgement") && h.verdict !== "pass" && obs.get(String(h.target ?? ""))?.hard_stop === true) throw new Refusal([`${String(h.target)} is a hard-stop obligation: its failing ${String(h.kind)} cannot be retracted.`, "If the check itself was wrong, a person changes the contract (the obligation or the claim) and signs it again."]);
     // RT1: retracting is a person's act
     const via = personOnly("retracting a record");
     const r = put(root, { kind: "retract", rev: String(hits[0].rev ?? rev), retracts: hits[0].id, reason: req(flags, "reason"), by: req(flags, "by"), via });
@@ -1087,7 +1087,7 @@ function cmdRecord(root, flags) {
     const r = put(root, { kind: "judgement", rev, target, verdict, by: req(flags, "by"), note: opt(flags, "note") ?? "", via });
     say(`${target}  judged ${verdict} by ${String(r.by)}  ${r.id.slice(0, 12)}`);
     if (String(r.by).trim() !== String(o.judge ?? "").trim()) say(`note: the contract names ${o.judge} as the judge of ${target}. Every gate report will say that ${String(r.by)} judged instead.`);
-    if (verdict === "fail") say("A failing judgement stands until a person retracts it (record --format retract); a later pass does not erase it.");
+    if (verdict === "fail") say(o.hard_stop ? "The obligation is hard-stop: it stands until a person changes the contract and signs it again; it cannot be retracted, and a later pass does not erase it." : "A failing judgement stands until a person retracts it (record --format retract); a later pass does not erase it.");
     return EXIT.commit;
   }
   throw new Refusal("--format must be one of junit, exit, proof, mutation-pit, mutation-elements, mutation-summary, review, failfirst, judgement, retract, waiver");

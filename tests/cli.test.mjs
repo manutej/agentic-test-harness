@@ -812,8 +812,23 @@ test("a mistaken record is taken back by a person, stays in the ledger, and the 
   assert.equal(cli(root, retract, SIGN).code, 0);
   const g = cli(root, ["gate", "--as-of", "2026-12-07", "--json"]);
   assert.equal(g.code, 0);
-  assert.match(JSON.parse(g.out).notes.join("\n"), /retracted by Ana.*typo in --expect/);
+  assert.match(JSON.parse(g.out).notes.join("\n"), /[Rr]etracted by Ana.*typo in --expect/);
   assert.ok(readFileSync(join(root, ".harness", "ledger.jsonl"), "utf8").includes(id), "the retracted record is still there");
+});
+
+test("RT2 (VA-6): the CLI refuses to retract a failing judgement of a hard-stop obligation", () => {
+  const c = baseContract();
+  c.claims[0].obligations[2] = { id: "C1.h", scope: "product", depth: "policy", judge: "Maria" };
+  c.claims[0].hard_stop = true;
+  const root = tmp();
+  writeContract(root, signed(c));
+  const j = cli(root, ["record", "--format", "judgement", "--target", "C1.h", "--verdict", "fail", "--by", "Maria"], SIGN);
+  assert.equal(j.code, 0, j.err);
+  const id = (/([0-9a-f]{12})$/m.exec(j.out) ?? ["", ""])[1];
+  assert.match(j.out, /hard-stop: it stands until a person changes the contract/);
+  const rt = cli(root, ["record", "--format", "retract", "--id", id, "--reason", "changed my mind", "--by", "Maria"], SIGN);
+  assert.equal(rt.code, 3, rt.out);
+  assert.match(rt.err, /hard-stop/);
 });
 
 test("RT1-RT3: a retraction is a person's act, cannot take back a failing result of a hard-stop obligation, and can itself be taken back", () => {

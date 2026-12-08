@@ -367,11 +367,15 @@ export function decide(input) {
   const { contract, config, kept, quarantine, rev, asOf } = input;
   const ENGINES = enginesOf(config); // CF3: built-in engines and those the settings declare
   const refusals = [...input.refusals];
-  // RT2: a failing result of a hard-stop obligation is not taken back by a retraction: a person re-signs the contract instead
+  // RT2: a failing result or judgement of a hard-stop obligation at this revision is not taken back by a retraction: a
+  // person re-signs the contract instead (VA-6: judgements too). Only this revision counts (VA-5): a retraction made at
+  // another revision, legal before RT2 existed, judges nothing now and does not strand the ledger.
   const hardStopIds = new Set(obligationsOf(contract).filter((o) => o.hard_stop).map((o) => o.id));
   const gone = retracted(input.ledger);
   for (const r of input.ledger) {
-    if (gone.has(r.id) && r.kind === "result" && r.verdict !== "pass" && hardStopIds.has(String(r.target ?? ""))) refusals.push(`the ledger retracts a failing result of ${String(r.target)}, a hard-stop obligation (record ${r.id.slice(0, 12)}): that is not undone by a retraction; a person changes and re-signs the contract instead`);
+    if (!gone.has(r.id) || r.rev !== rev || (r.kind !== "result" && r.kind !== "judgement") || r.verdict === "pass" || !hardStopIds.has(String(r.target ?? ""))) continue;
+    const by = input.ledger.filter((x) => x.kind === "retract" && x.retracts === r.id && gone.has(x.id) === false).map((x) => x.id.slice(0, 12));
+    refusals.push(`the ledger retracts a failing ${r.kind} of ${String(r.target)}, a hard-stop obligation (record ${r.id.slice(0, 12)}): that is not undone by a retraction. A person changes and re-signs the contract instead, or takes the retraction back: ${by.map((id) => `harness record --format retract --id ${id} --reason ... --by ...`).join("; ")}`);
   }
   const ledger = live(input.ledger);
   const retractions = input.ledger.filter((r) => r.kind === "retract" && !gone.has(r.id) && input.ledger.some((x) => x.id === r.retracts && x.rev === rev));
@@ -642,7 +646,12 @@ export function decide(input) {
   if (overridden > 0) notes.push(`${overridden} record(s) at this revision were recorded with an explicit --rev instead of the revision of the code that was run.`);
   const quietQ = quarantine.filter((q) => q.via === "no-terminal").map((q) => q.target);
   if (quietQ.length) notes.push(`Quarantined without a terminal (test switch): ${quietQ.join(", ")}.`);
-  for (const r of retractions) notes.push(`A record at this revision was retracted by ${String(r.by ?? "?")}${r.via === "no-terminal" ? " (without a terminal: test switch)" : ""}: ${String(r.reason ?? "")}`);
+  // RT1 (VA-6): every report says what each retraction took back: kind, target, verdict and record
+  for (const r of retractions) {
+    const x = input.ledger.find((y) => y.id === r.retracts);
+    const what = x ? `${String(x.kind)} ${String(x.target ?? x.lens ?? x.retracts?.toString().slice(0, 12) ?? "")} ${String(x.verdict ?? (x.kind === "retract" ? "retraction" : ""))}`.replace(/\s+/g, " ").trim() : "a record";
+    notes.push(`Retracted by ${String(r.by ?? "?")}${r.via === "no-terminal" ? " (without a terminal: test switch)" : ""}: ${what} (record ${String(r.retracts ?? "").slice(0, 12)}): ${String(r.reason ?? "")}`);
+  }
   if (!ledger.some((r) => r.kind === "result")) notes.push("Nothing has been recorded yet: run your tests, then `harness record --format junit --file <report>`.");
   const holes = [...status.values()].filter((s) => s.status === "hole" || s.status === "quarantined");
   if (holes.length) notes.push(`${holes.length} obligation(s) are open holes or quarantined: ${holes.map((h) => h.id).join(", ")}.`);
