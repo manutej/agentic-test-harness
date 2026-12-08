@@ -64,12 +64,16 @@ Each line names the law (`docs/ONTOLOGY.md`) and the finding. Read it before the
     anchoring an empty file: once the file has a record, the command that wrote it moves the lock.
 
 Changes that can turn a REJECT into a COMMIT, each said in a line below: same-title tests are no longer read as
-retries (VA-2); a jest file's first `describe` no longer claims the file's other tests (VA-8); a retraction made at
+retries (VA-2; node:test top-level tests, V2A-2); a jest file's first `describe` no longer claims the file's other tests (VA-8); a retraction made at
 an older revision no longer strands the ledger (VA-5); a judgement, review, waiver, fail-first record or quarantine
 made at a desk now counts in a CI gate that makes its own ledger (W-2, VP-6, VA-7).
 
 ### Every change
 
+- JUnit reader (fix round E4a, V2A-2, law JU10): node:test's top-level tests that share a title (a `test` in a
+  loop) are separate tests again: an all-green `node --test` run was read as "passed after retry" and rejected. A
+  case outside any suite, and a suite with no count, are no longer read as reruns: no rerun plugin is known to write
+  those shapes. A failure among them still fails. pytest-rerunfailures and Surefire `flakyFailure` read as before.
 - **format** Maps (fix round E4a, V2A-1, law MP8): `ath-map/v1` gains `until` in a `covers` entry. A watched part
   of a file now runs from the line named in `section` (included) to the line named in `until` (not included); no line
   is read as a heading, a fence, a list or HTML any more, so no edit between the two lines can pass unnoticed (a `#`

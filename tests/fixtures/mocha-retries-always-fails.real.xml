@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="Mocha Tests" time="0.003" tests="2" failures="1">
+  <testsuite name="Root Suite" timestamp="2026-12-08T23:46:24" tests="2" time="0.003" failures="1">
+    <testcase name="[C1.a] broken" time="0.000" classname="[C1.a] broken">
+      <failure message="always" type="Error"><![CDATA[Error: always
+    at Context.<anonymous> (mt/retryalways.spec.js:2:58)
+    at process.processImmediate (node:internal/timers:484:21)]]></failure>
+    </testcase>
+    <testcase name="[C3.a] other" time="0.000" classname="[C3.a] other">
+    </testcase>
+  </testsuite>
+</testsuites>

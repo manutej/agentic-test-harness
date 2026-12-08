@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="3" time="0.343" timestamp="2026-12-08T23:46:36.229454+00:00" hostname="vm"><testcase classname="tests.test_flaky" name="test_C2_a__broken" time="0.000" /><testcase classname="tests.test_flaky" name="test_C1_a__flaky" time="0.001" /><testcase classname="tests.test_flaky" name="test_C2_a__broken" time="0.000" /><testcase classname="tests.test_flaky" name="test_C2_a__broken" time="0.000"><failure message="AssertionError: always&#10;assert False">def test_C2_a__broken():
+&gt;       assert False, "always"
+E       AssertionError: always
+E       assert False
+
+tests/test_flaky.py:7: AssertionError</failure></testcase><testcase classname="tests.test_flaky" name="test_C1_a__flaky" time="0.000" /><testcase classname="tests.test_flaky" name="test_C3_a__other" time="0.000" /></testsuite></testsuites>

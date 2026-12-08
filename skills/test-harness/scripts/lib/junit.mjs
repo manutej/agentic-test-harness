@@ -8,8 +8,9 @@
  *       JU9 a suite that holds more testcase elements than its `tests` count wrote cases that are not tests (jest-junit's
  *       test.todo): its passes that took no time cannot be told apart from those and are read as not run ·
  *       JU10 a failure anywhere is a failure and passes are passes: same-title cases are separate tests, except where the
- *       report shows a rerun (pytest-rerunfailures writes each attempt, uncounted, the failed ones as passes): there one
- *       case written more than once is one case, and passed after retry is not a pass ·
+ *       report shows a rerun (pytest-rerunfailures writes each attempt, uncounted, the failed ones as passes; Surefire
+ *       marks flakyFailure): there one case written more than once is one case, and passed after retry is not a pass.
+ *       A shape no real rerun plugin is known to write (a suite with no count, a case outside any suite) is not a rerun ·
  *       JU11 Playwright's <property name="fail"> (test.fail, expected to fail) is read as skipped, like pytest's xfail.
  */
 
@@ -139,8 +140,8 @@ export function parseJUnit(xml) {
       const seconds = Number(a.time);
       cur = { name: a.name ?? "", classname: a.classname ?? "", status: "pass", message: "", time_ms: Number.isFinite(seconds) ? Math.round(seconds * 1000) : 0, claims: [], suites: suites.map((f) => f.name), attempts: 1 };
       const frame = suites[suites.length - 1];
+      // JU10 (V2A-2): a testcase outside any suite (node:test writes every top-level test so) is a test: no rerun plugin is known to write that shape
       if (frame) frame.cases.push({ c: cur, zero: a.time !== undefined && seconds === 0 });
-      else rerunShape.add(cur); // a testcase outside any suite has no count: it cannot show it is not a rerun
       if (selfClosing) { cases.push(cur); cur = null; }
       continue;
     }
@@ -215,7 +216,8 @@ function mergeAttempts(cases, rerunShape) {
  *   - pytest (root "pytest tests") with pytest-rerunfailures leaves the reruns out (JU10), and JU9 holds for any surplus
  *     the repeated names do not explain;
  *   - any other tool: both readings, since it cannot be told which (fail closed).
- * A suite with no count cannot show either: its repeated names are read as reruns (fail closed).
+ * A suite with no count, and a case outside any suite (node:test's top-level tests), show no rerun: no rerun plugin is
+ * known to write either shape, so their same-title cases are separate tests and a failure among them is a failure.
  * JU9 itself: the reader cannot tell which cases are the todos, so every pass in that suite that took no time is read as
  * not run (skipped). A pass that took time ran something and stays a pass.
  * @param {SuiteFrame} frame
@@ -224,7 +226,8 @@ function mergeAttempts(cases, rerunShape) {
  */
 function readSuite(frame, producer) {
   const all = frame.cases.map(({ c }) => c);
-  if (frame.declared === null) return all;
+  // V2A-2: a suite with no count shows no rerun: no rerun plugin is known to write that shape, so its cases are tests
+  if (frame.declared === null) return [];
   const extra = frame.cases.length - frame.declared;
   if (extra <= 0) return [];
   const repeated = frame.cases.length - new Set(all.map((c) => `${c.classname}\u0000${c.name}`)).size;

@@ -182,6 +182,44 @@ test("JU10 (VA-2): same-title tests that the suite counts are separate tests, no
   assert.equal(verdictOf(groupJUnit(fixture("mocha-retries.real.xml"), { known }).byTarget.get("C2.a") ?? []), "pass");
 });
 
+test("JU10 (V2A-2): node:test writes a top-level test outside any suite; same-title top-level tests are separate tests, not a retry (real node 22.23)", () => {
+  // all three rows pass: three passes, no word of a rerun
+  const g = groupJUnit(fixture("node-test-top-same-title.real.xml"), { known });
+  const c1 = g.byTarget.get("C1.a") ?? [];
+  assert.deepEqual(c1.map((c) => c.status), ["pass", "pass", "pass"], "each top-level test is its own case");
+  assert.ok(c1.every((c) => c.passed_after_retry !== true));
+  assert.ok(parseJUnit(fixture("node-test-top-same-title.real.xml")).every((c) => c.attempts === 1), "no case stands for more than one element");
+  assert.equal(verdictOf(c1), "pass");
+  assert.equal(g.notes.some((x) => /rerun|retry/.test(x)), false, "no word of a rerun");
+  // one row fails: that row fails, the others pass, and nothing is called a retry
+  for (const file of ["node-test-top-same-title-one-fails.real.xml", "node-test-describe-same-title-one-fails.real.xml"]) {
+    const rows = groupJUnit(fixture(file), { known }).byTarget.get("C1.a") ?? [];
+    assert.deepEqual(rows.map((c) => c.status).sort(), ["fail", "pass", "pass"], file);
+    assert.ok(rows.every((c) => c.passed_after_retry !== true), file);
+    assert.equal(verdictOf(rows), "fail", file);
+  }
+  // a hand-made suite with no count: its repeated passes are passes, a failing one still fails (no known rerun plugin writes this shape)
+  const nocount = '<testsuites><testsuite name="s"><testcase name="[C1.a] x" classname="t"/><testcase name="[C1.a] x" classname="t"/></testsuite></testsuites>';
+  assert.deepEqual((groupJUnit(nocount, { known }).byTarget.get("C1.a") ?? []).map((c) => c.status), ["pass", "pass"]);
+  const nocountFail = nocount.replace('classname="t"/></testsuite>', 'classname="t"><failure message="no"/></testcase></testsuite>');
+  assert.equal(verdictOf(groupJUnit(nocountFail, { known }).byTarget.get("C1.a") ?? []), "fail", "a failure anywhere is a failure");
+  // the known rerun shapes are still read as reruns: pytest-rerunfailures with xdist (real), Surefire's flakyFailure
+  const px = groupJUnit(fixture("pytest-xdist-rerun.real.xml"), { known });
+  assert.deepEqual((px.byTarget.get("C1.a") ?? []).map((c) => c.passed_after_retry), [true], "pytest-xdist + rerunfailures: flaky is passed after retry");
+  assert.equal(verdictOf(px.byTarget.get("C2.a") ?? []), "fail", "always failing stays a failure");
+  // retries that jest, vitest and mocha leave no trace of: read as the reports show them (documented, X-4); one that always fails fails
+  for (const file of ["jest-junit-retry-times-flaky.real.xml", "vitest-retry-flaky.real.xml"]) assert.equal(verdictOf(groupJUnit(fixture(file), { known }).byTarget.get("C1.a") ?? []), "pass", file);
+  assert.equal(verdictOf(groupJUnit(fixture("mocha-retries-always-fails.real.xml"), { known }).byTarget.get("C1.a") ?? []), "fail");
+});
+
+test("JU10 (V2A-2) end to end: an all-green node --test run of same-title top-level tests commits", () => {
+  const root = project();
+  const ok = recordFixture(root, "node-test-top-same-title.real.xml");
+  assert.equal(ok.code, 0, ok.err);
+  assert.match(ok.out, /C1\.a\s+PASS\s+\(3 case/);
+  assert.doesNotMatch(ok.out + ok.err, /retry|rerun/);
+});
+
 test("JU10 (VA-2) end to end: a mocha loop of passing tests commits; one failing row rejects", () => {
   const root = project();
   const ok = recordFixture(root, "mocha-loop.real.xml");
