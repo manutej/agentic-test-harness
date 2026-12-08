@@ -282,11 +282,22 @@ export function mapProblems(m) {
 /** @param {string} pattern a path with * inside one segment */
 const glob = (pattern) => new RegExp("^" + pattern.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*") + "$");
 
+/**
+ * MP9, touched (VB-2): the paths a Git command lists, as written. With -z Git neither quotes nor escapes a path
+ * (core.quotePath would print "d\303\251ploy.yml" in quotes), so a name with a non-ASCII letter, a tab or a quote is
+ * read as itself. Throws when Git fails.
+ * @param {string} root @param {string[]} args a Git command that lists paths (ls-files, diff --name-only)
+ * @returns {string[]}
+ */
+export function gitPaths(root, args) {
+  const r = spawnSync("git", [...args, "-z"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0) throw new Error((r.stderr || r.error?.message || "").trim().split("\n")[0]);
+  return r.stdout.split("\0").filter(Boolean);
+}
+
 /** Every tracked file, relative, with forward slashes. Throws when Git cannot list them: MP9 is not checked against nothing. @param {string} root */
 function tracked(root) {
-  const r = spawnSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  if (r.status !== 0) throw new Error(`could not list the files of ${root} with Git (${(r.stderr || r.error?.message || "").trim().split("\n")[0]}). MP9 needs a Git repository`);
-  return r.stdout.split("\n").filter(Boolean);
+  try { return gitPaths(root, ["ls-files", "--cached", "--others", "--exclude-standard"]); } catch (e) { throw new Error(`could not list the files of ${root} with Git (${/** @type {Error} */ (e).message}). MP9 needs a Git repository`); }
 }
 
 /**
@@ -407,9 +418,9 @@ function main() {
     if (!staged && base !== undefined && (base.trim() === "" || /^0+$/.test(base.trim()))) unknown(base.trim() === "" ? "no base commit was given (the event had none)" : `the base commit is ${base.trim()}, all zeros (the first push of a branch)`);
     const from = staged ? "HEAD" : base ?? "HEAD~1";
     if (!staged && spawnSync("git", ["cat-file", "-e", `${from}^{commit}`], { cwd: REPO }).status !== 0) unknown(`the base commit ${from} is not in this clone (not fetched, or rewritten by a force push)`);
-    const r = spawnSync("git", staged ? ["diff", "--cached", "--name-only"] : ["diff", "--name-only", from, "HEAD"], { cwd: REPO, encoding: "utf8" });
-    if (r.status !== 0) unknown(`git diff against ${from} failed: ${(r.stderr ?? "").trim().split("\n")[0]}`);
-    const changed = r.stdout.split("\n").filter(Boolean);
+    /** @type {string[]} */
+    let changed = [];
+    try { changed = gitPaths(REPO, staged ? ["diff", "--cached", "--name-only"] : ["diff", "--name-only", from, "HEAD"]); } catch (e) { unknown(`git diff against ${from} failed: ${/** @type {Error} */ (e).message}`); }
     const maps = touched(changed);
     /** @type {string[]} */
     let idx = [];

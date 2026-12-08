@@ -256,3 +256,4 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | VA-6 | A failing hard-stop judgement could be retracted, and no report said what a retraction took back | P2 | fixed (RT2 covers judgements, CLI and gate; RT1 note: kind, target, verdict, record id) |
 | VA-8 | EV10 credited every uncited case of a jest-junit file to the file's first `describe` | P2 | fixed (no inheritance in a jest report, nor from a suite a case is named after; node:test unchanged) |
 | VA-9 | A typed-in exit code passed any example obligation silently | P2 | fixed (decision: EV11, `evidence.require_run` true by default, as `proof.require_run`; relaxed by a person, printed in every report; `record` says so at once; recipes moved to `harness run`) |
+| VB-2 | MP9 and `touched` read Git's quoted path output, so `déploy.yml` escaped "every key file has a map" | P2 | fixed (`gitPaths`: `-z`, split on NUL; tried through the hook in a scratch clone: refused) |

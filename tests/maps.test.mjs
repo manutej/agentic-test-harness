@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { mapSvg } from "../tools/docs/map-draw.mjs";
 import { walkMap } from "../tools/docs/map-walk.mjs";
-import { PORTABLE, digestOf, indexChanges, loadMaps, mapProblems, problems, touched } from "../tools/maps.mjs";
+import { PORTABLE, digestOf, gitPaths, indexChanges, loadMaps, mapProblems, problems, touched } from "../tools/maps.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** @param {string} f */
@@ -167,6 +167,20 @@ test("MP8 (R-1): a watched section ends at the next real heading of its level or
   // a section that is not a heading line is refused
   m.covers = [{ file: "src.md", section: "Steps" }];
   assert.throws(() => digestOf(m, root), /is not a Markdown heading/);
+});
+
+test("MP9 (VB-2): a path Git would quote (non-ASCII, a tab, a quote) is still a key file; the listing used by touched reads it as written", { skip: process.platform === "win32" ? "a tab cannot be in a Windows file name" : false }, () => {
+  const root = mkdtempSync(join(tmpdir(), "ath-maps-"));
+  spawnSync("git", ["init", "-q"], { cwd: root });
+  mkdirSync(join(root, "maps"));
+  mkdirSync(join(root, ".github", "workflows"), { recursive: true });
+  writeFileSync(join(root, "maps", "index.json"), JSON.stringify({ format: "ath-maps/v1", key: [".github/workflows/*.yml"], exempt: [] }));
+  const names = ["déploy.yml", "tab\tx.yml", 'q"uote.yml', "with space.yml"];
+  for (const n of names) writeFileSync(join(root, ".github", "workflows", n), "name: deploy\n");
+  const p = problems(root);
+  for (const n of names) assert.ok(p.some((x) => x.startsWith(`MP9 .github/workflows/${n} is a key file`)), `${JSON.stringify(n)} is named: ${p.join(" | ")}`);
+  spawnSync("git", ["add", "-A"], { cwd: root });
+  assert.deepEqual(gitPaths(root, ["diff", "--cached", "--name-only"]).filter((f) => f.startsWith(".github/")).sort(), names.map((n) => `.github/workflows/${n}`).sort(), "git diff -z, split on NUL");
 });
 
 test("MP8 (VB-1): a # line inside an HTML block or an open HTML element is not a heading; the section runs on (err late)", () => {

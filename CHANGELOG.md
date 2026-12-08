@@ -37,6 +37,8 @@ Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **form
   or kept case fails with "exit code TYPED IN" (it committed before). A typed fail still fails. What to do: record
   with `harness run --target <id> -- <command>`, which runs the command; or a person sets `evidence.require_run` to
   false, which every report then prints with the targets typed in. The shipped CI templates never typed an exit code.
+- Maps (fix round E2, VB-2, law MP9): files whose names Git quotes (a non-ASCII letter, a tab, a quote) are now seen
+  by `maps check` and `touched`. A repository with such a key file and no map is refused once: map it or exempt it.
 - Maps (fix round E2, VB-1, law MP8): a `#` line inside HTML (a `<details>`, `<pre>`, `<div>`, `<script>` block, an
   element not yet closed, front matter) no longer ends a watched section; in doubt the section runs on. A map whose
   section held such a line may report stale once: re-read it and confirm it.
