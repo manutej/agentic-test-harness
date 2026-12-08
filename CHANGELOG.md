@@ -93,6 +93,9 @@ an older revision no longer strands the ledger (VA-5).
   or kept case fails with "exit code TYPED IN" (it committed before). A typed fail still fails. What to do: record
   with `harness run --target <id> -- <command>`, which runs the command; or a person sets `evidence.require_run` to
   false, which every report then prints with the targets typed in. The shipped CI templates never typed an exit code.
+- Proofs (fix round E2, VB-9, law PF1): the Rust declaration prefix no longer takes exponential time on a line with
+  many attributes (about 35 would hang `record` or `run`). A Rust attribute holding a `]` outside one nested pair of
+  brackets no longer ties a statement: write the attribute on its own line.
 - Maps (fix round E2, VB-2, law MP9): files whose names Git quotes (a non-ASCII letter, a tab, a quote) are now seen
   by `maps check` and `touched`. A repository with such a key file and no map is refused once: map it or exempt it.
 - Maps (fix round E2, VB-1, law MP8): a `#` line inside HTML (a `<details>`, `<pre>`, `<div>`, `<script>` block, an

@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { commandReads, outputProves } from "../skills/test-harness/scripts/harness.mjs";
-import { leanAxioms, tieStatement } from "../skills/test-harness/scripts/lib/proof.mjs";
+import { PREFIX, leanAxioms, tieStatement } from "../skills/test-harness/scripts/lib/proof.mjs";
 import { ENGINES, checkerOf, reservedBy } from "../skills/test-harness/scripts/lib/taxonomy.mjs";
 import { scanListHash, scanProof, statementInSources } from "../skills/test-harness/scripts/lib/ledger.mjs";
 import { HERE, REV, baseContract, cli, gateInput, greenLedger, lenient, signed, tmp, writeContract } from "./helpers.mjs";
@@ -551,4 +551,19 @@ test("PF1 (VP-13): a Bend statement is the property's function, which main reach
   assert.equal(tieStatement("bend", "def check(a, b):\n  return (a + b) == (b + a)", files("commutes.bend")).found, true, "main -> all_a -> all_b -> check");
   const unreached = [{ path: "u.bend", text: "def check(a, b):\n  return 1\n\ndef main():\n  # check(1, 2) is only a comment\n  return 1\n" }];
   assert.match(tieStatement("bend", "def check(a, b):", unreached).why, /main never calls check/);
+});
+
+test("PF1 (VB-9): the declaration prefixes take time linear in the line: 200 attributes before a non-matching word answer within 50 ms", () => {
+  for (const [syntax, unit] of /** @type {Array<[string, string]>} */ ([["rust", "#[a] "], ["rust", "#[a]] "], ["lean", "@[a] "], ["dafny", "{:a} "], ["rust", "pub(crate) "]])) {
+    const line = unit.repeat(200) + "x";
+    const t = process.hrtime.bigint();
+    const hit = /** @type {Record<string, RegExp>} */ (PREFIX)[syntax].test(line);
+    const ms = Number(process.hrtime.bigint() - t) / 1e6;
+    assert.equal(hit, false);
+    assert.ok(ms < 50, `${syntax} with 200 x ${JSON.stringify(unit)} took ${ms.toFixed(1)} ms`);
+  }
+  // what a prefix must still accept: several attributes, and one holding a bracketed type
+  assert.equal(PREFIX.rust.test("#[kani::proof] #[kani::unwind(3)] "), true);
+  assert.equal(PREFIX.rust.test("#[verifier::external_body] pub(crate) "), true);
+  assert.equal(PREFIX.rust.test("#[ensures(|r: [u8; 4]| true)] "), true);
 });

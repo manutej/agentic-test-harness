@@ -177,9 +177,11 @@ function statementPattern(statement) {
 }
 
 /** What may stand before the declaration on its own line, per syntax: attributes and modifiers, nothing else. */
-const PREFIX = {
+export const PREFIX = {
   lean: /^[ \t]*(?:(?:@\[[^\]\n]*\]|private|protected|noncomputable|nonrec|partial|public)[ \t]+)*$/,
-  rust: /^[ \t]*(?:(?:#\[[^\n]*\]|pub(?:\([^)\n]*\))?|broadcast|open|closed|tracked|ghost|const|default)[ \t]+)*$/,
+  // VB-9: an attribute may not hold "]" except inside one nested [...], so no part of a line can be read two ways and
+  // the time stays linear (with [^\n]* it doubled with each attribute)
+  rust: /^[ \t]*(?:(?:#\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]|pub(?:\([^)\n]*\))?|broadcast|open|closed|tracked|ghost|const|default)[ \t]+)*$/,
   dafny: /^[ \t]*(?:(?:ghost|static|opaque|abstract|\{:[^}\n]*\})[ \t]+)*$/,
   tla: /^(?:LOCAL[ \t]+)?$/,
 };
