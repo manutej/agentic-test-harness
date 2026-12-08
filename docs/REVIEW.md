@@ -152,6 +152,7 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | X-12 | A path holding a line break moved the revision on `git add` | P3 | fixed (EV8: its blob id is computed as git computes it) |
 | X-13 | In a submodule, ignored build output moved the revision and an untracked source did not | P3 | fixed (EV8: a checked-out submodule counts by its own content, read with its own ignore rules) |
 | X-14 | A read-only `.harness/` turned the decision into exit 3 | P3 | fixed (I5: the gate notes the file it could not write and exits with its decision) |
+| R-13 | Gate and contract tests missed boundaries and the order in which verdicts win | P3 | fixed (tests pin expiry days, product determinism, one uncited or anonymous result, a negative weight, an empty approver or novel, a static bridge; the order is GD1) |
 
 ## What no reviewer could check
 

@@ -205,3 +205,13 @@ test("V16, V11 (C11): a field that means nothing at its depth is refused, and us
   for (const [name, edit, law] of table) assert.ok(laws(mutated(edit)).includes(law), name);
   assert.deepEqual(laws(mutated((c) => { c.claims[0].obligations[2].note = "kept for the record"; c.claims[0].obligations[2].novel = "no pack covers it"; })), [], "note, uses and novel belong at every depth");
 });
+
+test("R-13: an empty approver, an empty novel and a bridge to a static check are refused (V10, V11, V13)", () => {
+  assert.ok(laws(mutated((c) => { c.claims[0].obligations[0].oracle = "recorded"; c.claims[0].obligations[0].approved_by = ""; })).includes("V10"));
+  assert.ok(laws(mutated((c) => { c.claims[0].obligations[0].novel = ""; })).includes("V11"));
+  const staticBridge = mutated((c) => {
+    c.claims[0].obligations[0].scope = "static";
+    c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "tla", subject: "model", statement: "Inv", bridge: "C1.a" } });
+  });
+  assert.ok(laws(staticBridge).includes("V13"), "a check that runs no code is no bridge");
+});

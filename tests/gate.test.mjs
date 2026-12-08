@@ -564,3 +564,32 @@ test("G4 (C14): self-review is caught whatever the letter case or spacing of the
   assert.equal(r.decision, "reject");
   assert.ok(r.failures.some((f) => f.includes("reviewed checks they wrote")));
 });
+
+test("R-13: boundaries the mutants found: expiry days, product determinism, exactly one uncited or anonymous result, a negative weight", () => {
+  // G3: a hole is open on its expiry date and fails the day after
+  assert.equal(ob(decide(gateInput({ asOf: "2027-01-31" })), "C1.h")?.status, "hole");
+  assert.equal(ob(decide(gateInput({ asOf: "2027-02-01" })), "C1.h")?.status, "fail");
+  // Q1: a quarantine holds on its expiry date and fails the day after
+  const q = [{ target: "C2.a", reason: "t", owner: "ana", expires: "2026-12-31", added: "2026-12-07", via: "terminal", cases: [""] }];
+  const flaky = [...greenLedger(), result("C2.a", "fail")];
+  assert.equal(ob(decide(gateInput({ quarantine: q, bodies: flaky, asOf: "2026-12-31" })), "C2.a")?.status, "quarantined");
+  assert.equal(ob(decide(gateInput({ quarantine: q, bodies: flaky, asOf: "2027-01-01" })), "C2.a")?.status, "fail");
+  // G3 determinism holds for product checks as for service checks
+  const c = baseContract();
+  c.claims[1].obligations[0].scope = "product";
+  const cfg = lenient();
+  cfg.calibration.min_runs = 2;
+  assert.equal(decide(gateInput({ contract: signed(c), config: cfg })).decision, "reject");
+  // exactly one uncited failure under require; exactly one anonymous result under required review
+  const req = lenient();
+  req.evidence = { uncited_failures: "require" };
+  assert.equal(decide(gateInput({ config: req, bodies: [...greenLedger(), { kind: "uncited", rev: REV, source_key: "s", total: 1, failed: 1, names: ["x"] }] })).decision, "reject");
+  const rv = lenient();
+  rv.review.required = true;
+  const one = [result("C1.a", "pass", { author: "a1" }), result("C1.b", "pass", { seed: "1", author: "a1" }), result("C2.a"), { kind: "review", rev: REV, lens: "claim-coverage", score: 1, confidence: 1, reviewer: "r1" }];
+  assert.ok(decide(gateInput({ config: rv, bodies: one })).failures.some((f) => f.includes("1 result(s) do not say who wrote")));
+  // a negative weight is refused
+  const w = lenient();
+  w.review.weights = { "claim-coverage": -0.5 };
+  assert.equal(decide(gateInput({ config: w, bodies: [...greenLedger(), { kind: "review", rev: REV, lens: "claim-coverage", score: 1, confidence: 1, reviewer: "r1" }] })).decision, "invalid");
+});

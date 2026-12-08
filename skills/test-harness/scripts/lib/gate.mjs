@@ -380,6 +380,7 @@ export function decide(input) {
   for (const o of obligations) {
     if (o.depth !== "proven" || o.proof?.subject !== "model") continue;
     const mine = status.get(o.id);
+    // a missing bridge cannot happen for a valid contract (V13 refuses it), so "!bridge" below is a guard, not a rule
     const bridge = status.get(o.proof.bridge ?? "");
     if (mine && mine.status === "pass" && (!bridge || bridge.status !== "pass")) {
       put({ ...mine, status: "fail", detail: `proven for the model, but its bridge to real code (${o.proof.bridge}) does not pass` });
