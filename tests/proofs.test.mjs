@@ -61,18 +61,28 @@ test("PF1: a Kani function that is not a harness, a bodiless Dafny lemma and a T
 
 /**
  * A project whose contract has one proven obligation C1.p beside the base contract's, signed; optionally a Git repository.
- * @param {{ engine?: string, statement?: string, git?: boolean, bounds?: string }} [o]
+ * Unless `strict`, its settings relax proof.require_run (PF8): these tests check the statement tie, the scan, the
+ * files and the output rules, which are what guard a typed-in or unpinned proof; the default is tested on its own.
+ * @param {{ engine?: string, statement?: string, git?: boolean, bounds?: string, strict?: boolean }} [o]
  */
 function proofProject(o = {}) {
   const c = baseContract();
-  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: o.engine ?? "lean4", subject: "code", statement: o.statement ?? LEAN, ...(o.bounds ? { bounds: o.bounds } : {}) } });
+  const engine = o.engine ?? "lean4";
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine, subject: "code", statement: o.statement ?? LEAN, ...(o.bounds ? { bounds: o.bounds } : {}), ...(engine === "lean4" ? LEAN_NAMES : {}) } });
   const root = tmp();
   if (o.git) {
     for (const a of [["init", "-q", "-b", "main"], ["config", "user.email", "t@example.invalid"], ["config", "user.name", "t"]]) execFileSync("git", a, { cwd: root });
     writeFileSync(join(root, ".gitignore"), "build/\n");
   }
   writeContract(root, signed(c));
+  if (!o.strict) relax(root);
   return root;
+}
+/** PF8: the Lean fields of LEAN's obligation. */
+const LEAN_NAMES = { theorem: "add_zero'", module: "Proofs.A", context: [] };
+/** PF8: a person relaxed proof.require_run (keeping any other proof settings). @param {string} root @param {Record<string, unknown>} [more] */
+function relax(root, more = {}) {
+  writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { forbid: {}, require_run: false, ...more } }));
 }
 /** @param {string} root @param {string} name @param {string} text */
 function putFile(root, name, text) { const f = join(root, name); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, text); return f; }
@@ -126,7 +136,7 @@ test("PF2: run --engine records a proof only when the command reads each proof f
   const ran = gateOn(root);
   assert.equal(ran.status, "pass");
   assert.match(ran.detail, /checker run by the harness/);
-  assert.doesNotMatch(ran.notes, /typed in/);
+  assert.doesNotMatch(ran.notes, /Proof exit code typed in, not observed/);
   assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", f]).code, 0);
   const typed = gateOn(root);
   assert.match(typed.detail, /TYPED IN/);
@@ -228,7 +238,7 @@ test("V12 (P-5): a bounded engine (Kani, TLA+, Bend) needs its bound in the cont
 
 test("CF2, PF4 (P-6): a marker list for an engine that does not exist is refused; a marker added after recording fails the gate until the proof is recorded again", () => {
   const root = proofProject();
-  const cfg = (/** @type {any} */ forbid) => writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { forbid } }));
+  const cfg = (/** @type {any} */ forbid) => relax(root, { forbid });
   cfg({ lean: ["#exit"] });
   const typo = cli(root, ["check"]);
   assert.equal(typo.code, 3);
@@ -281,9 +291,12 @@ test("PF5 (P-7): a person can waive a marker in one exact file; the waiver is re
 });
 
 test("PF6 (P-8): Lean's #print axioms output is read; an axiom from a file not passed (real lake build, exit 0) fails the proof", () => {
-  assert.deepEqual(leanAxioms(LEAN, proofFixture("lean/imported-axiom.out")), { theorem: "add_zero'", list: ["cheat"], extra: ["cheat"] });
+  assert.deepEqual(leanAxioms(LEAN, proofFixture("lean/imported-axiom.out")), { theorem: "add_zero'", list: ["cheat"], extra: ["cheat"], count: 1 });
   assert.deepEqual(leanAxioms(LEAN, proofFixture("lean/standard-axioms.out"))?.extra, []);
-  assert.equal(leanAxioms(LEAN, "info: ././Proofs/Real.lean:2:0: 'Foo.add_zero'' depends on axioms: [sorryAx]")?.extra[0], "sorryAx", "behind lake's prefix, in a namespace");
+  assert.equal(leanAxioms(LEAN, "info: ././Proofs/Real.lean:2:0: 'Foo.add_zero'' depends on axioms: [sorryAx]", "Foo.add_zero'")?.extra[0], "sorryAx", "behind lake's prefix, in a namespace named by the contract's full name");
+  // VP-3: the name matches exactly (no namespaced suffix), and a line the proof could have printed itself is counted
+  assert.equal(leanAxioms(LEAN, "'Hack.add_zero'' does not depend on any axioms"), null, "Hack.add_zero' is another theorem");
+  assert.equal(leanAxioms(LEAN, "'add_zero'' does not depend on any axioms\n'add_zero'' depends on axioms: [cheat]")?.count, 2);
   assert.equal(leanAxioms(LEAN, "'add_zero' does not depend on any axioms"), null, "another theorem's line");
   const root = proofProject();
   const main = putFile(root, "Proofs/Main.lean", proofFixture("lean/real-looking-main.lean"));
@@ -323,6 +336,7 @@ test("PF3, V12 (P-9): a Bend check (real bend run-rs 0.2.38: exit 0 for Result: 
   c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "bend", subject: "model", statement: stmt, bridge: "C1.b", bounds: "a, b in 0..15" } });
   const root = tmp();
   writeContract(root, signed(c));
+  relax(root);
   const src = putFile(root, "proofs/commutes.bend", proofFixture("bend/commutes.bend"));
   const rec = (/** @type {string} */ out) => cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "bend", "--exit-code", "0", "--proof-file", src, "--output-file", putFile(root, "bend.out", proofFixture(`bend/${out}.out`)), "--expect", "Result: 1"]);
   assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "bend", "--exit-code", "0", "--proof-file", src]).code, 3, "exit 0 alone is refused");
@@ -338,7 +352,7 @@ test("X16 (P-10): signing and MAP.md show what the signature locks for a proof: 
   const long = `theorem long_one : ${"True ∧ ".repeat(40)}True`;
   const c = baseContract();
   c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "kani", subject: "code", statement: "fn check_parse_never_panics()", bounds: "unwind 9" } });
-  c.claims[0].obligations.push({ id: "C1.q", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "model", statement: long, bridge: "C1.b" } });
+  c.claims[0].obligations.push({ id: "C1.q", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "model", statement: long, bridge: "C1.b", theorem: "Booking.long_one", module: "Proofs.Long", context: ["Proofs.Defs"], axioms: ["Classical.ofNonempty"] } });
   const root = tmp();
   writeContract(root, c);
   const sign = cli(root, ["sign", "--by", "Ana"], { HARNESS_SIGN_NONINTERACTIVE: "1" });
@@ -347,6 +361,7 @@ test("X16 (P-10): signing and MAP.md show what the signature locks for a proof: 
   assert.match(sign.out, /engine kani, about the code, bounds: unwind 9/);
   assert.match(sign.out, /engine lean4, about the model, bounds: \(none stated\), bridge: C1\.b/);
   assert.match(sign.out, /CUT: \d+ more characters/);
+  assert.match(sign.out, /theorem Booking\.long_one in module Proofs\.Long, read with Proofs\.Defs; axioms accepted: Classical\.ofNonempty/, "PF8: what Lean is asked about is signed and shown");
   const map = cli(root, ["map"]);
   assert.match(map.out, /## Proofs: what the signature locks/);
   assert.match(map.out, /C1\.p\*\* engine kani, about the code, bounds: unwind 9\. statement: fn check_parse_never_panics\(\)/);
@@ -407,7 +422,7 @@ test("V13 (P-12): a bridge must compare the code with the model (oracle specifie
     const c = baseContract();
     c.claims[0].obligations[0].oracle = oracle;
     if (oracle === "recorded" || oracle === "judged") c.claims[0].obligations[0].approved_by = "Ana";
-    c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "model", statement: "theorem t : P", bridge: "C1.a" } });
+    c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "model", statement: "theorem t : P", bridge: "C1.a", theorem: "t", module: "T", context: [] } });
     return validateContract(c).filter((i) => i.law === "V13").length;
   };
   for (const o of ["implicit", "recorded", "judged"]) assert.equal(v13(o), 1, o);
@@ -452,7 +467,7 @@ test("PF9 (VP-2): run --engine starts only the engine's own checker, or nothing 
   assert.match(cfg({ forbid: {}, other_checkers: [] }).err, /must list the checker programs/);
   assert.match(cfg({ forbid: {}, engines: { rocq: { ...ROCQ, checkers: undefined } } }).err, /rocq\.checkers must list/);
   // the gate prints the command, and fails a run record whose command is not a checker under the settings in force
-  cfg({ forbid: {} });
+  cfg({ forbid: {}, require_run: false });
   assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", lean, "Proofs/A.lean"]).code, 0);
   const g = gateOn(root);
   assert.match(g.detail, new RegExp(`checker run by the harness \\(\`${lean.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")} Proofs/A\\.lean\`\\)`));

@@ -200,7 +200,7 @@ test("X8, run: executes a command, binds its exit code to an obligation, treats 
 
 test("proof: recorded with its scan; sorry in the source turns a passing checker into a failed obligation", () => {
   const c = baseContract();
-  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "code", statement: "theorem no_overlap : P" } });
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "code", statement: "theorem no_overlap : P", theorem: "no_overlap", module: "Bad", context: [] } });
   const root = tmp();
   writeContract(root, signed(c));
   cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);

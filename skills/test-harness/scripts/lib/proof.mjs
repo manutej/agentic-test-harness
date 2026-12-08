@@ -308,21 +308,28 @@ export const LEAN_STANDARD_AXIOMS = ["propext", "Classical.choice", "Quot.sound"
 /**
  * PF6: what `#print axioms <theorem>` printed for the contract's theorem, read from a checker's output
  * (`'name' depends on axioms: [a, b]` or `'name' does not depend on any axioms`, also behind lake's `info: file:` prefix).
- * Names are matched whole or as the last part of a namespaced name.
- * @param {string} statement the contract's statement (its theorem's name is read from it)
+ * Used only for a Lean proof whose meaning Lean was not asked (PF8 did not run). VP-3: the name must match exactly
+ * (the contract's full theorem name when it gives one), and every matching line is counted: a proof file can print
+ * such a line itself (`#eval IO.println`), so more than one (`count` > 1) means nobody can tell which Lean printed.
+ * @param {string} statement the contract's statement (its theorem's name is read from it when no full name is given)
  * @param {string} output
- * @returns {{ theorem: string, list: string[], extra: string[] } | null} null when the output has no line for it
+ * @param {string} [fullName] the contract's `theorem`
+ * @returns {{ theorem: string, list: string[], extra: string[], count: number } | null} null when the output has no line for it
  */
-export function leanAxioms(statement, output) {
-  const name = (/(?:^|\s)(?:theorem|lemma)\s+([^\s(:{[⦃]+)/u.exec(statement) ?? ["", ""])[1];
+export function leanAxioms(statement, output, fullName) {
+  const name = fullName ?? (/(?:^|\s)(?:theorem|lemma)\s+([^\s(:{[⦃]+)/u.exec(statement) ?? ["", ""])[1];
   if (name === "") return null;
+  /** @type {{ theorem: string, list: string[], extra: string[], count: number } | null} */
+  let first = null;
+  let count = 0;
   for (const line of output.split(/\r?\n/)) {
     const m = /'(.+)' (?:depends on axioms: \[(.*)\]|does not depend on any axioms)\s*$/u.exec(line);
-    if (!m || !(m[1] === name || m[1].endsWith(`.${name}`))) continue;
+    if (!m || m[1] !== name) continue;
+    count++;
     const list = (m[2] ?? "").split(",").map((x) => x.trim()).filter((x) => x !== "");
-    return { theorem: m[1], list, extra: list.filter((a) => !LEAN_STANDARD_AXIOMS.includes(a)) };
+    if (!first) first = { theorem: m[1], list, extra: list.filter((a) => !LEAN_STANDARD_AXIOMS.includes(a)), count: 0 };
   }
-  return null;
+  return first ? { ...first, count } : null;
 }
 
 /**

@@ -4,6 +4,23 @@
 
 Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **format**.
 
+- **format** contract (fix round E1, VP-1): a Lean 4 proof names `theorem` (full name), `module` and `context`, and
+  may list accepted `axioms`; all signed. A contract without them is refused, each field named: add them and sign
+  again. The harness asks Lean itself what the theorem means (PF8): `run --engine lean4` builds the module, compiles
+  the statement with the context modules only, and compares the two types as Lean expressions, lists Lean's axioms
+  and replays the kernel on what the theorem rests on.
+- **format** proof records: new `pin` (what Lean said: `ok`, `why`, `theorem`, `module`, `context`, `axioms`,
+  `replayed`, `context_files`, and both types when they differ), `checker`; `axioms.count`. A Lean 4 record without
+  `pin` fails the gate under the default settings: run `harness run --engine lean4` again.
+- **format** `config.json` (VP-4): new setting `proof.require_run`, true by default: a typed-in proof exit code does
+  not count, for any engine, nor a Lean 4 proof without Lean's own check. A person may set it to false; every report
+  and every `gate` run then says so, and `lock --check` shows it. Projects that relied on `record --format proof`
+  must either run the checker with `harness run --engine` or relax this setting.
+- Lean 4 scan (D8): `macro_rules`, `macro`, `syntax`, `notation`, `infix`/`prefix`/`postfix`, `elab`, `run_cmd`,
+  `#eval`, `instance (priority`, `local instance`, `attribute [instance]`, `namespace`, `open`, `initialize`; they and
+  `include`/instance `variable` count only when Lean was not asked. The instance `variable` marker now crosses blank
+  and comment lines. The text reader of `#print axioms` (relaxed only) matches the exact name and fails on a
+  repeated line (VP-3). `run` and `record` say at once when the gate will fail a passing checker run (VP-11).
 - **format** `config.json` (fix round E1, VP-2): a declared engine needs `checkers`, the programs `run --engine` may
   start; new setting `proof.other_checkers` for engine `other`. `run --engine` refuses any other program (PF9). A
   declaration without `checkers` is refused with a message that names the field: add the checker you run.

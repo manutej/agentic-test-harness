@@ -14,7 +14,8 @@ import { fileURLToPath } from "node:url";
 import { hashOf, sha256 } from "./lib/canon.mjs";
 import { appendChain, containsHead, headOf, readChain, verifyChain } from "./lib/chain.mjs";
 import { KEPT_KEY, checkSignature, citationHint, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
-import { decide, flakyCases } from "./lib/gate.mjs";
+import { decide, flakyCases, judgeProof } from "./lib/gate.mjs";
+import { pinLean } from "./lib/leanpin.mjs";
 import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanListHash, scanProof, verdictOf } from "./lib/ledger.mjs";
 import { leanAxioms, nearestLine, tieStatement } from "./lib/proof.mjs";
 import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib/packs.mjs";
@@ -132,7 +133,7 @@ export const CONFIG_SHAPE = {
   review: { required: "leaf", min_reviewers: "leaf", tau: "leaf", weights: "map" },
   generated: { require_seed: "leaf" },
   evidence: { uncited_failures: "leaf" },
-  proof: { forbid: "map", engines: "map", other_checkers: "leaf" },
+  proof: { forbid: "map", engines: "map", other_checkers: "leaf", require_run: "leaf" },
 };
 
 /**
@@ -192,7 +193,7 @@ function loadConfig(root) {
     calibration: { fail_first: raw.calibration?.fail_first ?? d.calibration.fail_first, mutation: { required: raw.calibration?.mutation?.required ?? d.calibration.mutation.required, min_score: raw.calibration?.mutation?.min_score ?? d.calibration.mutation.min_score }, min_runs: raw.calibration?.min_runs ?? 1 },
     review: { required: raw.review?.required ?? d.review.required, min_reviewers: raw.review?.min_reviewers ?? d.review.min_reviewers, tau: raw.review?.tau ?? d.review.tau, weights: raw.review?.weights ?? {} },
     generated: { require_seed: raw.generated?.require_seed ?? d.generated.require_seed },
-    proof: { forbid: raw.proof?.forbid ?? {}, ...(raw.proof?.engines !== undefined ? { engines: raw.proof.engines } : {}), ...(raw.proof?.other_checkers !== undefined ? { other_checkers: raw.proof.other_checkers } : {}) },
+    proof: { forbid: raw.proof?.forbid ?? {}, ...(raw.proof?.engines !== undefined ? { engines: raw.proof.engines } : {}), ...(raw.proof?.other_checkers !== undefined ? { other_checkers: raw.proof.other_checkers } : {}), ...(raw.proof?.require_run !== undefined ? { require_run: raw.proof.require_run } : {}) },
     evidence: { uncited_failures: raw.evidence?.uncited_failures ?? "warn" },
   };
   const three = ["off", "warn", "require"];
@@ -217,6 +218,8 @@ function loadConfig(root) {
   bad.push(...engineIssues);
   // PF9 (VP-2): engine other runs only the checkers the team names, never a built-in engine's
   if (raw.proof?.other_checkers !== undefined) bad.push(...checkerListIssues(raw.proof.other_checkers, "config.proof.other_checkers"));
+  // PF8 (VP-4): true (the default) unless a person relaxes it; every report prints it
+  if (raw.proof?.require_run !== undefined && typeof raw.proof.require_run !== "boolean") bad.push("config.proof.require_run must be true or false");
   const ENGINES = enginesOf(engineIssues.length ? undefined : c);
   // CF2 (P-6): a misspelt engine (lean for lean4) would add markers to nothing, silently
   if (!(forbid === null || typeof forbid !== "object" || Array.isArray(forbid))) for (const k of Object.keys(forbid)) if (!Object.hasOwn(ENGINES, k)) bad.push(`config.proof.forbid.${k}: ${k} is not an engine. Engines: ${Object.keys(ENGINES).join(", ")}`);
@@ -768,11 +771,30 @@ function proofOf(root, contract, target, engine, files, via, check) {
   if (forbidden.length) say(`Note: the proof source contains ${forbidden.join(", ")}: that is an unproven assumption. The gate will fail this obligation.`, "If it is a false alarm (the scan could not tell a word from the construct), a person can waive that marker in that exact file: harness record --format waiver --target <id> --marker <m> --proof-file <f> --reason R --by WHO. Every gate report lists the waiver.");
   if (engine !== o.proof.engine) say(`Note: the contract names ${o.proof.engine} for ${target}, not ${engine}. The gate will fail this obligation.`);
   // PF6: Lean's own list of what the theorem rests on, when the output holds it: imported axioms and sorryAx show here
-  const axioms = engine === "lean4" ? leanAxioms(o.proof.statement, [check.axioms ?? "", check.out ?? ""].join("\n")) : null;
-  if (engine === "lean4" && !axioms) say(`Note: no #print axioms output for the theorem was found, so an axiom in an imported file is not checked. End the proof file with #print axioms <theorem> and record its output (run --engine captures it; record takes --axioms-file).`);
-  if (axioms && axioms.extra.length) say(`Note: Lean says the theorem depends on ${axioms.extra.join(", ")}, beyond the standard three. The gate will fail this obligation.`);
-  if (via === "typed") say("Note: the exit code was typed in, not observed. Every gate report lists this proof as typed in; `harness run --engine` runs the checker and records what it did.");
+  // PF6: read only for a Lean proof Lean is not asked about (record; run when Lean's own check cannot run and proof.require_run is false)
+  const axioms = engine === "lean4" ? leanAxioms(o.proof.statement, [check.axioms ?? "", check.out ?? ""].join("\n"), o.proof.theorem) : null;
+  if (axioms && axioms.count > 1) say(`Note: Lean's axioms line for ${axioms.theorem} appears ${axioms.count} times in the output. A proof can print such a line itself, so nobody can tell which one Lean printed: the gate will fail this obligation.`);
+  if (axioms && axioms.extra.length) say(`Note: the output says the theorem depends on ${axioms.extra.join(", ")}, beyond the standard three.`);
+  if (via === "typed") say(`Note: the exit code was typed in, not observed. ${config.proof?.require_run === false ? "proof.require_run is false, so it can count; every gate report lists it as typed in." : "proof.require_run is true (the default): the gate will not count it. `harness run --engine` runs the checker and records what it did."}`);
   return { engine, via, statement_sha256: claimed, statement_found: found, ...(found ? {} : { statement_why: tie.why }), scanned, scan_list_sha256: scanListHash(engine, extra, ENGINES), forbidden, files: files.map((f, i) => ({ path: f.path, sha256: f.sha256, found: perFile[i] })), output_checked, ...(axioms ? { axioms } : {}), ...(output_checked ? { expect: { line: check.expect, all: check.expectAll }, output_sha256: sha256(check.out ?? "") } : {}) };
+}
+
+/**
+ * VP-11: what the gate will say of a passing proof record, said at once: "" when it can count, else why not.
+ * @param {string} root
+ * @param {Contract} contract
+ * @param {string} target
+ * @param {Record<string, unknown>} p
+ * @returns {string}
+ */
+function gateWillFail(root, contract, target, p) {
+  const o = obligationsOf(contract).find((x) => x.id === target);
+  if (!o) return "";
+  const config = loadConfig(root);
+  const ledger = readChain(paths(root).ledger).records;
+  const waived = (/** @type {string} */ m, /** @type {unknown} */ sha) => ledger.some((w) => w.kind === "waiver" && w.target === target && w.marker === m && w.sha256 === sha);
+  const v = judgeProof(o, p, config, enginesOf(config), waived);
+  return v.status === "pass" ? "" : ` (checker) -- the gate will fail it: ${v.detail}`;
 }
 
 /**
@@ -919,8 +941,7 @@ function cmdRecord(root, flags) {
       body.proof = proofOf(root, contract, target, engine, files, "typed", { out: out ? out.text : null, expect, expectAll, passed: verdict === "pass", axioms: axFile ? source(axFile).text : null });
     }
     const r = put(root, body);
-    const proofBad = format === "proof" && verdict === "pass" && (() => { const p = /** @type {any} */ (body.proof); return p.forbidden.length > 0 || p.statement_found !== true || p.engine !== obs.get(target)?.proof?.engine; })();
-    say(`${target}  ${proofBad ? "RECORDED, NOT A PROOF (see the note above; the gate will reject it)" : verdict.toUpperCase()}  ${r.id.slice(0, 12)}`);
+    say(`${target}  ${verdict.toUpperCase()}${format === "proof" && verdict === "pass" ? gateWillFail(root, contract, target, /** @type {Record<string, unknown>} */ (body.proof)) : ""}  ${r.id.slice(0, 12)}`);
     return EXIT.commit;
   }
   if (format === "mutation-elements" || format === "mutation-pit" || format === "mutation-summary") {
@@ -1140,6 +1161,18 @@ function cmdRun(root, flags, rest) {
   let proof;
   if (proofFiles && engine !== undefined) {
     proof = { ...proofOf(root, contract, target, engine, proofFiles, "run", { out, expect, expectAll, passed: verdict === "pass" }), command: rest, checker, ties: ties.map((t) => ({ path: t.path, named: t.named })) };
+    // PF8 (VP-1, VP-3, VP-4): for Lean 4 the harness asks Lean itself what the theorem means
+    const o = obligationsOf(contract).find((x) => x.id === target);
+    if (engine === "lean4" && verdict === "pass" && o?.proof?.theorem && o.proof.module && o.proof.context) {
+      const pin = pinLean({ root, files: proofFiles, theorem: o.proof.theorem, module: o.proof.module, context: o.proof.context, statement: o.proof.statement, timeoutMs: timeout });
+      if ("error" in pin) {
+        if (loadConfig(root).proof?.require_run !== false) throw new Refusal([`Lean could not be asked what ${o.proof.theorem} means: ${pin.error}.`, "The checker ran, and nothing was recorded: a Lean 4 proof counts only with Lean's own check (proof.require_run)."]);
+        say(`Note: Lean could not be asked what ${o.proof.theorem} means (${pin.error}). proof.require_run is false, so the record is kept without that check, and the gate says so.`);
+      } else {
+        proof.pin = pin;
+        say(pin.ok ? `Lean checked the meaning: ${o.proof.theorem} in ${o.proof.module} has the type of the contract's statement read with ${o.proof.context.length ? o.proof.context.join(", ") : "Lean's own library only"}; ${pin.replayed} constant(s) checked again by the kernel; axioms ${pin.axioms.join(", ") || "none"}.` : `Note: Lean's own check refused it: ${pin.why}`, ...(pin.statement_type ? [`  statement: ${pin.statement_type}`, `  theorem:   ${pin.theorem_type}`] : []));
+      }
+    }
     if (ties.some((t) => t.named !== "argument")) say(`Note: ${ties.filter((t) => t.named !== "argument").map((t) => t.path).join(", ")} ${ties.filter((t) => t.named !== "argument").length === 1 ? "is" : "are"} only inside the package the command builds; a file the build does not import is not checked. Name it in the command to be sure.`);
   }
   const rec = put(root, { kind: "result", rev: runRev.rev, rev_tops: runRev.tops ?? undefined, target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: verdict === "error" ? 1 : 0, skipped: 0 }, format: proof ? "proof" : "exit", proof, tool: { name: rest[0], version: "", command: rest.join(" ") }, exit_code: r.status ?? -1, output_sha256: sha256(out), duration_ms: Date.now() - started, seed: opt(flags, "seed") ?? "", author: opt(flags, "author") ?? "" });
@@ -1148,7 +1181,7 @@ function cmdRun(root, flags, rest) {
     const lines = out.replace(/\s+$/, "").split(/\r?\n/);
     if (lines.length > 0 && lines.join("") !== "") say(`--- last ${Math.min(40, lines.length)} line(s) of the output of ${rest[0]} ---`, ...lines.slice(-40), "---");
   }
-  say(`${target}  ${verdict.toUpperCase()}  exit ${r.status ?? "none"}  ${rec.id.slice(0, 12)}`);
+  say(`${target}  ${verdict.toUpperCase()}${proof && verdict === "pass" ? gateWillFail(root, contract, target, proof) : ""}  exit ${r.status ?? "none"}  ${rec.id.slice(0, 12)}`);
   return EXIT.commit;
 }
 
@@ -1251,7 +1284,7 @@ function cmdGate(root, flags) {
   // PF2: proof files are read again, so one that changed without the revision moving does not count
   /** @type {Record<string, string | null>} */
   const proofFiles = {};
-  for (const r of a.ledger) for (const f of Array.isArray(/** @type {any} */ (r.proof)?.files) ? /** @type {any} */ (r.proof).files : []) {
+  for (const r of a.ledger) for (const f of [...(Array.isArray(/** @type {any} */ (r.proof)?.files) ? /** @type {any} */ (r.proof).files : []), ...(Array.isArray(/** @type {any} */ (r.proof)?.pin?.context_files) ? /** @type {any} */ (r.proof).pin.context_files : [])]) {
     const path = String(f.path ?? "");
     if (path in proofFiles) continue;
     try { proofFiles[path] = sha256(readFileSync(resolve(root, path))); } catch { proofFiles[path] = null; }
@@ -1266,6 +1299,8 @@ function cmdGate(root, flags) {
     say(`GATE: ${report.decision.toUpperCase()} (exit ${report.exit}) for code state ${report.rev.slice(0, 17)}`);
     report.refusals.forEach((x) => say(`  refused: ${x}`));
     report.failures.forEach((x) => say(`  failed:  ${x}`));
+    // PF8: a relaxed proof setting is said wherever the decision is said
+    if (a.config.proof?.require_run === false) say("  relaxed: proof.require_run is false in config.json: a typed-in proof exit code counts, and a Lean 4 proof counts without Lean's own check of what it means.");
     const ok = report.obligations.filter((o) => o.status === "pass").length;
     say(`  ${ok} of ${report.obligations.length} obligation(s) pass; ${report.obligations.filter((o) => o.status === "hole" || o.status === "quarantined").length} open; kept ${report.kept.filter((k) => k.status === "pass").length}/${report.kept.length}.`, `  Report: ${relative(root, a.p.gateMd)}`);
   }
@@ -1402,7 +1437,7 @@ function cmdExportTnh(root, flags) {
   // PF2: proof files are read again, so one that changed without the revision moving does not count
   /** @type {Record<string, string | null>} */
   const proofFiles = {};
-  for (const r of a.ledger) for (const f of Array.isArray(/** @type {any} */ (r.proof)?.files) ? /** @type {any} */ (r.proof).files : []) {
+  for (const r of a.ledger) for (const f of [...(Array.isArray(/** @type {any} */ (r.proof)?.files) ? /** @type {any} */ (r.proof).files : []), ...(Array.isArray(/** @type {any} */ (r.proof)?.pin?.context_files) ? /** @type {any} */ (r.proof).pin.context_files : [])]) {
     const path = String(f.path ?? "");
     if (path in proofFiles) continue;
     try { proofFiles[path] = sha256(readFileSync(resolve(root, path))); } catch { proofFiles[path] = null; }

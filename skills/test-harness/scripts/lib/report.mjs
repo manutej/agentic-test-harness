@@ -28,7 +28,8 @@ export function proofSummary(o) {
   if (!o.proof) return [];
   const flat = String(o.proof.statement).replace(/\s+/g, " ").trim();
   const shown = flat.length > 200 ? `${flat.slice(0, 200)}… [CUT: ${flat.length - 200} more characters; read the whole statement in .harness/contract.json]` : flat;
-  return [`statement: ${shown}`, `engine ${o.proof.engine}, about the ${o.proof.subject}, bounds: ${o.proof.bounds ?? "(none stated)"}${o.proof.bridge ? `, bridge: ${o.proof.bridge}` : ""}`];
+  const lean = o.proof.engine === "lean4" ? [`theorem ${o.proof.theorem ?? "(not named)"} in module ${o.proof.module ?? "(not named)"}, read with ${(o.proof.context ?? []).length ? (o.proof.context ?? []).join(", ") : "Lean's own library only"}${(o.proof.axioms ?? []).length ? `; axioms accepted: ${(o.proof.axioms ?? []).join(", ")}` : ""}`] : [];
+  return [`statement: ${shown}`, `engine ${o.proof.engine}, about the ${o.proof.subject}, bounds: ${o.proof.bounds ?? "(none stated)"}${o.proof.bridge ? `, bridge: ${o.proof.bridge}` : ""}`, ...lean];
 }
 
 /**
@@ -56,7 +57,7 @@ export function renderMap(contract) {
   const proven = obs.filter((o) => o.depth === "proven" && o.proof);
   if (proven.length) {
     lines.push("", "## Proofs: what the signature locks", "");
-    proven.forEach((o, i) => { const [st, rest] = proofSummary(o); lines.push(`${i + 1}. **${cell(o.id)}** ${cell(rest)}. ${cell(st)}`); });
+    proven.forEach((o, i) => { const [st, rest, lean] = proofSummary(o); lines.push(`${i + 1}. **${cell(o.id)}** ${cell(rest)}${lean ? `; ${cell(lean)}` : ""}. ${cell(st)}`); });
   }
   const onlyExample = activeClaims(contract).filter((c) => c.obligations.every((o) => o.depth === "example" || o.depth === "hole" || o.depth === "policy")).map((c) => c.id);
   // a hole at product scope is not a check through the product

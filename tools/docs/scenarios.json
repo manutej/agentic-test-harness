@@ -2545,7 +2545,7 @@
    "title": "Hold a proof",
    "asks": "What about formal verification?",
    "icon": "proven",
-   "blurb": "The harness runs no proof checker. It binds the proof to the statement a person signed, and scans the source for the words that make a proof worthless.",
+   "blurb": "The harness binds the proof to the statement a person signed and scans the source for the words that make a proof worthless. For Lean 4 it also asks Lean itself what the theorem means; Lean was not installed where this page was built, so this case shows the scan alone, with the relaxed setting on view.",
    "steps": [
     {
      "say": "The contract gains an obligation at depth “proven”. The statement to prove is written in the contract before any proof exists. Because the proof is about a model of the code, the contract must also name the check that ties the model to the real code: here C1.c.",
@@ -2596,6 +2596,59 @@
        "scope": "logic",
        "depth": "example",
        "status": "none"
+      }
+     ],
+     "kept": []
+    },
+    {
+     "say": "Lean is not installed where this page was built, so a person relaxed one setting. By default a proof counts only when the harness runs the checker and asks Lean what the theorem means; with this setting a typed-in exit code counts, and every gate says so.",
+     "who": "person",
+     "cmd": "edit .harness/config.json",
+     "out": "+  \"proof\": { \"require_run\": false }",
+     "code": null,
+     "verdict": "",
+     "cells": [
+      {
+       "id": "C1.a",
+       "scope": "logic",
+       "depth": "example",
+       "status": "pass"
+      },
+      {
+       "id": "C1.b",
+       "scope": "logic",
+       "depth": "generated",
+       "status": "pass"
+      },
+      {
+       "id": "C1.c",
+       "scope": "logic",
+       "depth": "generated",
+       "status": "pass"
+      },
+      {
+       "id": "C1.d",
+       "scope": "service",
+       "depth": "hole",
+       "status": "hole"
+      },
+      {
+       "id": "C1.e",
+       "scope": "product",
+       "depth": "hole",
+       "status": "hole"
+      },
+      {
+       "id": "C1.p",
+       "scope": "logic",
+       "depth": "proven",
+       "status": "none"
+      },
+      {
+       "id": "C2.a",
+       "scope": "logic",
+       "depth": "example",
+       "status": "pass"
       }
      ],
      "kept": []
@@ -2657,7 +2710,7 @@
      "say": "Record the checker's run, with the proof source.",
      "who": "cli",
      "cmd": "harness record --format proof --target C1.p --engine lean4 --exit-code 0 --proof-file proofs/NoOverlap.lean",
-     "out": "Note: the proof source contains sorry: that is an unproven assumption. The gate will fail this obligation.\nIf it is a false alarm (the scan could not tell a word from the construct), a person can waive that marker in that exact file: harness record --format waiver --target <id> --marker <m> --proof-file <f> --reason R --by WHO. Every gate report lists the waiver.\nNote: no #print axioms output for the theorem was found, so an axiom in an imported file is not checked. End the proof file with #print axioms <theorem> and record its output (run --engine captures it; record takes --axioms-file).\nNote: the exit code was typed in, not observed. Every gate report lists this proof as typed in; `harness run --engine` runs the checker and records what it did.\nC1.p  RECORDED, NOT A PROOF (see the note above; the gate will reject it)  e5387d1c68e0",
+     "out": "Note: the proof source contains sorry: that is an unproven assumption. The gate will fail this obligation.\nIf it is a false alarm (the scan could not tell a word from the construct), a person can waive that marker in that exact file: harness record --format waiver --target <id> --marker <m> --proof-file <f> --reason R --by WHO. Every gate report lists the waiver.\nNote: the exit code was typed in, not observed. proof.require_run is false, so it can count; every gate report lists it as typed in.\nC1.p  PASS (checker) -- the gate will fail it: the proof rests on sorry: that is a hole, not a proof  a5768c5b99f6",
      "code": 0,
      "verdict": "",
      "cells": [
@@ -2710,7 +2763,7 @@
      "say": "The checker exited 0, and the obligation still fails. “sorry” tells Lean to accept a goal without proof. A proof that needs it has not proved the statement.",
      "who": "cli",
      "cmd": "harness gate",
-     "out": "GATE: REJECT (exit 2) for code state tree.26a61b6183b1\n  failed:  C1.p: the proof rests on sorry: that is a hole, not a proof\n  4 of 7 obligation(s) pass; 2 open; kept 0/0.\n  Report: .harness/GATE.md",
+     "out": "GATE: REJECT (exit 2) for code state tree.26a61b6183b1\n  failed:  C1.p: the proof rests on sorry: that is a hole, not a proof\n  relaxed: proof.require_run is false in config.json: a typed-in proof exit code counts, and a Lean 4 proof counts without Lean's own check of what it means.\n  4 of 7 obligation(s) pass; 2 open; kept 0/0.\n  Report: .harness/GATE.md",
      "code": 2,
      "verdict": "REJECT",
      "cells": [

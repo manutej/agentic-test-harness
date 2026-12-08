@@ -322,9 +322,62 @@
             },
             "bridge": {
               "type": "string"
+            },
+            "theorem": {
+              "description": "PF8 (Lean 4): the theorem's full name, namespaces included.",
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "module": {
+              "description": "PF8 (Lean 4): the module that declares the theorem.",
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "context": {
+              "description": "PF8 (Lean 4): the modules the statement is elaborated with, and nothing else. A person reads them: they define what the statement means.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            },
+            "axioms": {
+              "description": "PF8 (Lean 4): axioms beyond propext, Classical.choice and Quot.sound that the signer accepts; every gate report lists them.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "not": {
+                  "const": "sorryAx"
+                }
+              }
             }
           },
           "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "engine": {
+                    "const": "lean4"
+                  }
+                },
+                "required": [
+                  "engine"
+                ]
+              },
+              "then": {
+                "required": [
+                  "theorem",
+                  "module",
+                  "context"
+                ]
+              }
+            },
             {
               "if": {
                 "properties": {

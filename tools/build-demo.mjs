@@ -16,7 +16,7 @@
  * Signatures are made with the CLI's test switch, because nobody is at a terminal when this runs.
  */
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -242,15 +242,21 @@ export function record() {
     s.gate("Two failures at the service scope, none in the logic. The schema check is a diff for a person to read, not a failure to silence.");
   });
 
-  scenario({ id: "proof", title: "Hold a proof", asks: "What about formal verification?", icon: "proven", blurb: "The harness runs no proof checker. It binds the proof to the statement a person signed, and scans the source for the words that make a proof worthless." }, (steps) => {
+  scenario({ id: "proof", title: "Hold a proof", asks: "What about formal verification?", icon: "proven", blurb: "The harness binds the proof to the statement a person signed and scans the source for the words that make a proof worthless. For Lean 4 it also asks Lean itself what the theorem means; Lean was not installed where this page was built, so this case shows the scan alone, with the relaxed setting on view." }, (steps) => {
     const statement = "theorem no_overlap (a b : Slot) (h : confirmed a ∧ confirmed b ∧ a ≠ b) : ¬ overlaps a b";
-    const s = new Session(steps, "booking-python", { contract: (c) => { c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "The booking rule is stated and proved for the Lean model of slots.", proof: { engine: "lean4", subject: "model", statement, bridge: "C1.c" } }); } });
+    const s = new Session(steps, "booking-python", { contract: (c) => { c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "The booking rule is stated and proved for the Lean model of slots.", proof: { engine: "lean4", subject: "model", statement, theorem: "no_overlap", module: "NoOverlap", context: ["Slots"], bridge: "C1.c" } }); } });
+    // PF8: Lean is not installed where this page is built, so the case relaxes proof.require_run, and the page shows it
+    const cfgFile = join(s.dir, ".harness", "config.json");
+    const cfg = existsSync(cfgFile) ? JSON.parse(readFileSync(cfgFile, "utf8")) : { format: "ath-config/v1" };
+    cfg.proof = { ...(cfg.proof ?? {}), require_run: false };
+    writeFileSync(cfgFile, JSON.stringify(cfg, null, 2) + "\n");
     mkdirSync(join(s.dir, "proofs"));
     writeFileSync(join(s.dir, "proofs", "NoOverlap.lean"), `${statement} := by\n  sorry\n`);
     if (spawnSync("git", ["add", "-A"], { cwd: s.dir }).status !== 0) throw new Error("git add failed in the scratch copy");
     s.run("The contract gains an obligation at depth “proven”. The statement to prove is written in the contract before any proof exists. Because the proof is about a model of the code, the contract must also name the check that ties the model to the real code: here C1.c.", "agent", ["check"]);
     s.must(["sign", "--by", SIGNER, "--as-of", AS_OF], SIGN);
     s.must(["record", "--format", "junit", "--file", `reports-sample/${GREEN}`, "--seed", SEED, "--tool", "pytest", "--author", "copilot-agent"]);
+    s.note("Lean is not installed where this page was built, so a person relaxed one setting. By default a proof counts only when the harness runs the checker and asks Lean what the theorem means; with this setting a typed-in exit code counts, and every gate says so.", "person", "edit .harness/config.json", '+  "proof": { "require_run": false }');
     s.note("The agent writes a proof and the Lean checker accepts the file. (Lean was not run to build this page: the exit code below is typed in. The scan that follows is real.)", "agent", "write proofs/NoOverlap.lean", `${statement} := by\n  sorry`);
     s.run("Record the checker's run, with the proof source.", "cli", ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", "proofs/NoOverlap.lean"], { shown: "record --format proof --target C1.p --engine lean4 --exit-code 0 --proof-file proofs/NoOverlap.lean" });
     s.gate("The checker exited 0, and the obligation still fails. “sorry” tells Lean to accept a goal without proof. A proof that needs it has not proved the statement.");

@@ -11,6 +11,10 @@
  * @property {string} statement  the theorem, in the engine's syntax or precise prose; hashed into the lock
  * @property {string} [bounds]   for bounded checkers and model checkers: the bound that was explored
  * @property {string} [bridge]   required when subject is "model": an obligation of the same claim that runs real code
+ * @property {string} [theorem]  Lean 4 (PF8): the theorem's full name
+ * @property {string} [module]   Lean 4 (PF8): the module that declares it
+ * @property {string[]} [context] Lean 4 (PF8): the modules the statement is read with, and nothing else
+ * @property {string[]} [axioms] Lean 4 (PF8): axioms beyond the standard three that the signer accepts
  */
 
 /**
@@ -117,7 +121,7 @@
  * @property {{ fail_first: "off" | "warn" | "require", mutation: { required: boolean, min_score: number }, min_runs?: number }} calibration  min_runs: agreeing runs a service or product check needs at one revision
  * @property {{ required: boolean, min_reviewers: number, tau: number, weights: Record<string, number> }} review
  * @property {{ require_seed: boolean }} generated
- * @property {{ forbid: Record<string, string[]>, engines?: Record<string, any>, other_checkers?: string[] }} [proof]  extra source text to report as an unproven assumption, per engine; engines a team declares (CF3)
+ * @property {{ forbid: Record<string, string[]>, engines?: Record<string, any>, other_checkers?: string[], require_run?: boolean }} [proof]  extra source text to report as an unproven assumption, per engine; engines a team declares (CF3)
  * @property {{ uncited_failures: "off" | "warn" | "require" }} [evidence]  what to do when a test that cites no obligation fails
  */
 

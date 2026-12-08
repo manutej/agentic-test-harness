@@ -217,13 +217,14 @@ test("policy: only a recorded passing judgement with a named judge passes", () =
 /** @param {Record<string, unknown>} proof @param {any} [contractEdit] */
 function proven(proof, contractEdit) {
   const c = baseContract();
-  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "code", statement: "theorem no_overlap : P" } });
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "code", statement: "theorem no_overlap : P", theorem: "no_overlap", module: "Proofs.A", context: [] } });
   if (contractEdit) contractEdit(c);
   const rec = result("C1.p", "pass", { format: "proof", proof });
   return decide(gateInput({ contract: signed(c), bodies: [...greenLedger(), rec] }));
 }
-// a complete proof record part; scan_list_sha256 (PF4) says which marker list it was scanned with
-const goodProof = { engine: "lean4", statement_sha256: statementHash("theorem no_overlap : P"), statement_found: true, forbidden: [], scan_list_sha256: scanListHash("lean4") };
+// a complete proof record part; scan_list_sha256 (PF4) says which marker list it was scanned with; via, command (PF9)
+// and pin (PF8: what Lean said when the harness asked it) make it a record the default settings count
+const goodProof = { engine: "lean4", via: "run", command: ["lake", "env", "lean", "Proofs/A.lean"], statement_sha256: statementHash("theorem no_overlap : P"), statement_found: true, forbidden: [], scan_list_sha256: scanListHash("lean4"), pin: { ok: true, why: "", theorem: "no_overlap", module: "Proofs.A", context: [], axioms: ["propext"], replayed: 1, context_files: [] } };
 
 test("proof: accepted only when it is a proof record, of the contract's statement, by the named engine, with a clean scan", () => {
   assert.equal(proven(goodProof).decision, "commit");
@@ -233,7 +234,7 @@ test("proof: accepted only when it is a proof record, of the contract's statemen
   assert.equal(proven({ engine: "lean4", statement_sha256: goodProof.statement_sha256, statement_found: true }).decision, "reject", "never scanned");
   assert.equal(proven({ ...goodProof, statement_found: false }).decision, "reject", "EV9: the proof files do not contain the contract's statement");
   const c = baseContract();
-  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "code", statement: "theorem no_overlap : P" } });
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "code", statement: "theorem no_overlap : P", theorem: "no_overlap", module: "Proofs.A", context: [] } });
   assert.equal(decide(gateInput({ contract: signed(c), bodies: [...greenLedger(), result("C1.p")] })).decision, "reject", "a passing test is not a proof");
 });
 
@@ -241,7 +242,7 @@ test("proof: a proof about a model holds only while its bridge to real code pass
   const model = (/** @type {any} */ c) => { c.claims[0].obligations[3].proof.subject = "model"; c.claims[0].obligations[3].proof.bridge = "C1.b"; };
   assert.equal(proven(goodProof, model).decision, "commit");
   const c = baseContract();
-  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "model", statement: "theorem no_overlap : P", bridge: "C1.b" } });
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "model", statement: "theorem no_overlap : P", bridge: "C1.b", theorem: "no_overlap", module: "Proofs.A", context: [] } });
   const r = decide(gateInput({ contract: signed(c), bodies: [result("C1.a"), result("C1.b", "fail", { seed: "1" }), result("C2.a"), result("C1.p", "pass", { format: "proof", proof: goodProof })] }));
   assert.match(ob(r, "C1.p")?.detail ?? "", /bridge/);
 });
@@ -504,7 +505,7 @@ test("G6 (W-5): every setting is printed: changing any one of them from its defa
       for (const p of here.slice(0, -1)) at = at[p];
       const now = at[k];
       const sv = /** @type {any} */ (v);
-      at[k] = sv.enum ? sv.enum.find((/** @type {unknown} */ e) => e !== now) : sv.type === "boolean" ? !now : sv.type === "integer" ? now + 1 : sv.type === "number" ? 0.5 : k === "forbid" ? { lean4: ["native_decide"] } : k === "engines" ? { rocq: { forbid: ["Admitted"], exit_means_proved: true, bounded: false, subjects: ["model"], extensions: [".v"], checkers: ["coqc"] } } : k === "other_checkers" ? ["cvc5"] : { "claim-coverage": 2 };
+      at[k] = k === "require_run" ? false : sv.enum ? sv.enum.find((/** @type {unknown} */ e) => e !== now) : sv.type === "boolean" ? !now : sv.type === "integer" ? now + 1 : sv.type === "number" ? 0.5 : k === "forbid" ? { lean4: ["native_decide"] } : k === "engines" ? { rocq: { forbid: ["Admitted"], exit_means_proved: true, bounded: false, subjects: ["model"], extensions: [".v"], checkers: ["coqc"] } } : k === "other_checkers" ? ["cvc5"] : { "claim-coverage": 2 };
       assert.notEqual(line(cfg), base, `changing config.${here.join(".")} must show in the report`);
       seen.push(here.join("."));
     }

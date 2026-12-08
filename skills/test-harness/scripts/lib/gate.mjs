@@ -15,6 +15,7 @@
  */
 import { checkSignature, contractHash, needsEvidence, obligationsOf, statementHash } from "./contract.mjs";
 import { mutationScore, scanListHash } from "./ledger.mjs";
+import { LEAN_STANDARD_AXIOMS } from "./proof.mjs";
 import { DEPTHS, EXIT, SCOPES, checkerOf, enginesOf } from "./taxonomy.mjs";
 
 /** @typedef {import("./types.mjs").Contract} Contract */
@@ -67,12 +68,75 @@ import { DEPTHS, EXIT, SCOPES, checkerOf, enginesOf } from "./taxonomy.mjs";
 /**
  * PF6: what Lean's #print axioms said, as recorded.
  * @param {Record<string, unknown>} p
- * @returns {{ checked: boolean, list: string[], extra: string[] }}
+ * @returns {{ checked: boolean, list: string[], extra: string[], count: number }}
  */
 function axiomsOf(p) {
   const a = /** @type {any} */ (p.axioms);
-  if (!a || !Array.isArray(a.list) || !Array.isArray(a.extra)) return { checked: false, list: [], extra: [] };
-  return { checked: true, list: a.list.map(String), extra: a.extra.map(String) };
+  if (!a || !Array.isArray(a.list) || !Array.isArray(a.extra)) return { checked: false, list: [], extra: [], count: 0 };
+  return { checked: true, list: a.list.map(String), extra: a.extra.map(String), count: Number(a.count ?? 1) };
+}
+
+/**
+ * The gate's verdict on one proof record, in order: statement, engine, tie, scan (markers a person waived for that exact
+ * file do not count; PF8 meaning markers do not count once Lean checked the meaning), marker list, output, files,
+ * command (PF9), how it was recorded (PF8: proof.require_run), Lean's own check (PF8), axioms. Exported so that
+ * `run` and `record` can say what the gate will say (VP-11).
+ * @param {import("./types.mjs").Obligation} o
+ * @param {Record<string, unknown>} p the record's proof part
+ * @param {Config} config
+ * @param {Record<string, import("./taxonomy.mjs").EngineDef>} ENGINES
+ * @param {(marker: string, sha: unknown) => boolean} waived
+ * @param {Record<string, string | null> | undefined} [files] the proof files and context files as read now
+ * @returns {{ status: "pass" | "fail", detail: string }}
+ */
+export function judgeProof(o, p, config, ENGINES, waived, files) {
+  const fail = (/** @type {string} */ detail) => /** @type {const} */ ({ status: "fail", detail });
+  const engine = String(p.engine);
+  const def = ENGINES[engine];
+  const requireRun = config.proof?.require_run !== false;
+  const pin = /** @type {Record<string, any> | null} */ (p.pin !== null && typeof p.pin === "object" ? p.pin : null);
+  // once Lean was asked, it says what the text means better than any marker can, whatever it answered
+  const moot = new Set(engine === "lean4" && pin !== null ? def?.meaning ?? [] : []);
+  const perFile = Array.isArray(p.files) && p.files.every((/** @type {any} */ f) => Array.isArray(f?.found)) ? /** @type {Array<{ found: string[], sha256: unknown }>} */ (p.files) : null;
+  const forbidden = !Array.isArray(p.forbidden) ? null : (perFile ? [...new Set(perFile.flatMap((f) => f.found.filter((m) => !waived(m, f.sha256))))].sort() : /** @type {string[]} */ (p.forbidden)).filter((m) => !moot.has(m));
+  const waivedCount = perFile ? perFile.reduce((n, f) => n + f.found.filter((m) => waived(m, f.sha256) && !moot.has(m)).length, 0) : 0;
+  const mootFound = perFile ? [...new Set(perFile.flatMap((f) => f.found.filter((m) => moot.has(m))))].sort() : [];
+  if (p.statement_sha256 !== (o.proof ? statementHash(o.proof.statement) : "")) return fail("the proof is about a different statement than the one in the contract");
+  if (o.proof && engine !== o.proof.engine) return fail(`proved with ${engine}, but the contract names ${o.proof.engine}`);
+  if (p.statement_found !== true) return fail(`the proof files do not declare the contract's statement: nothing ties this checker run to the claim${typeof p.statement_why === "string" ? ` (${p.statement_why})` : ""}`);
+  if (forbidden === null) return fail("the proof source was not scanned for unproven assumptions");
+  if (forbidden.length > 0) return fail(`the proof rests on ${forbidden.join(", ")}: that is a hole, not a proof`);
+  if (p.scan_list_sha256 !== scanListHash(engine, config.proof?.forbid?.[engine] ?? [], ENGINES)) return fail("scanned with another marker list than the one in force now (the built-in list or proof.forbid in config.json changed since): run the checker and record again");
+  if (def && !def.exit_means_proved && p.output_checked !== true) return fail(`for ${engine}, exit 0 does not mean proved, and this record did not read the checker's output: record it with --output-file and --expect or --expect-all`);
+  const changed = changedProofFile(p, files);
+  if (changed) return fail(`the proof file ${changed} changed or is gone since it was scanned: run the checker and record again`);
+  if (p.via === "run" && ranWhat(p) === null) return fail("the record does not say which command ran: run the checker with harness run --engine and record again");
+  if (p.via === "run" && def && checkerOf(def.checkers, ranWhat(p) ?? []) === "") return fail(`the command that ran (${(ranWhat(p) ?? []).join(" ")}) is not a checker of ${engine} under the settings in force (${def.checkers.join(", ") || "none named"})`);
+  // PF8 (VP-4): an exit code someone typed in is not a checker run
+  if (requireRun && p.via !== "run") return fail("the checker's exit code was typed in (record --format proof). proof.require_run is true (the default): a proof counts only when harness run --engine ran the checker. Run it that way, or a person sets proof.require_run to false in config.json, which every report then prints");
+  /** @type {string[]} */
+  let axiomsSeen = [];
+  let leanPart = "";
+  if (engine === "lean4") {
+    const accepted = Array.isArray(o.proof?.axioms) ? o.proof.axioms : [];
+    if (pin === null && requireRun) return fail("Lean was not asked what the theorem means (this record has no PF8 check: an older harness, or a record made without one): run harness run --engine lean4 again");
+    if (pin !== null) {
+      if (pin.ok !== true) return fail(`Lean's own check refused it: ${String(pin.why ?? "no reason recorded")}${pin.statement_type ? `. The contract's statement is ${String(pin.statement_type)}; the theorem Lean checked is ${String(pin.theorem_type)}` : ""}`);
+      if (pin.theorem !== o.proof?.theorem || pin.module !== o.proof?.module || JSON.stringify(pin.context) !== JSON.stringify(o.proof?.context)) return fail(`Lean was asked about ${String(pin.theorem)} in ${String(pin.module)} read with [${(Array.isArray(pin.context) ? pin.context : []).join(", ")}]; the contract now names ${o.proof?.theorem} in ${o.proof?.module} read with [${(o.proof?.context ?? []).join(", ")}]: run the checker again`);
+      const ctxChanged = changedProofFile({ files: pin.context_files }, files);
+      if (ctxChanged) return fail(`the context file ${ctxChanged} changed or is gone since Lean read it: run the checker again`);
+      axiomsSeen = Array.isArray(pin.axioms) ? pin.axioms.map(String) : [];
+      const extra = axiomsSeen.filter((a) => !LEAN_STANDARD_AXIOMS.includes(a) && !(accepted.includes(a) && a !== "sorryAx"));
+      if (extra.length) return fail(`Lean says the theorem rests on ${extra.join(", ")}: that is a hole, not a proof (a person may accept a named axiom by listing it under proof.axioms in the contract and signing again)`);
+      leanPart = `, Lean checked the meaning (${o.proof?.theorem} in ${o.proof?.module}, read with ${(o.proof?.context ?? []).length ? (o.proof?.context ?? []).join(", ") : "Lean's own library only"}; ${Number(pin.replayed ?? 0)} constant(s) checked again by the kernel), axioms ${axiomsSeen.join(", ") || "none"}${axiomsSeen.some((a) => accepted.includes(a)) ? ` (accepted by the signed contract: ${axiomsSeen.filter((a) => accepted.includes(a)).join(", ")})` : ""}${mootFound.length ? `; text markers made moot by that check: ${mootFound.join(", ")}` : ""}`;
+    } else {
+      const ax = axiomsOf(p);
+      if (ax.count > 1) return fail(`the output holds Lean's axioms line for the theorem ${ax.count} times: the proof can print such a line itself, so nobody can tell which one Lean printed`);
+      if (ax.extra.length) return fail(`Lean's #print axioms says the theorem rests on ${ax.extra.join(", ")}: that is a hole, not a proof`);
+      leanPart = `, Lean NOT asked what the theorem means (proof.require_run is false; text markers only)${ax.checked ? `, axioms ${ax.list.join(", ") || "none"} (from the output)` : ", axioms NOT checked (no #print axioms output)"}`;
+    }
+  }
+  return { status: "pass", detail: `${p.via === "run" ? `checker run by the harness (\`${(ranWhat(p) ?? []).join(" ")}\`)` : "checker exit code TYPED IN"}, exit 0, statement present, ${Number(p.scanned ?? 0) > 0 ? "scan clean" : "NO assumption scan exists for this engine"}${leanPart}${waivedCount ? `, ${waivedCount} marker(s) WAIVED by a person (see the notes)` : ""} (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` };
 }
 
 /**
@@ -420,25 +484,10 @@ export function decide(input) {
     }
     if (o.depth === "proven") {
       const p = /** @type {Record<string, unknown> | undefined} */ (j.last.proof);
-      const want = o.proof ? statementHash(o.proof.statement) : "";
       // PF5: markers a person waived for this exact file content do not count; a record without per-file findings is read whole
       const waived = (/** @type {string} */ m, /** @type {unknown} */ sha) => ledger.some((w) => w.kind === "waiver" && w.target === o.id && w.marker === m && w.sha256 === sha);
-      const perFile = p && Array.isArray(p.files) && p.files.every((/** @type {any} */ f) => Array.isArray(f?.found)) ? /** @type {Array<{ found: string[], sha256: unknown }>} */ (p.files) : null;
-      const forbidden = !p || !Array.isArray(p.forbidden) ? null : perFile ? [...new Set(perFile.flatMap((f) => f.found.filter((m) => !waived(m, f.sha256))))].sort() : p.forbidden;
-      const waivedCount = perFile ? perFile.reduce((n, f) => n + f.found.filter((m) => waived(m, f.sha256)).length, 0) : 0;
-      if (j.last.format !== "proof" || !p) put({ ...base, status: "fail", detail: "a proven obligation needs a proof record, not a test result" });
-      else if (p.statement_sha256 !== want) put({ ...base, status: "fail", detail: "the proof is about a different statement than the one in the contract" });
-      else if (o.proof && p.engine !== o.proof.engine) put({ ...base, status: "fail", detail: `proved with ${String(p.engine)}, but the contract names ${o.proof.engine}` });
-      else if (p.statement_found !== true) put({ ...base, status: "fail", detail: `the proof files do not declare the contract's statement: nothing ties this checker run to the claim${typeof p.statement_why === "string" ? ` (${p.statement_why})` : ""}` });
-      else if (forbidden === null) put({ ...base, status: "fail", detail: "the proof source was not scanned for unproven assumptions" });
-      else if (forbidden.length > 0) put({ ...base, status: "fail", detail: `the proof rests on ${forbidden.join(", ")}: that is a hole, not a proof` });
-      else if (p.scan_list_sha256 !== scanListHash(String(p.engine), config.proof?.forbid?.[String(p.engine)] ?? [], ENGINES)) put({ ...base, status: "fail", detail: "scanned with another marker list than the one in force now (the built-in list or proof.forbid in config.json changed since): run the checker and record again" });
-      else if (axiomsOf(p).extra.length) put({ ...base, status: "fail", detail: `Lean's #print axioms says the theorem rests on ${axiomsOf(p).extra.join(", ")}: that is a hole, not a proof` });
-      else if (ENGINES[String(p.engine)] && !ENGINES[String(p.engine)].exit_means_proved && p.output_checked !== true) put({ ...base, status: "fail", detail: `for ${String(p.engine)}, exit 0 does not mean proved, and this record did not read the checker's output: record it with --output-file and --expect or --expect-all` });
-      else if (changedProofFile(p, input.proofFiles)) put({ ...base, status: "fail", detail: `the proof file ${changedProofFile(p, input.proofFiles)} changed or is gone since it was scanned: run the checker and record again` });
-      else if (p.via === "run" && ranWhat(p) === null) put({ ...base, status: "fail", detail: "the record does not say which command ran: run the checker with harness run --engine and record again" });
-      else if (p.via === "run" && ENGINES[String(p.engine)] && checkerOf(ENGINES[String(p.engine)].checkers, ranWhat(p) ?? []) === "") put({ ...base, status: "fail", detail: `the command that ran (${(ranWhat(p) ?? []).join(" ")}) is not a checker of ${String(p.engine)} under the settings in force (${ENGINES[String(p.engine)].checkers.join(", ") || "none named"})` });
-      else put({ ...base, status: "pass", detail: `${p.via === "run" ? `checker run by the harness (\`${(ranWhat(p) ?? []).join(" ")}\`)` : "checker exit code TYPED IN"}, exit 0, statement present, ${Number(p.scanned ?? 0) > 0 ? "scan clean" : "NO assumption scan exists for this engine"}${p.engine === "lean4" ? (axiomsOf(p).checked ? `, axioms ${axiomsOf(p).list.join(", ") || "none"}` : ", axioms NOT checked (no #print axioms output)") : ""}${waivedCount ? `, ${waivedCount} marker(s) WAIVED by a person (see the notes)` : ""} (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` });
+      const v = j.last.format !== "proof" || !p ? { status: "fail", detail: "a proven obligation needs a proof record, not a test result" } : judgeProof(o, p, config, ENGINES, waived, input.proofFiles);
+      put({ ...base, .../** @type {{ status: "pass" | "fail", detail: string }} */ (v) });
       continue;
     }
     put({ ...base, status: "pass", detail: "pass" });
@@ -573,7 +622,7 @@ export function decide(input) {
   // CF3: an engine the settings declare is printed whole: its markers, its success line, what it proves
   const declared = Object.entries(config.proof?.engines ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k} (markers ${[...(v.forbid ?? []), ...(v.patterns ?? []).map((/** @type {[string, string]} */ x) => `${x[0]}=/${x[1]}/`)].join(", ")}; exit 0 means proved: ${v.exit_means_proved ? "yes" : `no, expect ${v.expect_all !== undefined ? `every line ${JSON.stringify(v.expect_all)}` : JSON.stringify(v.expect)}`}; bounded: ${v.bounded ? "yes" : "no"}; subjects ${(v.subjects ?? []).join("/")}; files ${(v.extensions ?? []).join(" ")}; checkers ${(Array.isArray(v.checkers) ? v.checkers : []).join(", ") || "none"})`).join("; ");
   const forbid = Object.entries(config.proof?.forbid ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}: ${v.join(", ")}`).join("; ");
-  notes.push(`Gate settings: reuse ${config.reuse.require} · fail-first ${config.calibration.fail_first} · mutation ${config.calibration.mutation.required ? "required" : "not required"}, min score ${config.calibration.mutation.min_score} · review ${config.review.required ? "required" : "not required"}, ${config.review.min_reviewers} reviewer(s), tau ${config.review.tau}, weights ${weights || "all 1"} · seeds for generated checks ${config.generated.require_seed ? "required" : "NOT required"} · uncited failures ${uncitedMode} · runs needed for service and product checks ${minRuns} · extra proof markers ${forbid || "none"} · declared proof engines ${declared || "none"} · checkers of engine other ${Array.isArray(config.proof?.other_checkers) && config.proof.other_checkers.length ? config.proof.other_checkers.join(", ") : "none"}.`);
+  notes.push(`Gate settings: reuse ${config.reuse.require} · fail-first ${config.calibration.fail_first} · mutation ${config.calibration.mutation.required ? "required" : "not required"}, min score ${config.calibration.mutation.min_score} · review ${config.review.required ? "required" : "not required"}, ${config.review.min_reviewers} reviewer(s), tau ${config.review.tau}, weights ${weights || "all 1"} · seeds for generated checks ${config.generated.require_seed ? "required" : "NOT required"} · uncited failures ${uncitedMode} · runs needed for service and product checks ${minRuns} · extra proof markers ${forbid || "none"} · declared proof engines ${declared || "none"} · typed-in proofs and Lean 4 without its own check ${config.proof?.require_run === false ? "ALLOWED (proof.require_run false)" : "refused (proof.require_run)"} · checkers of engine other ${Array.isArray(config.proof?.other_checkers) && config.proof.other_checkers.length ? config.proof.other_checkers.join(", ") : "none"}.`);
   if (onceOnly.length) notes.push(`Run once only: ${onceOnly.join(", ")}. One run cannot show a service or product check is deterministic; record a second run.`);
   const local = results.filter((r) => r.recorded_in_ci !== true).length;
   if (local > 0) notes.push(`${local} of ${results.length} result(s) at this revision were recorded outside CI: they are as trustworthy as whoever ran them. The gate that counts is the one CI runs from its own test run.`);
@@ -591,6 +640,16 @@ export function decide(input) {
   // PF2: an exit code someone typed in is never by itself a checker run; every report says which proofs rest on one
   const typed = [...status.values()].filter((s) => s.depth === "proven" && /TYPED IN/.test(s.detail)).map((s) => s.id);
   if (typed.length) notes.push(`Proof exit code typed in, not observed: ${typed.join(", ")}. \`record --format proof\` stores the number it is given, in CI or not; \`harness run --engine\` runs the checker and records what it did.`);
+  // PF8: relaxing proof.require_run is printed in every report
+  if (config.proof?.require_run === false) notes.push("proof.require_run is FALSE (relaxed by a person in config.json): a proof exit code typed in counts, and a Lean 4 proof counts without Lean's own check of what it means (text markers are then the only guard against a file that changes what the statement says).");
+  // PF8: what a Lean 4 statement means rests on its context modules; and every axiom a person accepted, in every report
+  for (const o of obligations.filter((x) => x.depth === "proven" && x.proof?.engine === "lean4")) {
+    const ctx = o.proof?.context ?? [];
+    const rec = /** @type {any} */ (results.filter((r) => r.target === o.id && r.format === "proof").pop()?.proof);
+    const files = Array.isArray(rec?.pin?.context_files) ? rec.pin.context_files.map((/** @type {any} */ f) => String(f.path)) : [];
+    notes.push(`${o.id} (lean4): the statement means what ${ctx.length ? `its context modules (${ctx.join(", ")}${files.length ? `; files a person must read in full: ${files.join(", ")}` : ""})` : "Lean's own library"} say${ctx.length ? "" : "s"}. Lean checks that the theorem has exactly that meaning; it cannot check that the words mean what the claim needs.`);
+    if (Array.isArray(o.proof?.axioms) && o.proof.axioms.length) notes.push(`${o.id} (lean4): axioms ACCEPTED by the signed contract, beyond the standard three: ${o.proof.axioms.join(", ")}.`);
+  }
   const engines = [...new Set(obligations.filter((o) => o.depth === "proven" && o.proof).map((o) => String(o.proof?.engine)))];
   for (const e of engines) if (ENGINES[e]) notes.push(`Proof engine ${e}: ${ENGINES[e].note}`);
   const candidates = contract.claims.filter((c) => c.status === "candidate").map((c) => c.id);

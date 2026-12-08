@@ -17,7 +17,9 @@ A proof is the strongest depth and the easiest to misread. Three questions decid
     "engine": "lean4",
     "subject": "model",
     "statement": "theorem no_overlap (s : Schedule) (h : Built s) : ∀ a b, a ∈ s → b ∈ s → a ≠ b → ¬ overlaps a b",
-    "bounds": "none",
+    "theorem": "Booking.no_overlap",
+    "module": "Proofs.NoOverlap",
+    "context": ["Proofs.Schedule"],
     "bridge": "C1.c"
   }
 }
@@ -30,11 +32,47 @@ A proof is the strongest depth and the easiest to misread. Three questions decid
    `relational`; a smoke test (`implicit`) or a recording is refused.
 3. `bounds`: required for a bounded engine (Kani: the unwind depth; TLA+: the model's constants and size; Bend:
    the domain checked). `harness check` refuses a Kani, TLA+ or Bend proof without one. The bound is signed with
-   the statement and printed in every pass.
+   the statement and printed in every pass. An unbounded engine (Lean 4, Verus, Dafny) needs none.
+4. Lean 4 only (see "What the harness asks Lean" below):
+   1. `theorem`: the theorem's full name, namespaces included.
+   2. `module`: the module that declares it (`Proofs.NoOverlap` for `Proofs/NoOverlap.lean`).
+   3. `context`: the modules the statement's words come from (`Schedule`, `Built`, `overlaps`). The statement is
+      read with these modules and nothing else. `[]` when it uses Lean's own words only. **A person reads these
+      modules in full**: they define what the statement means.
+   4. `axioms` (optional): axioms beyond `propext`, `Classical.choice` and `Quot.sound` that the person signing
+      accepts, by name. Every gate report lists them. `sorryAx` is refused.
 
 The signature covers the whole `proof` block. `harness sign` shows the person signing each proof's statement,
 engine, subject, bounds and bridge (a statement over 200 characters is cut and marked so), and `harness map` lists
 them in `MAP.md`. Read the statement there: a weakened statement is the one thing no checker can catch.
+
+## What the harness asks Lean (Lean 4)
+
+A Lean file can change what the statement's text means without touching the theorem's line: a `macro_rules` that
+rewrites `=`, a local instance that redefines `+`, a namespace with its own `Nat`, a `variable` that adds a
+hypothesis. Lean then accepts a proof of something else. Reading the text cannot catch this, so after the checker
+ran, `harness run --engine lean4` asks Lean itself, with the project's own Lean (through `lake`), on files it writes
+outside the checkout:
+
+1. `lake build <module> <context modules>`, so the compiled modules are the source as it is now.
+2. It compiles the contract's statement in a module that imports only the `context` modules.
+3. It runs a small Lean program, elaborated with Lean's own library only. The program loads the proof module, the
+   context modules and the statement as data, so no macro, printer, instance or `initialize` block of the project
+   runs. It prints one line, which must appear exactly once:
+   1. whether the theorem's type is the same expression as the statement's (not the same printed text: a printer the
+      project defines can make two different types print alike);
+   2. the theorem's axioms, as Lean collects them;
+   3. whether every constant the theorem rests on, outside Lean's own library, passes the kernel again. A module
+      built with `debug.skipKernelTC` or a `lakefile` option does not.
+
+The proof counts only when the theorem is a `theorem` in `module`, the types are the same, the kernel agrees, and
+every axiom beyond the standard three is listed in the signed contract. Otherwise the gate fails it and says why
+(both types are printed when they differ). If Lean cannot be run at all, `run` refuses and records nothing.
+
+`proof.require_run` in `.harness/config.json` is `true` by default. With it, a proof counts only when `harness run
+--engine` ran the checker, and a Lean 4 proof only with this check. A person can set it to `false` (where Lean is not
+installed, say). Then a typed-in exit code counts, a Lean 4 proof counts on the text scan alone, and every gate
+report and every `gate` run says so. `harness lock --check` shows the change.
 
 ## Recording
 
@@ -69,8 +107,9 @@ The command must also read every `--proof-file`. `run` refuses, and runs nothing
    `cargo verus ...`, `cargo kani ...` (or with `--manifest-path`). The record marks such a file `package`: a file the
    build does not import is not checked, so name the file when you can.
 
-A checker run you already have can be recorded with `record`. Its exit code is typed in, so every gate report
-lists that proof as "typed in, not observed", in CI or not:
+A checker run you already have can be recorded with `record`. Its exit code is typed in. It counts only when a
+person set `proof.require_run` to `false`, and every gate report then lists that proof as "typed in, not observed",
+in CI or not:
 
 ```bash
 lake env lean Proofs/NoOverlap.lean; harness record --format proof --target C1.p --engine lean4 --exit-code $? --proof-file Proofs/NoOverlap.lean
@@ -119,7 +158,7 @@ changed since it was scanned. The harness:
 
 | Engine | Subject it usually proves | Reported as an unproven assumption | Notes |
 |---|---|---|---|
-| Lean 4 | model | `sorry`, `admit`, `native_decide`, `decide +native`, `native := true`, `sorryAx`, `mkSorry`, any `axiom` or `unsafe` declaration, `implemented_by`, `ofReduceBool`, `ofReduceNat`, `reduceBool`, `trustCompiler`, `debug.skipKernelTC`, `include`, a `variable` with an instance binder `[...]` | `include` and instance binders add a hypothesis the theorem's text does not show. Also run `#print axioms <theorem>` and read the list. |
+| Lean 4 | model | `sorry`, `admit`, `native_decide`, `decide +native`, `native := true`, `sorryAx`, `mkSorry`, any `axiom` or `unsafe` declaration, `implemented_by`, `ofReduceBool`, `ofReduceNat`, `reduceBool`, `trustCompiler`, `debug.skipKernelTC`. Only when Lean was not asked (`proof.require_run` false): `include`, a `variable` with an instance binder `[...]`, `macro_rules`, `macro`, `syntax`, `notation`, `infix`/`prefix`/`postfix`, `elab`, `run_cmd`, `#eval`, `instance (priority`, `local instance`, `attribute [instance]`, `namespace`, `open`, `initialize` | The harness asks Lean what the theorem means (above). The second list only changes what the text means; once Lean was asked, it is moot. |
 | Verus | code (Rust) | `assume(...)`, `admit(...)`, `external_body`, `verifier::external`, `verifier(external...)` in any spelling, `verus_verify(external)`, `assume_specification`, `#[cfg(...)]` | SMT-backed: the solver is part of what you trust. In attribute mode an item without `#[verus_verify]` is not verified. |
 | Bend | model, bounded | nothing built in | No proof mode exists in public Bend: an exhaustive check over a finite domain. See "Bend" below. Add your own markers (below); until you do, the gate report says no assumption scan exists. |
 | Dafny | code or model | `assume`, `expect`, `{:axiom}`, `{:verify false}`, `{:extern}`, `{:only}`, a lemma, method, function or predicate with no body | SMT-backed. `expect` is an assumption for the verifier; `dafny verify` accepts a body-less lemma silently. |
@@ -189,39 +228,30 @@ TLC's, and nothing beyond it.
 
 ## Recipe: a Lean 4 project
 
-Run for real with Lean 4.15.0 and its Lake, on a project with no dependencies. Not run with Mathlib.
+Run for real with Lean 4.15.0 and its Lake, from an empty folder, on a project with no dependencies. Not run with
+Mathlib. It assumes the harness is set up (`harness init`, `02-the-run.md`) and the claim has a bridge
+(`01-layers.md`).
 
-1. Keep `lean-toolchain`, `lakefile.toml` (or `lakefile.lean`) and `lake-manifest.json` tracked in Git. They are
-   then part of the revision: changing the Lean version or a dependency makes old evidence stale.
-2. End the file that holds the contract's theorem with `#print axioms <theorem>`:
-
-   ```lean
-   theorem no_overlap (s : Schedule) (h : Built s) : ∀ a b, a ∈ s → b ∈ s → a ≠ b → ¬ overlaps a b := by
-     ...
-   #print axioms no_overlap
-   ```
-
-3. Build everything, with warnings as errors. Plain `lake build` exits 0 when a file uses `sorry` (it is only a
-   warning); `--wfail` makes it fail:
+1. Make the Lake package and keep `lean-toolchain`, `lakefile.toml` (or `lakefile.lean`) and `lake-manifest.json`
+   tracked in Git. They are then part of the revision: changing the Lean version or a dependency makes old evidence
+   stale. Keep `.lake/` ignored.
+2. Put the words of the statement in their own module, for example `Proofs/Schedule.lean`, and the proof in another,
+   `Proofs/NoOverlap.lean`, which imports the first.
+3. In the contract, name the theorem, its module and the context (above), and sign. Read the context modules
+   before you sign: they are what the statement means.
+4. Let the harness run the checker and ask Lean:
 
    ```bash
-   lake build --wfail
+   harness run --target C1.p --engine lean4 --proof-file Proofs/NoOverlap.lean -- lake build
    ```
 
-4. Let the harness check the file, naming it in the command so the record is tied to it:
+   `lake build` builds what the package's root module imports. The harness then builds the proof module and the
+   context modules itself, whatever the root imports, and asks Lean (above). It prints what Lean said.
+5. Then `harness gate`. A pass reads "Lean checked the meaning (...)". A theorem resting on `sorry` fails with
+   `sorryAx`; one whose file changes what the statement means fails with both types printed.
 
-   ```bash
-   harness run --target C1.p --engine lean4 --proof-file Proofs/NoOverlap.lean -- lake env lean Proofs/NoOverlap.lean
-   ```
-
-   The output holds Lean's `#print axioms` line. The harness reads it: the proof fails when the theorem depends on
-   anything beyond `propext`, `Classical.choice` and `Quot.sound`. That catches `sorryAx` and an `axiom` declared
-   in an imported file the scan never saw. Without that line the pass says "axioms NOT checked".
-5. Pass more files with repeated `--proof-file`, or a folder (`--proof-file Proofs`): a folder stands for its
-   `.lean` files at any depth that Git does not ignore (so `.lake/` is left out). Each must still be read by the
-   command; `lake build --wfail` as the command reaches every file of the package it builds.
-6. Recording a run you already have: `record --format proof ... --axioms-file lean.out`, where `lean.out` is what
-   `lake env lean` printed. The exit code is then typed in, and the report says so.
+These steps were walked from an empty folder with real Lean 4.15 in fix round E1. `lake build --wfail` is not needed
+for the gate: Lean's own check builds the proof module itself, whatever the build's root imports.
 
 ## Recipe: a Verus crate
 
@@ -298,8 +328,13 @@ the settings, so changing one shows.
 
 1. A checker accepting a proof says the proof is valid, not that the statement is the one you needed.
 2. The bridge is a test, not a proof: the code can drift from the model in ways the bridge does not sample.
-3. This harness records that a checker ran and what it printed. It does not re-check the proof.
-4. The statement tie and the scan read the source as text, with each engine's comment and string rules. They are
-   tripwires, not proofs of soundness: they catch the honest mistake and the lazy shortcut. They do not catch a
-   determined attempt, such as metaprogramming that builds `sorry` from pieces, or a macro defined in a file you
-   did not pass that throws a declaration away. Lean's `#print axioms` (below) closes part of that gap.
+3. For Lean 4, `proven` promises this: the theorem named in the contract, declared in the module named, has exactly
+   the type of the contract's statement read with the context modules only; Lean's kernel accepted it and accepted
+   again everything it rests on outside Lean's own library; it rests on no axiom beyond the standard three except
+   those the contract lists. It does not promise that the context modules define the words as the claim needs: a
+   person reads them in full (they could, for example, define `=` or `+` differently), and every gate report names
+   them. Code that runs when Lake configures the package (`lakefile.lean`) and Lean itself are trusted.
+4. For every other engine (Verus, Kani, Dafny, TLA+, Bend, SMT, declared engines, `other`), the harness asks the
+   checker nothing: it records that the checker ran and what it printed. The statement tie and the scan read the
+   source as text. They catch the honest mistake and the lazy shortcut, not a determined attempt (a macro that
+   changes what the statement means, metaprogramming that builds `sorry` from pieces). A person reads the proof file.

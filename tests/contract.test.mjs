@@ -43,7 +43,7 @@ test("V14: a signature block names its signer and carries a 64-character hash", 
 
 test("I3: the signature covers everything the gate enforces (hole dates, proof statements, depths, hard stops)", () => {
   const c = baseContract();
-  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "code", statement: "theorem t : P" } });
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "code", statement: "theorem t : P", theorem: "t", module: "Proofs.T", context: [] } });
   const s = signed(c);
   for (const edit of [
     (/** @type {any} */ x) => { x.claims[0].obligations[3].proof.statement = "theorem t : True"; },
@@ -94,9 +94,9 @@ test("V12-V13: a proof names engine, subject and statement; a model proof needs 
   assert.ok(laws(proven(undefined)).includes("V12"));
   assert.ok(laws(proven({ engine: "coqq", subject: "code", statement: "s" })).includes("V12"));
   assert.ok(laws(proven({ engine: "tla", subject: "code", statement: "s" })).includes("V12"), "a model checker proves a model");
-  assert.ok(laws(proven({ engine: "lean4", subject: "model", statement: "s" })).includes("V13"));
-  assert.ok(laws(proven({ engine: "lean4", subject: "model", statement: "s", bridge: "C1.h" })).includes("V13"), "a hole is not a bridge");
-  assert.deepEqual(laws(proven({ engine: "lean4", subject: "model", statement: "s", bridge: "C1.b" })), []);
+  assert.ok(laws(proven({ engine: "lean4", subject: "model", statement: "theorem s : P", theorem: "s", module: "Proofs.S", context: [] })).includes("V13"));
+  assert.ok(laws(proven({ engine: "lean4", subject: "model", statement: "theorem s : P", theorem: "s", module: "Proofs.S", context: [], bridge: "C1.h" })).includes("V13"), "a hole is not a bridge");
+  assert.deepEqual(laws(proven({ engine: "lean4", subject: "model", statement: "theorem s : P", theorem: "s", module: "Proofs.S", context: [], bridge: "C1.b" })), []);
   assert.deepEqual(laws(proven({ engine: "verus", subject: "code", statement: "s" })), []);
   assert.ok(laws(mutated((c) => { c.claims[0].obligations[0].proof = { engine: "lean4", subject: "code", statement: "s" }; })).includes("V12"), "proof only on a proven obligation");
 });

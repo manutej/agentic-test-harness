@@ -34,7 +34,9 @@ const CONTRACT_KEYS = ["format", "story", "claims", "signature"];
 const STORY_KEYS = ["id", "title", "as", "want", "so", "acceptance"];
 const CLAIM_KEYS = ["id", "statement", "quality", "status", "hard_stop", "obligations"];
 const OBLIGATION_KEYS = ["id", "scope", "depth", "oracle", "approved_by", "uses", "novel", "proof", "judge", "reason", "owner", "expires", "note"];
-const PROOF_KEYS = ["engine", "subject", "statement", "bounds", "bridge"];
+const PROOF_KEYS = ["engine", "subject", "statement", "bounds", "bridge", "theorem", "module", "context", "axioms"];
+/** PF8: a Lean name the harness passes to Lean: dotted plain identifiers, no «» escapes. */
+const LEAN_NAME = /^[\p{L}_][\p{L}\p{N}_'!?]*(?:\.[\p{L}_][\p{L}\p{N}_'!?]*)*$/u;
 /** V16: the depths each depth-specific field belongs to. Fields not listed (id, scope, depth, uses, novel, note) belong everywhere. */
 const FIELD_DEPTHS = /** @type {Record<string, string[]>} */ ({
   oracle: ["example", "generated", "proven"], approved_by: ["example", "generated", "proven"], proof: ["proven"],
@@ -184,6 +186,19 @@ export function validateContract(doc, engines = ENGINES) {
         const allowed = typeof p.engine === "string" && Object.hasOwn(engines, p.engine) ? engines[p.engine].subjects : undefined;
         if (allowed && typeof p.subject === "string" && !allowed.includes(p.subject)) out.push({ law: "V12", where: `${oat}.proof.subject`, message: `engine ${p.engine} is declared to prove the ${allowed.join(" or the ")}, not the ${p.subject}` });
         if (p.engine === "tla" && p.subject !== "model") out.push({ law: "V12", where: `${oat}.proof.subject`, message: "a model checker proves a model, not the code" });
+        // PF8 (VP-1): for Lean 4 the harness asks Lean what the theorem means, so the contract names it, its module and the modules its words come from
+        if (p.engine === "lean4") {
+          const name = (/** @type {unknown} */ x) => typeof x === "string" && LEAN_NAME.test(x);
+          if (!name(p.theorem)) out.push({ law: "PF8", where: `${oat}.proof.theorem`, message: 'a Lean 4 proof names its theorem by its full name, namespaces included ("Booking.no_overlap"; plain identifiers, no «»). Add it and sign again' });
+          if (!name(p.module)) out.push({ law: "PF8", where: `${oat}.proof.module`, message: 'a Lean 4 proof names the module that declares the theorem ("Proofs.NoOverlap" for Proofs/NoOverlap.lean). Add it and sign again' });
+          if (!(Array.isArray(p.context) && p.context.every(name) && new Set(p.context).size === p.context.length)) out.push({ law: "PF8", where: `${oat}.proof.context`, message: 'a Lean 4 proof lists the modules its statement\'s words come from, the only ones the statement is read with (["Proofs.Defs"]; [] when it uses Lean\'s own words only). A person reads them: they define what the statement means. Add it and sign again' });
+          else if (p.context.includes(p.module)) out.push({ law: "PF8", where: `${oat}.proof.context`, message: "the proof module cannot be context: whatever it declares would then define what the statement means" });
+          if (p.axioms !== undefined && !(Array.isArray(p.axioms) && p.axioms.every(name))) out.push({ law: "PF8", where: `${oat}.proof.axioms`, message: "axioms lists the names of axioms, beyond propext, Classical.choice and Quot.sound, that the person signing accepts" });
+          else if (Array.isArray(p.axioms) && p.axioms.some((a) => a === "sorryAx")) out.push({ law: "PF8", where: `${oat}.proof.axioms`, message: "sorryAx cannot be accepted: it is the axiom behind sorry" });
+          const said = /^\s*(?:theorem|lemma)\s+([^\s(:{[⦃]+(?:\{[^}\s]*\})?)/u.exec(String(p.statement ?? ""));
+          const given = said ? said[1].split(".{")[0] : "";
+          if (name(p.theorem) && !(given !== "" && (p.theorem === given || String(p.theorem).endsWith(`.${given}`)))) out.push({ law: "PF8", where: `${oat}.proof.statement`, message: `a Lean 4 statement begins with theorem <name>, and that name is the end of the theorem's full name (${p.theorem})` });
+        } else for (const k of ["theorem", "module", "context", "axioms"]) if (p[k] !== undefined) out.push({ law: "PF8", where: `${oat}.proof.${k}`, message: `${k} is for Lean 4 proofs only: the harness asks no other checker what a theorem means` });
         if (p.subject === "model") {
           const bridge = typeof p.bridge === "string" ? p.bridge : "";
           const target = obs.find((x) => x.id === bridge);
