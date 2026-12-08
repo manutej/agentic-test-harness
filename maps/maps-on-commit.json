@@ -13,10 +13,13 @@
     },
     {
       "file": "tools/hooks/prepare-commit-msg"
+    },
+    {
+      "file": "tools/hooks/pre-merge-commit"
     }
   ],
   "seen": {
-    "digest": "e84a344fc4557636",
+    "digest": "5ab075410057c84f",
     "by": "Claude Opus builder (not yet read by a person)"
   },
   "start": "edit",
@@ -31,7 +34,7 @@
       "name": "check",
       "label": "Check the maps",
       "who": "tools",
-      "does": "The pre-commit hook runs maps check on a copy of what is staged: the nine laws, and each map's digest against its text.",
+      "does": "The pre-commit hook (pre-merge-commit for a clean merge) runs maps check on a copy of what is staged: the laws and every digest.",
       "gate": true,
       "passes": [
         "maps_hold"

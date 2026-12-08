@@ -1,0 +1,4 @@
+#!/bin/sh
+# Maps protocol (VB-12): Git runs pre-merge-commit, not pre-commit, for a merge that needs no conflict resolution.
+# The same check applies to what the merge commits.
+exec "$(dirname "$0")/pre-commit" "$@"

@@ -427,6 +427,14 @@ test("X4 (VA-10, VA-17, VA-18): the documents promise what the gate does about o
   assert.match(read("skills", "test-harness", "references", "12-javascript.md"), /\[HTTP1\.1\] keep-alive/);
 });
 
+test("X4 (VB-12): no page says CI checks the maps on every push while ci.yml runs on push only for main", () => {
+  const ci = read(".github", "workflows", "ci.yml");
+  const filtered = /push:\s*\n\s*branches:/.test(ci);
+  for (const f of [["README.md"], ["docs", "MAPS.md"], ["docs", "maps.html"], ["tools", "docs", "maps-page.mjs"]]) {
+    if (filtered) assert.doesNotMatch(read(...f), /on every push(?! to main)/, f.join("/"));
+  }
+});
+
 const CHROME = findChrome();
 test("X4 (R-12): in the showcase every case and control is reachable by keyboard; arrows move between cases and steps without dropping focus or scrolling the page", { skip: !CHROME ? "no Chrome on this machine (set CHROME_BIN): the keyboard was not checked" : !(/** @type {any} */ (globalThis).WebSocket) ? "this Node has no WebSocket (Node 22 or later): the keyboard was not checked" : false }, async () => {
   const b = await openPage(join(REPO, "docs", "index.html"));

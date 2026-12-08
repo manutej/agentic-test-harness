@@ -4,7 +4,7 @@ If it has steps, it has a map. If it changed, so did the map.
 
 A diagram is a claim about the code. Drawn by hand, it is true on the day it is drawn and nobody knows for how long
 after. So this repository treats a diagram the way the harness treats a test: it is written as data, generated from
-that data, bound to the exact text it describes, and checked in CI on every push (and by a commit hook, once installed).
+that data, bound to the exact text it describes, and checked in CI on every pull request and every push to main (and by a commit hook, once installed).
 
 Walk the maps in [`maps.html`](maps.html). The drawings are in [`assets/maps/`](assets/maps/), the blocks to paste
 into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps/).
@@ -19,7 +19,8 @@ into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps
 3. **A map names the text it describes and carries its digest.** `covers` lists files, or one section of a file.
 4. **Nine laws are checked**: eight on every map, one (MP9) on the repository. They are listed below.
 5. **On every commit, the hook checks first.** It checks what is staged, and refuses the commit while a map
-   disagrees with its source. The hooks are opt-in (`npm run hooks`, once per clone) and `--no-verify` skips them.
+   disagrees with its source; a merge that needs no conflict resolution is checked the same way (`pre-merge-commit`).
+   The hooks are opt-in (`npm run hooks`, once per clone) and `--no-verify` skips them.
 6. **Re-read, then edit or confirm.** Whoever re-reads the map puts their name on it.
 7. **CI repeats it** on a clean checkout. That is the check that counts. The job summary shows the drawing of every
    map the change touches, lists any exemption added or removed, and says so when it cannot tell what changed.
@@ -102,7 +103,7 @@ After any of them: `npm run docs`, then commit again.
 ## Use it in another repository
 
 The protocol does not depend on the harness. A test copies exactly these files into a fresh repository, makes one
-map pass there and commits through both hooks.
+map pass there and commits through the hooks.
 
 1. Copy `tools/maps.mjs`, `tools/docs/map-walk.mjs` and `tools/hooks/` (keep the hooks executable).
 2. To draw, copy `tools/docs/map-draw.mjs`, `tools/docs/draw.mjs` and `tools/docs/wordmark.mjs` too.
@@ -113,9 +114,110 @@ map pass there and commits through both hooks.
      "exempt": [{ "file": ".github/workflows/lint.yml", "reason": "One step, no branch: nothing to walk." }] }
    ```
    `key` lists patterns (`*` stays inside one folder); every file Git lists that matches one needs a map or an
-   exemption. An exemption names a file that exists and matches a key pattern, with a reason of 12 characters or more.
-4. Write one `maps/<name>.json`, as above.
-5. `git config core.hooksPath tools/hooks`.
+   exemption. An exemption names a file that exists and matches a key pattern, with a reason of 12 characters or more:
+   here `.github/workflows/lint.yml` must exist; leave `exempt` empty (`[]`) if it does not.
+4. Write one complete map, `maps/release.json`. This one watches the section `## Steps` of `RELEASE.md` (write that
+   file first: a title, then `## Steps` with the steps). Copy it as it is, then change it to say what your file says:
+   ```json
+   {
+     "format": "ath-map/v1",
+     "name": "release",
+     "kind": "workflow",
+     "title": "Release",
+     "question": "How does a release go out?",
+     "covers": [
+       {
+         "file": "RELEASE.md",
+         "section": "## Steps"
+       }
+     ],
+     "seen": {
+       "digest": "",
+       "by": ""
+     },
+     "start": "work",
+     "nodes": [
+       {
+         "name": "work",
+         "label": "Work",
+         "who": "agent",
+         "does": "Do the work."
+       },
+       {
+         "name": "ask",
+         "label": "Ask",
+         "who": "person",
+         "does": "A person decides.",
+         "gate": true,
+         "passes": [
+           "approved"
+         ]
+       },
+       {
+         "name": "write",
+         "label": "Write",
+         "who": "tools",
+         "does": "Write it down.",
+         "effect": true
+       }
+     ],
+     "edges": [
+       {
+         "from": "work",
+         "to": "ask",
+         "when": "always"
+       },
+       {
+         "from": "ask",
+         "to": "write",
+         "when": "approved"
+       },
+       {
+         "from": "ask",
+         "to": "work",
+         "when": "rejected"
+       },
+       {
+         "from": "ask",
+         "to": "END",
+         "when": "waiting",
+         "stop": "awaiting_human"
+       },
+       {
+         "from": "write",
+         "to": "END",
+         "when": "always",
+         "stop": "done_written"
+       }
+     ],
+     "walks": [
+       {
+         "name": "yes",
+         "takes": [
+           "approved"
+         ],
+         "ends": "done_written"
+       },
+       {
+         "name": "no, then yes",
+         "takes": [
+           "rejected",
+           "approved"
+         ],
+         "ends": "done_written"
+       },
+       {
+         "name": "nobody",
+         "takes": [
+           "waiting"
+         ],
+         "ends": "awaiting_human"
+       }
+     ]
+   }
+   ```
+5. `git config core.hooksPath tools/hooks`. The hooks check every commit, and `pre-merge-commit` every merge that
+   needs no conflict resolution (Git runs that hook, not `pre-commit`, for such a merge).
 6. `node tools/maps.mjs confirm <name> --by "your name"`, then `node tools/maps.mjs draw` writes
    `docs/assets/maps/<name>.svg`.
 
@@ -136,6 +238,9 @@ docs build. There, `pre-commit` checks the maps only.
 2. Confirming is a statement by the person named. Nothing proves they read it.
 3. A map covers the text its author chose. A step that lives in another file is not watched.
 4. MP6 knows a side effect only where the author marked it `effect`. In `the-loop`, `sign` and `run` write files and
-   are not marked, because a person signs and the run only appends evidence.
-5. The five maps here were written and confirmed by the agent that built them. A person should read each one and
+   are not marked, because a person signs and the run only appends evidence. `ci-gate` and `gate-decision` mark no
+   effect and no gate: their report is written whatever the verdict.
+6. The hook copies what is staged with `git checkout-index`, which applies smudge filters. In a Git LFS repository
+   that may fetch LFS objects on each commit (read, not run here).
+7. The five maps here were written and confirmed by the agent that built them. A person should read each one and
    confirm it under their own name.

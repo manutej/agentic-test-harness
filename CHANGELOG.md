@@ -93,6 +93,9 @@ an older revision no longer strands the ledger (VA-5).
   or kept case fails with "exit code TYPED IN" (it committed before). A typed fail still fails. What to do: record
   with `harness run --target <id> -- <command>`, which runs the command; or a person sets `evidence.require_run` to
   false, which every report then prints with the targets typed in. The shipped CI templates never typed an exit code.
+- Maps hooks (fix round E2, VB-12): new `tools/hooks/pre-merge-commit` runs the same check for a merge that needs no
+  conflict resolution (Git runs no `pre-commit` then). Repositories that copied `tools/hooks/` copy it too. MAPS.md's
+  recipe now shows a complete map; the pages say CI checks on every pull request and every push to main.
 - **format** maps (fix round E2, VB-5, VB-6, VB-7, law MP1): a condition is one lowercase word; a gate that passes on
   `always` or on every line is refused; `covers` paths are normalised and must stay inside the repository; `gate`,
   `effect` and `repeatable` are booleans. `ci-gate` and `gate-decision` no longer mark a gate or an effect. A map in

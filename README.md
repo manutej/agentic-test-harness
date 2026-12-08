@@ -201,7 +201,7 @@ The starter pack has 36 items. Every relation has a worked example in Python and
 
 If it has steps, it has a map. Each drawing below is generated from a JSON file in [`maps/`](maps/), names the text
 it describes, and fails `node tools/maps.mjs check` once that text changes until somebody reads the map again: in the
-commit hook if you installed it, and in CI on every push. Walk them step by
+commit hook if you installed it, and in CI on every pull request and every push to main. Walk them step by
 step in [`docs/maps.html`](docs/maps.html); the protocol is [`docs/MAPS.md`](docs/MAPS.md).
 
 1. Every key skill, workflow and pipeline has a map.
@@ -277,7 +277,8 @@ step in [`docs/maps.html`](docs/maps.html); the protocol is [`docs/MAPS.md`](doc
 
 Run `npm run hooks` once per clone. A commit is then refused while what it stages makes a map disagree with the text
 it describes, and each commit names the maps it touches ([`docs/MAPS.md`](docs/MAPS.md)). The hooks are opt-in and
-`--no-verify` skips them; CI runs the same check on every push, and that is the one that counts.
+`--no-verify` skips them; CI runs the same check on every pull request and every push to main, and that is the one
+that counts.
 
 ```bash
 npm ci

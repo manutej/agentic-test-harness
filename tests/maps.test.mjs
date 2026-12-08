@@ -334,9 +334,13 @@ test("MP8 on commit (R-3, R-10, W-6): the files the recipe names run the protoco
   for (const h of readdirSync(join(root, "tools", "hooks"))) chmodSync(join(root, "tools", "hooks", h), 0o755);
   mkdirSync(join(root, "maps"));
   writeFileSync(join(root, "RELEASE.md"), "# Release\n\n## Steps\n\n1. work\n2. ask\n\n## Notes\n");
-  writeFileSync(join(root, "maps", "index.json"), JSON.stringify({ format: "ath-maps/v1", key: ["RELEASE.md"], exempt: [] }));
-  const m = sound(); m.name = "release"; m.covers = [{ file: "RELEASE.md", section: "## Steps" }];
-  writeFileSync(join(root, "maps", "release.json"), JSON.stringify(m));
+  // VB-12: the index and the map are the JSON blocks of MAPS.md, copied as they are; the exempt file exists
+  const blocks = [...recipe.slice(recipe.indexOf("## Use it in another repository")).matchAll(/```json\n([\s\S]*?)\n {3}```/g)].map((x) => x[1]);
+  assert.equal(blocks.length >= 2, true, "MAPS.md shows the index and one complete map");
+  mkdirSync(join(root, ".github", "workflows"), { recursive: true });
+  writeFileSync(join(root, ".github", "workflows", "lint.yml"), "name: lint\n");
+  writeFileSync(join(root, "maps", "index.json"), blocks[0] + "\n");
+  writeFileSync(join(root, "maps", "release.json"), blocks[1] + "\n");
   assert.equal(maps(["confirm", "release", "--by", "a reader"]).status, 0);
   assert.equal(maps(["check"]).status, 0, maps(["check"]).stderr);
   const draw = maps(["draw"]);
@@ -361,6 +365,19 @@ test("MP8 on commit (R-3, R-10, W-6): the files the recipe names run the protoco
   writeFileSync(join(root, "RELEASE.md"), read2(root, "RELEASE.md").replace("2. ask", "2. sign it yourself"));
   const clean = git(["commit", "-q", "-m", "notes"]);
   assert.equal(clean.status, 0, clean.stderr);
+  // VB-12: a merge that needs no conflict resolution runs pre-merge-commit, which checks what the merge commits
+  git(["checkout", "-q", "-B", "side"]);
+  writeFileSync(join(root, "RELEASE.md"), read2(root, "RELEASE.md").replace("2. ask", "2. sign it yourself"));
+  git(["add", "RELEASE.md"]);
+  assert.equal(git(["commit", "-q", "--no-verify", "-m", "break on a branch, hook skipped"]).status, 0);
+  git(["checkout", "-q", "main"]);
+  writeFileSync(join(root, "OTHER.md"), "other\n");
+  git(["add", "OTHER.md"]);
+  git(["commit", "-q", "--no-verify", "-m", "other"]);
+  const merge = git(["merge", "--no-ff", "-q", "-m", "merge side", "side"]);
+  assert.notEqual(merge.status, 0, "the merge is refused");
+  assert.match(merge.stderr, /release: MP8 RELEASE\.md changed/);
+  git(["merge", "--abort"]);
 });
 
 test("MP8 in CI (R-4): the summary says it could not tell when the base commit is all zeros, empty or not in the clone, and it lists every exemption a change adds or removes", () => {

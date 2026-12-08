@@ -29,7 +29,7 @@ export const PROTOCOL = [
   ["The drawing is made from the map, never by hand", "<code>npm run docs</code> draws every map as an SVG for the README, as a walkable block for a page, and rewrites the README section. A test fails while any of them is older than its map."],
   ["A map names the text it describes, and carries its digest", "<code>covers</code> lists files, or one section of a file. When that text changes, the digest no longer matches and the check fails until somebody re-reads the map."],
   [`${Words(LAWS.length)} laws are checked`, `${Words(LAWS.length - 1)} on every map, one on the repository. Every step has a way out. Every way back carries a condition. A person step has a line for nobody answering. Nothing with a side effect comes before a gate lets the run through. The walks take every line.`],
-  ["On every commit, the hook checks first", "<code>npm run hooks</code> installs two hooks, once per clone; until then, and with <code>--no-verify</code>, nothing runs. The first checks what is staged and refuses the commit while a map disagrees with its source or a drawing is stale. The second adds a <code>Maps:</code> line naming the maps the commit touches."],
+  ["On every commit, the hook checks first", "<code>npm run hooks</code> installs three hooks, once per clone; until then, and with <code>--no-verify</code>, nothing runs. <code>pre-commit</code> checks what is staged and refuses the commit while a map disagrees with its source or a drawing is stale; <code>pre-merge-commit</code> does the same for a merge that needs no conflict resolution. <code>prepare-commit-msg</code> adds a <code>Maps:</code> line naming the maps the commit touches."],
   ["Re-read, then edit or confirm", "If the source still does what the map says: <code>node tools/maps.mjs confirm &lt;name&gt; --by \"you\"</code>. If a step or a line changed: edit the map, then confirm. Either way your name goes on it."],
   ["CI repeats it, and shows the reviewer the drawings", "The same check runs on a clean checkout, and that is the check that counts. The job summary shows the drawing of every map the change touches, lists any exemption added or removed, and says so when it cannot tell what the change touches."],
 ];
@@ -48,7 +48,7 @@ export function mapsPage(g) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agentic Test Harness Maps</title>
-<meta name="claude:search" content="The maps of the Agentic Test Harness: one diagram for every key skill, workflow and pipeline in the repository, each drawn from a JSON file and kept true by a check that CI runs on every push (and a commit hook, where installed). Pick a walk and step through a map to see which line is taken and where the run stops. The page also lists the ${words(PROTOCOL.length)} steps of the protocol and the ${words(LAWS.length)} laws the maps must hold. Drawn as blueprint sheets with numbered steps down the page.">
+<meta name="claude:search" content="The maps of the Agentic Test Harness: one diagram for every key skill, workflow and pipeline in the repository, each drawn from a JSON file and kept true by a check that CI runs on every pull request and every push to main (and a commit hook, where installed). Pick a walk and step through a map to see which line is taken and where the run stops. The page also lists the ${words(PROTOCOL.length)} steps of the protocol and the ${words(LAWS.length)} laws the maps must hold. Drawn as blueprint sheets with numbered steps down the page.">
 <meta name="description" content="Every key skill, workflow and pipeline of the Agentic Test Harness as a walkable diagram, with the protocol that checks each diagram against its source.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -67,7 +67,7 @@ ${drawingCss(TOKENS, PAGE_FONTS)}
 
 <header class="top">
   <div>
-    <p class="eyebrow">Maps · v${g.version} · drawn from data, checked in CI on every push</p>
+    <p class="eyebrow">Maps · v${g.version} · drawn from data, checked in CI on every pull request</p>
     <h1>Maps</h1>
     <p class="sub">If it has steps, it has a map. If it changed, so did the map.</p>
     <p class="lead">One diagram for every key skill, workflow and pipeline in this repository. Each is drawn from a small JSON file, names the text it describes, and fails a check the moment that text changes without the map being read again. Pick a walk beside any map and step through it.</p>
@@ -75,7 +75,7 @@ ${drawingCss(TOKENS, PAGE_FONTS)}
   <dl class="tb" aria-label="Title block">
     <div><dt>Maps</dt><dd><b>${g.maps.length}</b>${g.maps.map((m) => m.kind).filter((k, i, a) => a.indexOf(k) === i).join(", ")}</dd></div>
     <div><dt>Walks</dt><dd><b>${g.maps.reduce((n, m) => n + m.walks.length, 0)}</b>taking every line</dd></div>
-    <div><dt>Laws</dt><dd><b>${LAWS.length}</b>checked by CI on every push</dd></div>
+    <div><dt>Laws</dt><dd><b>${LAWS.length}</b>checked by CI on every pull request</dd></div>
     <div><dt>Drawn by hand</dt><dd><b>0</b><code>npm run docs</code> draws them</dd></div>
   </dl>
 </header>
@@ -115,7 +115,7 @@ ${g.maps.map((m, i) => `<section class="plate" id="${m.name}" aria-labelledby="$
 <footer class="imprint">
   <div>${markSvg(true, "mark-foot").replace('class="dw"', 'class="dw" width="72" height="72"')}</div>
   <div><h3>Drawn from</h3><ul>${g.maps.map((m) => `<li><code>maps/${m.name}.json</code></li>`).join("")}<li>Rebuilt by <code>npm run docs</code>; checked by <code>node tools/maps.mjs check</code>.</li></ul></div>
-  <div><h3>What this does not show</h3><ul><li>A matching digest means the source has not changed since someone read the map. It does not mean the map is right.</li><li>Confirming is a statement by the person named. Nothing proves they read it.</li><li>A map covers the text its author chose. A step that lives elsewhere is not watched.</li></ul></div>
+  <div><h3>What this does not show</h3><ul><li>A matching digest means the source has not changed since someone read the map. It does not mean the map is right.</li><li>Confirming is a statement by the person named. Nothing proves they read it.</li><li>A map covers the text its author chose. A step that lives elsewhere is not watched.</li><li>MP6 knows a side effect only where the author marked it <code>effect</code>. In <code>the-loop</code>, <code>sign</code> and <code>run</code> write files and are not marked; <code>ci-gate</code> and <code>gate-decision</code> mark none, because their report is written whatever the verdict.</li></ul></div>
 </footer>
 </main>
 <script>
@@ -153,7 +153,7 @@ export function readmeSection(maps) {
 
 If it has steps, it has a map. Each drawing below is generated from a JSON file in [\`maps/\`](maps/), names the text
 it describes, and fails \`node tools/maps.mjs check\` once that text changes until somebody reads the map again: in the
-commit hook if you installed it, and in CI on every push. Walk them step by
+commit hook if you installed it, and in CI on every pull request and every push to main. Walk them step by
 step in [\`docs/maps.html\`](docs/maps.html); the protocol is [\`docs/MAPS.md\`](docs/MAPS.md).
 
 ${PROTOCOL.map(([t], i) => `${i + 1}. ${t}.`).join("\n")}
