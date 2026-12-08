@@ -15,7 +15,7 @@ import { hashOf, sha256 } from "./lib/canon.mjs";
 import { appendChain, containsHead, headOf, readChain, verifyChain } from "./lib/chain.mjs";
 import { KEPT_KEY, checkSignature, citationHint, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
 import { decide, flakyCases } from "./lib/gate.mjs";
-import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanProof, verdictOf } from "./lib/ledger.mjs";
+import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanListHash, scanProof, verdictOf } from "./lib/ledger.mjs";
 import { tieStatement } from "./lib/proof.mjs";
 import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib/packs.mjs";
 import { renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
@@ -212,6 +212,8 @@ function loadConfig(root) {
   if (c.review.weights === null || typeof c.review.weights !== "object" || Object.values(c.review.weights).some((w) => typeof w !== "number" || w < 0)) bad.push("config.review.weights must map lens names to non-negative numbers");
   const forbid = c.proof?.forbid;
   if (forbid === null || typeof forbid !== "object" || Array.isArray(forbid) || Object.values(forbid).some((v) => !Array.isArray(v) || v.some((t) => typeof t !== "string" || t.length < 2))) bad.push("config.proof.forbid must map an engine name to a list of strings of 2 or more characters");
+  // CF2 (P-6): a misspelt engine (lean for lean4) would add markers to nothing, silently
+  else for (const k of Object.keys(forbid)) if (!Object.hasOwn(ENGINES, k)) bad.push(`config.proof.forbid.${k}: ${k} is not an engine. Engines: ${Object.keys(ENGINES).join(", ")}`);
   if (bad.length) throw new Refusal(bad);
   return c;
 }
@@ -605,6 +607,7 @@ function cmdInit(root, flags) {
 /** @param {string} root */
 function cmdCheck(root) {
   const contract = loadContract(root);
+  loadConfig(root); // CF1, CF2: the settings are checked too, so a misspelt key is found before the gate runs
   const obs = obligationsOf(contract);
   const sig = checkSignature(contract);
   const { packs, errors } = loadPacks(packRoots(root));
@@ -735,7 +738,7 @@ function proofOf(root, contract, target, engine, files, via, check) {
   if (forbidden.length) say(`Note: the proof source contains ${forbidden.join(", ")}: that is an unproven assumption. The gate will fail this obligation.`);
   if (engine !== o.proof.engine) say(`Note: the contract names ${o.proof.engine} for ${target}, not ${engine}. The gate will fail this obligation.`);
   if (via === "typed") say("Note: the exit code was typed in, not observed. Every gate report lists this proof as typed in; `harness run --engine` runs the checker and records what it did.");
-  return { engine, via, statement_sha256: claimed, statement_found: found, ...(found ? {} : { statement_why: tie.why }), scanned, forbidden, files: files.map((f) => ({ path: f.path, sha256: f.sha256 })), output_checked, ...(output_checked ? { expect: { line: check.expect, all: check.expectAll }, output_sha256: sha256(check.out ?? "") } : {}) };
+  return { engine, via, statement_sha256: claimed, statement_found: found, ...(found ? {} : { statement_why: tie.why }), scanned, scan_list_sha256: scanListHash(engine, extra), forbidden, files: files.map((f) => ({ path: f.path, sha256: f.sha256 })), output_checked, ...(output_checked ? { expect: { line: check.expect, all: check.expectAll }, output_sha256: sha256(check.out ?? "") } : {}) };
 }
 
 /**

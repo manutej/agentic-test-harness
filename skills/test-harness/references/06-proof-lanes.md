@@ -108,6 +108,11 @@ A team can add markers per engine in `.harness/config.json`; the built-in list c
 { "format": "ath-config/v1", "proof": { "forbid": { "bend": ["TODO", "@axiom"] } } }
 ```
 
+Each key must be an engine: `harness check` refuses `lean` (for `lean4`). Every gate report prints these markers.
+A proof record remembers which marker list it was scanned with. When the list changes (a team marker added, or a
+newer harness with more built-in markers), the gate fails the proof with "scanned with another marker list" until
+the checker is run and recorded again.
+
 The scan is a text search. It catches the honest mistake and the lazy shortcut. It does not catch a determined
 attempt to hide an assumption, and it can flag the word inside a comment. Treat a clean scan as necessary, not
 sufficient.

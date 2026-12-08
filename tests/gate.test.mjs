@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { canon } from "../skills/test-harness/scripts/lib/canon.mjs";
 import { statementHash } from "../skills/test-harness/scripts/lib/contract.mjs";
+import { scanListHash } from "../skills/test-harness/scripts/lib/ledger.mjs";
 import { decide, hasFlakeEvidence } from "../skills/test-harness/scripts/lib/gate.mjs";
 import { REV, baseContract, chainOf, gateInput, greenLedger, lenient, result, rng, shuffled, signed, strict } from "./helpers.mjs";
 
@@ -221,7 +222,8 @@ function proven(proof, contractEdit) {
   const rec = result("C1.p", "pass", { format: "proof", proof });
   return decide(gateInput({ contract: signed(c), bodies: [...greenLedger(), rec] }));
 }
-const goodProof = { engine: "lean4", statement_sha256: statementHash("theorem no_overlap : P"), statement_found: true, forbidden: [] };
+// a complete proof record part; scan_list_sha256 (PF4) says which marker list it was scanned with
+const goodProof = { engine: "lean4", statement_sha256: statementHash("theorem no_overlap : P"), statement_found: true, forbidden: [], scan_list_sha256: scanListHash("lean4") };
 
 test("proof: accepted only when it is a proof record, of the contract's statement, by the named engine, with a clean scan", () => {
   assert.equal(proven(goodProof).decision, "commit");

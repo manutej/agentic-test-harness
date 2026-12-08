@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { commandReads, outputProves } from "../skills/test-harness/scripts/harness.mjs";
 import { tieStatement } from "../skills/test-harness/scripts/lib/proof.mjs";
-import { scanProof, statementInSources } from "../skills/test-harness/scripts/lib/ledger.mjs";
+import { scanListHash, scanProof, statementInSources } from "../skills/test-harness/scripts/lib/ledger.mjs";
 import { HERE, REV, baseContract, cli, gateInput, greenLedger, signed, tmp, writeContract } from "./helpers.mjs";
 import { decide } from "../skills/test-harness/scripts/lib/gate.mjs";
 import { statementHash, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
@@ -191,7 +191,7 @@ test("PF3: where exit 0 does not mean proved (engine other, here z3 4.x for real
 test("PF3: the gate fails a proof whose engine needs its output read when the record did not read it (an older or hand-made record)", () => {
   const c = baseContract();
   c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "other", subject: "code", statement: "(assert false)" } });
-  const proof = { engine: "other", via: "run", statement_sha256: statementHash("(assert false)"), statement_found: true, scanned: 0, forbidden: [], files: [] };
+  const proof = { engine: "other", via: "run", statement_sha256: statementHash("(assert false)"), statement_found: true, scanned: 0, forbidden: [], files: [], scan_list_sha256: scanListHash("other") };
   /** @param {Record<string, unknown>} p */
   const status = (p) => decide(gateInput({ contract: signed(c), bodies: [...greenLedger(), { kind: "result", rev: REV, target: "C1.p", verdict: "pass", format: "proof", proof: p }] })).obligations.find((o) => o.id === "C1.p");
   assert.equal(status(proof)?.status, "fail");
@@ -212,4 +212,25 @@ test("V12 (P-5): a bounded engine (Kani, TLA+, Bend) needs its bound in the cont
   assert.equal(issues({ engine: "bend", subject: "model", statement: "def check", bridge: "C1.b" }).length, 1);
   assert.deepEqual(issues({ engine: "kani", subject: "code", statement: "fn check()", bounds: "unwind 9" }), []);
   assert.deepEqual(issues({ engine: "lean4", subject: "code", statement: "theorem t : P" }), []);
+});
+
+test("CF2, PF4 (P-6): a marker list for an engine that does not exist is refused; a marker added after recording fails the gate until the proof is recorded again", () => {
+  const root = proofProject();
+  const cfg = (/** @type {any} */ forbid) => writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { forbid } }));
+  cfg({ lean: ["#exit"] });
+  const typo = cli(root, ["check"]);
+  assert.equal(typo.code, 3);
+  assert.match(typo.err, /proof\.forbid\.lean: lean is not an engine/);
+  cfg({});
+  const f = putFile(root, "Proofs/A.lean", "theorem add_zero' (n : Nat) : n + 0 = n := by simp -- TODO tidy\n");
+  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", f]).code, 0);
+  assert.equal(gateOn(root).status, "pass");
+  cfg({ lean4: ["TODO"] });
+  const after = gateOn(root);
+  assert.equal(after.status, "fail", "scanned before the marker existed");
+  assert.match(after.detail, /another marker list/);
+  assert.match(after.notes, /extra proof markers lean4: TODO/, "the settings line prints the team's markers (W-5)");
+  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", f]).code, 0);
+  assert.match(gateOn(root).detail, /^/);
+  assert.equal(gateOn(root).status, "fail", "recorded again, the new marker is found");
 });

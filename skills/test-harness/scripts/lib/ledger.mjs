@@ -217,6 +217,21 @@ export function scanProof(engine, text, extra = []) {
   return found;
 }
 
+/** PF4: the version of the scanning rules; it changes whenever the way the scan reads a source changes. */
+export const SCAN_RULES = "scan/2";
+
+/**
+ * PF4: a fingerprint of everything the scan looked for: the rules' version, the built-in markers and the team's
+ * own. A record made with another list was not scanned for what is forbidden now.
+ * @param {string} engine
+ * @param {string[]} [extra]
+ * @returns {string}
+ */
+export function scanListHash(engine, extra = []) {
+  const policy = ENGINES[engine] ?? ENGINES.other;
+  return sha256(JSON.stringify([SCAN_RULES, engine, [...policy.forbid].sort(), policy.patterns, [...new Set(extra)].sort()]));
+}
+
 /**
  * EV9, PF1: a proof record is tied to its statement only if the statement is a declaration the checker elaborates
  * in one of the proof files (see tieStatement in proof.mjs). White space is free; nothing else is forgiven.

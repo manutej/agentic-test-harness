@@ -30,7 +30,7 @@ Harness                                   global laws G1-G7
 │   ├── chain                             CH1-CH8
 │   ├── report readers                    JU1-JU11, EV3-EV5, EV7, EV10
 │   ├── verdict                           EV1-EV2
-│   ├── proof lane                        EV6, EV9, PF1-PF3
+│   ├── proof lane                        EV6, EV9, PF1-PF4
 │   ├── retraction                        RT1-RT3
 │   └── revision                          EV8
 ├── Gate                                  the pure decision (holds G1-G7)
@@ -42,7 +42,7 @@ Harness                                   global laws G1-G7
 ├── Reuse                                 PK1-PK9
 ├── Export (to tnh)                       TN1-TN4
 └── Command line                          X1-X15, LK1-LK2, and the interface laws I1-I5
-    └── settings (config.json)            CF1
+    └── settings (config.json)            CF1-CF2
 ```
 
 ## Global laws
@@ -137,6 +137,7 @@ Harness                                   global laws G1-G7
 | PF1 | The statement tie is a declaration the checker elaborates, not a substring: comments, strings, Lean syntax quotations and dead code (after Lean's `#exit`, outside a TLA+ module) do not count; the declaration starts its line (attributes and modifiers apart) and is followed by its proof or body (Lean `:=`, `where`, `\|`; Rust and Dafny `{`; TLA+ the end of the definition), so `… ∨ True` or one more `ensures` does not tie; a Verus item is inside `verus! { }` or marked `#[verus_verify]`; a Kani function carries `#[kani::proof]`; a TLA+ definition is listed under `INVARIANT` or `PROPERTY` in a `.cfg` passed as a proof file, outside comments; an unterminated comment or string makes nothing in the file count. Lean `include` and instance-implicit `variable [..]` (which add a hypothesis the text does not show) and Rust `#[cfg(..)]` (other than `cfg(kani)`) are reported by the scan. Lean cases run on real Lean 4.15; Verus, Kani, Dafny, TLA+ from their documentation and source. | example | `tests/proofs.test.mjs` |
 | PF2 | A proof record is tied to the files the checker read: every proof file is inside the repository and not ignored by Git, and the gate reads each again (a file changed or gone since its scan fails the proof). `run --engine` runs the checker and records a proof only when the command reads each file (an argument, a folder it names, or the Lake package or Cargo crate that `lake build`, `cargo verus` or `cargo kani` builds; nothing else). An exit code typed into `record --format proof` is marked typed in, in the pass detail and in a note of every gate report, in CI or not. | example | `tests/proofs.test.mjs` |
 | PF3 | Where an engine's exit code does not mean proved (`other`, `bend`: z3 exits 0 when it prints `sat`), a passing proof record needs the checker's output and the line that says proved; `record` and `run --engine` refuse without it, and the gate fails a record that did not read it. For a proof, `--expect` is a whole line of the output, never a piece of one; `--expect-all` needs every non-blank line to be that line (SMT: every `check-sat` is `unsat`). Real z3 4.x output. | example | `tests/proofs.test.mjs` |
+| PF4 | A proof record carries the fingerprint of the marker list it was scanned with (the scan rules' version, the built-in markers and the team's `proof.forbid`); when the list in force differs, the gate fails the proof until it is recorded again. The team's markers are printed in every gate report's settings line. | example | `tests/proofs.test.mjs` |
 | RT1 | Retracting a record is a person's act: refused without a terminal, and named in every report at its revision. | example | `tests/cli.test.mjs` |
 | RT2 | A failing result of a hard-stop obligation cannot be retracted: the CLI refuses it and the gate refuses a ledger that does. A person re-signs the contract instead. | example | `tests/gate.test.mjs` |
 | RT3 | A retraction can itself be retracted; the record it named then counts again. | example | `tests/gate.test.mjs` |
@@ -206,6 +207,7 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 | X14 | A record is marked as made in CI when a host's own variable says so (GitHub Actions, GitLab, Jenkins, Azure Pipelines, CircleCI, Buildkite, TeamCity, Bitbucket) or `CI` is true in any letter case or 1; the record keeps the variable (`ci_env`). | example | `tests/cli.test.mjs` |
 | X15 | On Windows, `run` starts the command through cmd.exe as one command line with every argument quoted and every special character escaped (twice for a `.cmd`/`.bat` shim found on `PATH`), so an argument with a space or a `%` stays one argument, unexpanded; elsewhere no shell is used. Checked by the command line it builds, not run on Windows. | example | `tests/cli.test.mjs` |
 | CF1 | Settings are a closed tree: an unknown or misspelt key, a section that is not an object, or a `null` value is refused and named, never replaced by a default. The schema closes the same sections. | example | `tests/cli.test.mjs` |
+| CF2 | `proof.forbid` names engines only: a key that is not an engine (`lean` for `lean4`) is refused, by `check` as well as by every command that reads the settings. | example | `tests/proofs.test.mjs` |
 | LK1 | Once a lock exists, every append moves its anchor: removing records afterwards leaves the lock pointing at a record that is gone. | example | `tests/cli.test.mjs` |
 
 ## Maps

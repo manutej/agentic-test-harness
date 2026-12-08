@@ -14,7 +14,7 @@
  *   G7 order            the order of unrelated ledger records never changes the decision
  */
 import { checkSignature, contractHash, needsEvidence, obligationsOf, statementHash } from "./contract.mjs";
-import { mutationScore } from "./ledger.mjs";
+import { mutationScore, scanListHash } from "./ledger.mjs";
 import { DEPTHS, ENGINES, EXIT, SCOPES } from "./taxonomy.mjs";
 
 /** @typedef {import("./types.mjs").Contract} Contract */
@@ -407,6 +407,7 @@ export function decide(input) {
       else if (p.statement_found !== true) put({ ...base, status: "fail", detail: `the proof files do not declare the contract's statement: nothing ties this checker run to the claim${typeof p.statement_why === "string" ? ` (${p.statement_why})` : ""}` });
       else if (forbidden === null) put({ ...base, status: "fail", detail: "the proof source was not scanned for unproven assumptions" });
       else if (forbidden.length > 0) put({ ...base, status: "fail", detail: `the proof rests on ${forbidden.join(", ")}: that is a hole, not a proof` });
+      else if (p.scan_list_sha256 !== scanListHash(String(p.engine), config.proof?.forbid?.[String(p.engine)] ?? [])) put({ ...base, status: "fail", detail: "scanned with another marker list than the one in force now (the built-in list or proof.forbid in config.json changed since): run the checker and record again" });
       else if (ENGINES[String(p.engine)] && !ENGINES[String(p.engine)].exit_means_proved && p.output_checked !== true) put({ ...base, status: "fail", detail: `for ${String(p.engine)}, exit 0 does not mean proved, and this record did not read the checker's output: record it with --output-file and --expect or --expect-all` });
       else if (changedProofFile(p, input.proofFiles)) put({ ...base, status: "fail", detail: `the proof file ${changedProofFile(p, input.proofFiles)} changed or is gone since it was scanned: run the checker and record again` });
       else put({ ...base, status: "pass", detail: `${p.via === "run" ? "checker run by the harness" : "checker exit code TYPED IN"}, exit 0, statement present, ${Number(p.scanned ?? 0) > 0 ? "scan clean" : "NO assumption scan exists for this engine"} (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` });
