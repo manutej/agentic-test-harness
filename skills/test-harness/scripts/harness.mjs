@@ -841,6 +841,11 @@ function cmdRun(root, flags, rest) {
   if (verdict === "pass" && expect !== undefined && !out.includes(expect)) verdict = "fail";
   const runRev = revDetailOf(root, flags);
   const rec = put(root, { kind: "result", rev: runRev.rev, rev_tops: runRev.tops ?? undefined, target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: verdict === "error" ? 1 : 0, skipped: 0 }, format: "exit", tool: { name: rest[0], version: "", command: rest.join(" ") }, exit_code: r.status ?? -1, output_sha256: sha256(out), duration_ms: Date.now() - started, seed: opt(flags, "seed") ?? "", author: opt(flags, "author") ?? "" });
+  // X12: a failing check's own output (its counterexample, its seed) is the most useful thing it printed: show its end
+  if (verdict !== "pass") {
+    const lines = out.replace(/\s+$/, "").split(/\r?\n/);
+    if (lines.length > 0 && lines.join("") !== "") say(`--- last ${Math.min(40, lines.length)} line(s) of the output of ${rest[0]} ---`, ...lines.slice(-40), "---");
+  }
   say(`${target}  ${verdict.toUpperCase()}  exit ${r.status ?? "none"}  ${rec.id.slice(0, 12)}`);
   return EXIT.commit;
 }
@@ -1117,7 +1122,7 @@ Evidence (nothing is run unless you use \`run\`)
   record --format failfirst --target <id> --base-rev REV --file <xml>
   record --format judgement --target <id> --verdict pass|fail --by WHO        (a person, at a terminal)
   record --format retract --id <ledger id> --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
-  run --target <id> [--expect TEXT] [--timeout-ms N] -- <command ...>
+  run --target <id> [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] -- <command ...>
 
 Rails
   keep add --title T [--target <id>] [--origin <ledger id>]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO

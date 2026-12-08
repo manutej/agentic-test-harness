@@ -136,7 +136,8 @@ A failing test that cites no obligation gates nothing. The command names such te
 Other ways to record:
 
 ```bash
-# any command: its exit code becomes the verdict (a timeout is "unknown", which is not a pass)
+# any command: its exit code becomes the verdict (a timeout is "unknown", which is not a pass);
+# when it does not pass, the end of its output is printed. A generated check gives its seed with --seed.
 harness run --target C3.a --expect "0 errors" --timeout-ms 600000 -- mypy src/
 
 # a result you already have

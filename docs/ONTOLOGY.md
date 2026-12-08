@@ -41,7 +41,7 @@ Harness                                   global laws G1-G7
 │   └── quarantine                        Q1-Q3
 ├── Reuse                                 PK1-PK9
 ├── Export (to tnh)                       TN1-TN4
-└── Command line                          X1-X11, LK1-LK2, and the interface laws I1-I5
+└── Command line                          X1-X12, LK1-LK2, and the interface laws I1-I5
     └── settings (config.json)            CF1
 ```
 
@@ -198,6 +198,7 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 | X10 | From any folder inside the project, a command finds it by walking up to the nearest `.harness/`, never past the top of the Git repository. `init` creates the harness at the top of the repository, wherever it is typed (`--here`: in this folder), and recognises the test files of the common runners, skipping virtualenvs and vendored code. For each ecosystem it detects it prints how that runner writes JUnit XML and how a test cites there (`tests/readers.test.mjs` holds the recipe table). | example | `tests/cli.test.mjs` |
 | LK2 | The lock covers `quarantine.json`: `quarantine add` and `lift` move it; any other edit is refused by the gate and is drift for `lock --check`. | example | `tests/cli.test.mjs` |
 | X11 | `--rev unversioned` is refused inside Git: it would switch the gate to judging the latest run only. | example | `tests/cli.test.mjs` |
+| X12 | `run` prints the last 40 lines of a command's output when it does not pass (the counterexample is not lost), and `help` names every option `run` reads. | example | `tests/cli.test.mjs` |
 | CF1 | Settings are a closed tree: an unknown or misspelt key, a section that is not an object, or a `null` value is refused and named, never replaced by a default. The schema closes the same sections. | example | `tests/cli.test.mjs` |
 | LK1 | Once a lock exists, every append moves its anchor: removing records afterwards leaves the lock pointing at a record that is gone. | example | `tests/cli.test.mjs` |
 

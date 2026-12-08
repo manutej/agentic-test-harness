@@ -573,7 +573,7 @@ Evidence (nothing is run unless you use `run`)
   record --format failfirst --target &lt;id&gt; --base-rev REV --file &lt;xml&gt;
   record --format judgement --target &lt;id&gt; --verdict pass|fail --by WHO        (a person, at a terminal)
   record --format retract --id &lt;ledger id&gt; --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
-  run --target &lt;id&gt; [--expect TEXT] [--timeout-ms N] -- &lt;command ...&gt;
+  run --target &lt;id&gt; [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] -- &lt;command ...&gt;
 
 Rails
   keep add --title T [--target &lt;id&gt;] [--origin &lt;ledger id&gt;]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO

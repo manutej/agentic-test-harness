@@ -850,3 +850,17 @@ test("X10: init puts the harness at the top of the repository from any folder, s
   assert.match(some.out, /Python/);
   assert.match(some.out, /Java/);
 });
+
+test("X12: run prints the end of a failing command's output, and help names every option run reads (W-4)", () => {
+  const root = project();
+  const r = cli(root, ["run", "--target", "C1.a", "--", process.execPath, "-e", "console.log('COUNTEREXAMPLE x=3'); process.exit(1)"]);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out + r.err, /COUNTEREXAMPLE x=3/);
+  assert.match(r.out, /C1\.a\s+FAIL/);
+  const ok = cli(root, ["run", "--target", "C2.a", "--", process.execPath, "-e", "console.log('QUIET-WHEN-GREEN')"]);
+  assert.doesNotMatch(ok.out + ok.err, /QUIET-WHEN-GREEN/, "a passing command's output is not repeated");
+  const help = cli(root, ["help"]).out.split("\n").find((l) => l.trim().startsWith("run --target")) ?? "";
+  const src = readFileSync(CLI, "utf8");
+  const body = src.slice(src.indexOf("function cmdRun("), src.indexOf("function cmdKeep("));
+  for (const m of body.matchAll(/opt\(flags, "([a-z-]+)"\)|req\(flags, "([a-z-]+)"\)/g)) assert.ok(help.includes(`--${m[1] ?? m[2]}`), `--${m[1] ?? m[2]} in: ${help}`);
+});

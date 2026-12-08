@@ -41,6 +41,10 @@ Maven keeps old reports, and the harness refuses a report it already recorded fo
    empty directory instead of recording a pass.
 3. Add `target/`, `build/` and `.jqwik-database` to `.gitignore`.
 
+No build tool yet? Run each check as a program and record its exit code with `harness run`, giving the seed a
+generated check used: `harness run --target C1.a --seed 20261207 -- java -cp out C1aCheck 20261207`. When the check
+fails, `run` prints the end of its output, so the counterexample is not lost.
+
 ## Generated depth with jqwik
 
 ```java

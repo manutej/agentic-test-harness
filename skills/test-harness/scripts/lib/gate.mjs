@@ -372,7 +372,7 @@ export function decide(input) {
     }
     if ((o.scope === "service" || o.scope === "product") && runs === 1) onceOnly.push(o.id);
     if (o.depth === "generated" && config.generated.require_seed && !(typeof j.last.seed === "string" && j.last.seed !== "")) {
-      put({ ...base, status: "fail", detail: "no seed recorded: a generated check must be replayable" });
+      put({ ...base, status: "fail", detail: "no seed recorded: a generated check must be replayable. Record it with --seed <n> (record --format junit, or run)" });
       continue;
     }
     if (o.depth === "proven") {
