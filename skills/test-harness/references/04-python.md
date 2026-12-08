@@ -33,7 +33,8 @@ harness record --format junit --file reports/pytest.xml --seed 20261207 --tool p
    recorded seed fails the gate, because nobody could replay it.
 2. Add `reports/`, `.hypothesis/`, `.pytest_cache/` and `__pycache__/` to `.gitignore`. Ignored files do not change
    the revision; untracked ones do.
-3. Skipped and `xfail` tests are not passes. An obligation whose only case was skipped fails.
+3. Skipped and `xfail` tests are not passes. A skipped case makes its whole obligation fail, even when its other
+   cases pass (a `skipif` on one platform included). Cite an obligation only in cases that run where CI runs.
 
 ## Generated depth with Hypothesis
 

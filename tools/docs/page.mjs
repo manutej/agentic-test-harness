@@ -66,7 +66,7 @@ export const LOOP = [
 ];
 
 const REFUSALS = [
-  ["Zero tests ran, every test was skipped, or the report could not be read completely", "refused or rejected", "in"],
+  ["Zero tests ran, a test an obligation cites was skipped, or the report could not be read completely", "refused or rejected", "in"],
   ["Green results recorded for different code", "rejected", "no"],
   ["Yesterday's report file recorded again after the code changed", "refused", "in"],
   ["Editing the contract after it was signed: dropping a claim, lowering a depth, extending a hole", "invalid", "in"],

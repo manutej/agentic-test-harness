@@ -76,6 +76,14 @@ test("X4 (C11): the contract schema carries the rules the validator holds: no bl
   assert.ok(JSON.stringify(c.$defs.obligation.properties.proof.allOf).includes('"required":["bridge"]'), "V13");
 });
 
+test("X4 (X-6): the documentation says a skipped case fails its obligation, not only an all-skipped one", () => {
+  for (const f of [["skills", "test-harness", "references", "04-python.md"], ["README.md"]]) {
+    const t = read(...f);
+    assert.doesNotMatch(t, /only case was skipped|every test was skipped/, f.join("/"));
+  }
+  assert.match(read("skills", "test-harness", "references", "04-python.md"), /A skipped case makes its whole obligation fail/);
+});
+
 test("CF1, X4: the settings schema closes every section the loader closes, and opens only the two maps", () => {
   const s = json("skills", "test-harness", "schemas", "config.schema.json");
   /** @param {any} node @param {any} shape @param {string} where */

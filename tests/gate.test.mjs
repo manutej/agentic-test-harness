@@ -510,3 +510,10 @@ test("G5, G6 (W-7): a retired kept case stays in the report, with who retired it
   assert.match(md, /retired: K1 touching slots \(by Dana: feature removed\)/);
   assert.ok(r.notes.some((n) => n.includes("K1") && n.includes("Dana") && n.includes("feature removed")));
 });
+
+test("G3 (X-6): one skipped case among passing ones fails its obligation (decision 2: any skip rejects)", () => {
+  const mixed = result("C2.a", "skipped", { counts: { total: 3, pass: 2, fail: 0, error: 0, skipped: 1 }, cases: [{ name: "a", status: "pass" }, { name: "b", status: "pass" }, { name: "c", status: "skipped" }] });
+  const r = decide(gateInput({ bodies: [...greenLedger().slice(0, 2), mixed] }));
+  assert.equal(r.decision, "reject");
+  assert.match(ob(r, "C2.a")?.detail ?? "", /skipped is not a pass \(0 failed, 0 errored, 1 skipped of 3\)/);
+});
