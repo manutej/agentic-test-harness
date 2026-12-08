@@ -150,6 +150,7 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | C13 | Nine behaviours had no law | P3 | fixed: laws GD1, EC1, MU1, FF1, UC1 pin what was by design; X11 changes one (`--rev unversioned` refused inside Git); flake evidence is in Q2, latest judgement in PJ1, retraction in RT1-RT3 |
 | C14 | Smaller issues: hard-stop quarantine accepted by the CLI; a failing judgement misreported; self-review missed "Alice"/"alice"; lens ids not namespaced; decision not tied to exit in the schema; proof fields missing from the record schema | P3 | fixed except item 4. Deferred: namespacing lenses and weights as `<pack>/<item>` changes recorded reviews and every config's `weights`; it needs a decision on migrating them |
 | X-12 | A path holding a line break moved the revision on `git add` | P3 | fixed (EV8: its blob id is computed as git computes it) |
+| X-13 | In a submodule, ignored build output moved the revision and an untracked source did not | P3 | fixed (EV8: a checked-out submodule counts by its own content, read with its own ignore rules) |
 
 ## What no reviewer could check
 

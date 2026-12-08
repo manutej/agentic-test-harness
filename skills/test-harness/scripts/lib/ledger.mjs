@@ -10,7 +10,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, readdirSync, readlinkSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { sha256 } from "./canon.mjs";
 import { citations, citationForms } from "./contract.mjs";
@@ -257,12 +257,23 @@ export function revisionOf(cwd) {
   const state = new Map();
   /** @type {string[]} */
   const links = [];
+  /** @type {string[]} */
+  const submodules = [];
   for (const e of run(["ls-files", "-s", "-z", ...scope]).split("\0")) {
     const tab = e.indexOf("\t");
     if (tab < 0) continue;
     const [mode, id] = e.slice(0, tab).split(" ");
     state.set(e.slice(tab + 1), id);
     if (mode === "120000") links.push(e.slice(tab + 1));
+    if (mode === "160000") submodules.push(e.slice(tab + 1));
+  }
+  // X-13: a checked-out submodule counts by its own content, read the way this function reads the top level:
+  // its ignored files stay out, its untracked sources count (git's own diff does not report those)
+  for (const p of submodules) {
+    const abs = join(top, p);
+    const own = git(["rev-parse", "--show-toplevel"], abs);
+    if (own.status !== 0 || own.stdout.trim() === "" || realpathSync(own.stdout.trim()) !== realpathSync(abs)) continue; // not checked out: its commit id stands
+    state.set(p, `sub:${revisionOf(abs).rev}`);
   }
   const changed = run(["diff-files", "--name-only", "-z", ...scope]).split("\0");
   const others = run(["ls-files", "--others", "--exclude-standard", "-z", ...scope]).split("\0");
@@ -274,7 +285,8 @@ export function revisionOf(cwd) {
   }).join("\n"));
   /** @type {string[]} */
   const plain = [];
-  for (const p of new Set([...changed, ...others, ...hidden, ...links].filter(Boolean))) {
+  const subs = new Set(submodules);
+  for (const p of new Set([...changed, ...others, ...hidden, ...links].filter((x) => x && !subs.has(x)))) {
     const abs = join(top, p);
     /** @type {import("node:fs").Stats} */
     let st;

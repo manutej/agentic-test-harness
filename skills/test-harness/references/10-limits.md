@@ -27,8 +27,9 @@ Stated plainly, so nobody discovers them in production.
    written into the repository after recording makes the evidence stale: ignore build and report folders. And the
    other way round, what Git ignores is outside the evidence: a file matched by `.gitignore` or
    `.git/info/exclude`, and the target of a symbolic link that points outside the repository, can change without
-   the revision moving. Files marked skip-worktree or assume-unchanged are hashed anyway. CI on a clean checkout is
-   the real defence.
+   the revision moving. Files marked skip-worktree or assume-unchanged are hashed anyway. A checked-out submodule
+   counts by its own content, read with its own ignore rules; one that is not checked out counts by its commit id.
+   CI on a clean checkout is the real defence.
 9. **Outside Git there is no revision.** The latest recorded run of each check is the one judged, and the report
    says the evidence is not bound to the code.
 

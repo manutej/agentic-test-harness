@@ -162,6 +162,31 @@ test("EV8 (X-12): a file whose name holds a line break keeps its revision when i
   assert.notEqual(currentRev(dir), before, "an edit still moves it");
 });
 
+test("EV8 (X-13): in a submodule, ignored build output leaves the revision alone and an untracked source moves it", () => {
+  const sub = tmp();
+  const dir = tmp();
+  const g = (/** @type {string} */ cwd, /** @type {string[]} */ a) => execFileSync("git", ["-c", "protocol.file.allow=always", ...a], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  for (const d of [sub, dir]) { g(d, ["init", "-q", "-b", "main"]); g(d, ["config", "user.email", "t@example.invalid"]); g(d, ["config", "user.name", "t"]); }
+  writeFileSync(join(sub, "lib.c"), "int f(void) { return 1; }\n");
+  writeFileSync(join(sub, ".gitignore"), "build/\n");
+  g(sub, ["add", "."]); g(sub, ["commit", "-q", "-m", "sub"]);
+  writeFileSync(join(dir, "app.py"), "x = 1\n");
+  g(dir, ["add", "."]); g(dir, ["commit", "-q", "-m", "init"]);
+  g(dir, ["submodule", "add", "-q", sub, "vendor/lib"]); g(dir, ["commit", "-q", "-m", "add sub"]);
+  const lib = join(dir, "vendor", "lib");
+  const clean = currentRev(dir);
+  mkdirSync(join(lib, "build"));
+  writeFileSync(join(lib, "build", "out.o"), "obj 1");
+  assert.equal(currentRev(dir), clean, "ignored output in a clean submodule");
+  writeFileSync(join(lib, "lib.c"), "int f(void) { return 2; }\n");
+  const edited = currentRev(dir);
+  assert.notEqual(edited, clean, "a tracked edit in the submodule");
+  writeFileSync(join(lib, "build", "out.o"), "obj 2");
+  assert.equal(currentRev(dir), edited, "ignored output in an edited submodule");
+  writeFileSync(join(lib, "notes.c"), "/* new */\n");
+  assert.notEqual(currentRev(dir), edited, "an untracked source in the submodule");
+});
+
 test("EV7: pytest parametrize ids in brackets are not citations; a retired kept key is dropped quietly", () => {
   const xml = '<testsuite><testcase classname="t" name="test_C1_a__request[HTTP1.1]"/><testcase classname="t" name="test_C1_b__x[V2.0-True]"/><testcase classname="t" name="[K9] old kept case"/><testcase classname="t" name="test_K9__old_kept_case"/></testsuite>';
   const g = groupJUnit(xml, { known, retired: new Set(["K9"]) });
