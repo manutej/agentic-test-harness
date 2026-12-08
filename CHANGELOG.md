@@ -4,6 +4,14 @@
 
 Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **format**.
 
+- **format** maps (this repository's tooling): a gate step lists `passes`, the conditions of its lines that let the
+  run through (MP1, MP6); `covers` must be non-empty and outside `maps/`; `title`, `question` and every `label` must
+  be set; only the exact word `always` means always. `maps/index.json` keys add `.yaml` and `Jenkinsfile`.
+- Maps: a watched section ignores `#` lines in code blocks and HTML comments, and a heading found twice is refused
+  (MP8); MP9 fails outside Git; the pre-commit hook checks what is staged; `touched` says when it cannot tell, and
+  lists exemption changes; `node tools/maps.mjs draw`; the protocol copies into another repository (`PORTABLE`).
+- Showcase: recorded with relative paths, so a recording is reproducible and the test compares it byte for byte;
+  keyboard access to every case and step. `harness help` lists `rev` and says what `--root` defaults to.
 - `config.json`: an unknown or misspelt key, a section that is not an object, or a `null` value is now refused (CF1).
   A config the old version read may now be refused: the message names the key.
 - **format** `quarantine.json`: each entry now carries `added` (the day), `via` (`terminal` or `no-terminal`) and
