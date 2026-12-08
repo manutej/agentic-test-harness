@@ -21,7 +21,8 @@ costs almost nothing, the engineering is in making it reliable. How each idea la
 cases replayed from real runs of the CLI (ship a story, a planted bug, an agent cutting corners, a codebase with no
 tests, a browser story, a backend form check, a proof), and a switchboard that says what the harness does itself
 and what it leaves to your tools. [`docs/guide.html`](docs/guide.html) is the illustrated field guide. Open either
-file in a browser; the `docs/` folder is a ready static site.
+file in a browser; the `docs/` folder is a ready static site. The pages load their fonts from Google Fonts and fall
+back to system fonts without a network; nothing else is fetched.
 
 ## Who decides
 
@@ -112,6 +113,8 @@ mvn -q clean test                                                        # void 
 harness record --format junit --file target/surefire-reports --seed 20261207 --author "who wrote the checks"
 
 harness gate                         # 7. exit 0 commit · 2 reject · 3 invalid input · 5 halt; report in .harness/GATE.md
+harness lock                         #    anchor the contract, settings and kept cases; commit .harness/lock.json
+                                     #    (the CI templates run `harness lock --check`, which refuses until a lock exists)
 harness keep add --title "..."       # 8. a confirmed bug becomes a kept (regression) case
 harness capture --kind lesson ...    # 9. what you learned becomes a reusable pack item
 ```

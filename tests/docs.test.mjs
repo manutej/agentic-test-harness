@@ -3,13 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { normaliseContract, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
 import { allItems, loadPacks } from "../skills/test-harness/scripts/lib/packs.mjs";
 import { DEPTHS, DEPTH_ALIASES, ENGINES, EXIT as EXIT_BY_DECISION, ORACLES, PACK_KINDS, QUALITIES, SCOPES, SCOPE_ALIASES, VERDICTS } from "../skills/test-harness/scripts/lib/taxonomy.mjs";
 import { differences, record } from "../tools/build-demo.mjs";
-import { build } from "../tools/build-docs.mjs";
+import { build, leftovers } from "../tools/build-docs.mjs";
 import { install } from "../tools/install.mjs";
 import { CONFIG_SHAPE } from "../skills/test-harness/scripts/harness.mjs";
 import { REPO, cli, tmp } from "./helpers.mjs";
@@ -445,4 +445,14 @@ test("X4 (R-12): in the showcase every case and control is reachable by keyboard
     for (let i = 0; i < 40; i++) { await b.key("Tab"); seen.push(await b.eval(`(() => { const a = document.activeElement; return a.id || (a.classList.contains("case") ? "case" : a.closest("#steplist") ? "step" : a.tagName); })()`)); }
     for (const want of ["case", "step", "next", "play"]) assert.ok(seen.includes(want), `Tab reaches ${want}: ${seen.join(" ")}`);
   } finally { b.close(); }
+});
+
+test("X4 (R-16): a drawing or block left behind by a renamed map is named by the check, and the build removes it", () => {
+  assert.deepEqual(leftovers(build()), [], "nothing left behind in this repository");
+  const root = tmp();
+  for (const d of ["docs/assets/maps", "docs/blocks"]) mkdirSync(join(root, d), { recursive: true });
+  writeFileSync(join(root, "docs/assets/maps/the-loop.svg"), "x");
+  writeFileSync(join(root, "docs/assets/maps/repo-ci-old.svg"), "x");
+  writeFileSync(join(root, "docs/blocks/repo-ci-old.html"), "x");
+  assert.deepEqual(leftovers({ "docs/assets/maps/the-loop.svg": "x" }, root), ["docs/assets/maps/repo-ci-old.svg", "docs/blocks/repo-ci-old.html"]);
 });

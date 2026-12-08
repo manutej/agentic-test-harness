@@ -11,7 +11,7 @@
  * and the pack numbers from the starter pack, so the guide cannot quietly disagree with the skill.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEPTHS, SCOPES } from "../skills/test-harness/scripts/lib/taxonomy.mjs";
@@ -103,18 +103,36 @@ export function build() {
   return out;
 }
 
+/** The folders whose every file is generated from a map. R-16. */
+const MAP_OUTPUT = ["docs/assets/maps", "docs/blocks"];
+/**
+ * Files in the folders generated from the maps that the build did not produce: a drawing or block left behind by a
+ * renamed or deleted map. R-16. @param {Record<string, string>} files @param {string} [root] @returns {string[]}
+ */
+export function leftovers(files, root = REPO) {
+  return MAP_OUTPUT.flatMap((d) => (existsSync(join(root, d)) ? readdirSync(join(root, d)).map((f) => `${d}/${f}`) : [])).filter((rel) => !(rel in files)).sort();
+}
+
 // compare real paths: a clone under a symlinked folder must still run
 const isMain = (() => { try { return process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
   const unknown = process.argv.slice(2).filter((a) => a !== "--check");
   if (unknown.length) { process.stderr.write(`unknown option ${unknown[0]}. Usage: node tools/build-docs.mjs [--check]\n`); process.exit(3); }
-  const files = build();
+  /** @type {Record<string, string>} */
+  let files;
+  // a named refusal, never a stack trace: a map label that does not fit, a lost README marker (R-17 item 1)
+  try { files = build(); } catch (e) { process.stderr.write(`npm run docs could not build: ${/** @type {Error} */ (e).message}\n`); process.exit(1); }
+  const left = leftovers(files);
   if (process.argv.includes("--check")) {
     const stale = Object.entries(files).filter(([rel, text]) => !existsSync(join(REPO, rel)) || read(REPO, rel) !== text).map(([rel]) => rel);
-    if (stale.length) { process.stderr.write(`stale, run \`npm run docs\`:\n  ${stale.join("\n  ")}\n`); process.exit(1); }
+    if (stale.length || left.length) {
+      process.stderr.write([stale.length ? `stale, run \`npm run docs\`:\n  ${stale.join("\n  ")}` : "", left.length ? `no map makes these any more; \`npm run docs\` removes them:\n  ${left.join("\n  ")}` : ""].filter(Boolean).join("\n") + "\n");
+      process.exit(1);
+    }
     process.stdout.write(`${Object.keys(files).length} generated files are up to date.\n`);
   } else {
     for (const [rel, text] of Object.entries(files)) { mkdirSync(dirname(join(REPO, rel)), { recursive: true }); writeFileSync(join(REPO, rel), text); }
-    process.stdout.write(`wrote ${Object.keys(files).length} files under docs/\n`);
+    for (const rel of left) rmSync(join(REPO, rel));
+    process.stdout.write(`wrote ${Object.keys(files).length} files under docs/${left.length ? `, removed ${left.join(", ")}` : ""}\n`);
   }
 }
