@@ -525,3 +525,14 @@ test("PF12 (VP-8): a declared engine has a minimum strength (a plain marker, a w
   cli(r2, ["gate", "--as-of", "2026-12-07"]);
   assert.match(readFileSync(join(r2, ".harness", "GATE.md"), "utf8"), /gate settings \(config\.json\) changed since the last `harness lock`: config\.proof\.engines\.rocq\.forbid/);
 });
+
+test("EV6 (VP-7): a Rust alias of assume or admit (use kani::assume as precondition; use builtin::admit as done) is reported for Kani and Verus (not run: no Kani or Verus binary)", () => {
+  assert.ok(scanProof("kani", proofFixture("kani/escape-alias-assume.rs")).includes("assume"));
+  assert.ok(scanProof("verus", proofFixture("verus/escape-alias-admit.rs")).includes("admit"));
+  assert.ok(scanProof("verus", proofFixture("verus/escape-assume-macro.rs")).includes("assume"));
+  assert.ok(scanProof("verus", proofFixture("verus/escape-assume-raw-ident.rs")).includes("assume"));
+  assert.deepEqual(scanProof("verus", proofFixture("verus/real-macro.rs")), [], "a real proof is still clean");
+  assert.deepEqual(scanProof("kani", proofFixture("kani/real-harness.rs")), []);
+  assert.deepEqual(scanProof("verus", "proof fn f() ensures true { } // we assume nothing"), [], "a word in a comment is not a construct");
+  assert.deepEqual(scanProof("verus", "fn f() { let assumed = admitted(); }"), [], "a longer name is not the word");
+});
