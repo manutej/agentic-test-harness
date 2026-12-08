@@ -99,7 +99,7 @@
   // Walking a map: pure, and shared. Node uses it to check every walk; the page inlines the same text to replay
 // one. Keep it free of imports and of anything a browser does not have.
 
-/** @typedef {{ name: string, label: string, who: string, does: string, gate?: boolean, effect?: boolean, repeatable?: boolean }} MapNode */
+/** @typedef {{ name: string, label: string, who: string, does: string, gate?: boolean, passes?: string[], effect?: boolean, repeatable?: boolean }} MapNode */
 /** @typedef {{ from: string, to: string, when: string, stop?: string, tone?: string }} MapEdge */
 /** @typedef {{ name: string, takes: string[], ends: string }} MapWalk */
 /** @typedef {{ format: string, name: string, kind: string, title: string, question: string, covers: { file: string, section?: string }[], seen: { digest: string, by: string }, start: string, nodes: MapNode[], edges: MapEdge[], walks: MapWalk[] }} FlowMap */

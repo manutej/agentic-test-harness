@@ -63,7 +63,10 @@
       "label": "Gate",
       "who": "cli",
       "does": "A pure function of the contract, the ledger and the settings. It prints one of four verdicts.",
-      "gate": true
+      "gate": true,
+      "passes": [
+        "commit"
+      ]
     },
     {
       "name": "capture",

@@ -13,7 +13,7 @@ import { digestOf, loadMaps, mapProblems, problems, touched } from "../tools/map
 
 /** A small sound map: ask, decide, write. @returns {any} */
 const sound = () => ({ format: "ath-map/v1", name: "tiny", kind: "workflow", title: "Tiny", question: "?", covers: [{ file: "src.md" }], seen: { digest: "", by: "" }, start: "work",
-  nodes: [{ name: "work", label: "Work", who: "agent", does: "Do the work." }, { name: "ask", label: "Ask", who: "person", does: "A person decides.", gate: true }, { name: "write", label: "Write", who: "tools", does: "Write it down.", effect: true }],
+  nodes: [{ name: "work", label: "Work", who: "agent", does: "Do the work." }, { name: "ask", label: "Ask", who: "person", does: "A person decides.", gate: true, passes: ["approved"] }, { name: "write", label: "Write", who: "tools", does: "Write it down.", effect: true }],
   edges: [{ from: "work", to: "ask", when: "always" }, { from: "ask", to: "write", when: "approved" }, { from: "ask", to: "work", when: "rejected" }, { from: "ask", to: "END", when: "waiting", stop: "awaiting_human" }, { from: "write", to: "END", when: "always", stop: "done_written" }],
   walks: [{ name: "yes", takes: ["approved"], ends: "done_written" }, { name: "no, then yes", takes: ["rejected", "approved"], ends: "done_written" }, { name: "nobody", takes: ["waiting"], ends: "awaiting_human" }] });
 /** @param {(m: any) => void} change @param {RegExp} law */
@@ -44,7 +44,7 @@ test("MP3: the first line that holds wins, so always comes last and no condition
 });
 
 test("MP4: a way back without a condition never leaves the loop", () => {
-  breaks((m) => { m.edges = [{ from: "work", to: "ask", when: "always" }, { from: "ask", to: "work", when: "always" }, { from: "write", to: "END", when: "always", stop: "done" }]; m.nodes[1].who = "agent"; }, /^MP4 step (work|ask) is on a way back made only of lines marked always/);
+  breaks((m) => { m.edges = [{ from: "work", to: "ask", when: "always" }, { from: "ask", to: "work", when: "always" }, { from: "write", to: "END", when: "always", stop: "done" }]; m.nodes[1].who = "agent"; m.nodes[1].passes = ["always"]; }, /^MP4 step (work|ask) is on a way back made only of lines marked always/);
 });
 
 test("MP5: a step that asks a person needs a line for nobody answering", () => {
@@ -56,6 +56,15 @@ test("MP6: nothing with a side effect before the gate, and no side effect twice 
   breaks((m) => { m.edges[4] = { from: "write", to: "work", when: "more" }; m.edges.push({ from: "write", to: "END", when: "always", stop: "done_written" }); }, /^MP6 step write has a side effect and can run twice/);
   const m = sound(); m.edges[4] = { from: "write", to: "work", when: "more" }; m.edges.push({ from: "write", to: "END", when: "always", stop: "done_written" }); m.nodes[2].repeatable = true;
   assert.ok(!mapProblems(m).some((x) => /^MP6/.test(x)), "marked repeatable, it may");
+});
+
+test("MP6 (R-6): a side effect in a map with no gate at all, or after a gate's refusing line, is named; a gate says which of its lines pass", () => {
+  breaks((m) => { delete m.nodes[1].gate; delete m.nodes[1].passes; }, /^MP6 step write has a side effect and can be reached without passing a gate/);
+  breaks((m) => { m.edges[2].to = "write"; m.walks[1].takes = ["rejected"]; }, /^MP6 step write has a side effect and can be reached without passing a gate/);
+  breaks((m) => { delete m.nodes[1].passes; }, /^MP1 step ask is a gate and names no passing condition/);
+  breaks((m) => { m.nodes[1].passes = ["approve"]; }, /^MP1 step ask passes on "approve", which is not one of its lines/);
+  // a gate at the start is still reached without passing anything
+  breaks((m) => { m.start = "ask"; m.edges[2].to = "write"; m.walks = [{ name: "a", takes: ["approved"], ends: "done_written" }, { name: "b", takes: ["rejected"], ends: "done_written" }, { name: "c", takes: ["waiting"], ends: "awaiting_human" }]; m.edges.shift(); m.nodes.shift(); }, /^MP6 step write .*without passing a gate/);
 });
 
 test("MP7: a walk ends where it says, uses every answer, and the walks together take every line", () => {

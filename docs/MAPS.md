@@ -45,7 +45,7 @@ into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps
 | `kind` | `skill`, `workflow` or `pipeline`. |
 | `covers` | The text this map describes: whole files, or one Markdown section named by its heading line. |
 | `seen` | The digest of that text when the map was last read against it, and who read it. Written by `confirm`. |
-| `nodes` | The steps, in the order they are drawn. `who` is `agent`, `person`, `tools`, `cli` or `ci`. Mark a step `"gate": true` if it decides, `"effect": true` if it changes something outside the run. |
+| `nodes` | The steps, in the order they are drawn. `who` is `agent`, `person`, `tools`, `cli` or `ci`. Mark a step `"gate": true` if it decides, and list in `"passes"` the conditions of its lines that let the run through. Mark a step `"effect": true` if it changes something outside the run. |
 | `edges` | The lines, in the order they are tried: the first whose condition holds is taken. A line to `END` names its `stop` reason. `always` is drawn without a label. |
 | `walks` | Named runs through the map. `takes` lists the condition that holds at each step with a choice. |
 
@@ -58,7 +58,7 @@ into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps
 | MP3 | The first line that holds wins: `always` comes last and alone; no condition is listed twice at one step. |
 | MP4 | Every way back carries a condition that can turn false: no loop is made of `always` lines alone. |
 | MP5 | A step that asks a person has a line for `waiting`: nobody answered. |
-| MP6 | A step with a side effect cannot be reached without passing a gate, and cannot run twice unless marked `repeatable`. |
+| MP6 | A step with a side effect cannot be reached without going through a gate on one of its `passes` lines (a map with no gate fails), and cannot run twice unless marked `repeatable`. |
 | MP7 | Every walk ends where it says and uses every answer. Together the walks take every line. |
 | MP8 | The map's digest equals the digest of the text it covers, and somebody is named as having confirmed it. |
 | MP9 | Every key file is covered by a map, or exempt with a reason. |
@@ -105,5 +105,7 @@ After any of them: `npm run docs`, then commit again.
 1. A matching digest means the source has not changed since someone read the map. It does not mean the map is right.
 2. Confirming is a statement by the person named. Nothing proves they read it.
 3. A map covers the text its author chose. A step that lives in another file is not watched.
-4. The five maps here were written and confirmed by the agent that built them. A person should read each one and
+4. MP6 knows a side effect only where the author marked it `effect`. In `the-loop`, `sign` and `run` write files and
+   are not marked, because a person signs and the run only appends evidence.
+5. The five maps here were written and confirmed by the agent that built them. A person should read each one and
    confirm it under their own name.

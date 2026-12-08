@@ -68,7 +68,10 @@
       "label": "Gate",
       "who": "cli",
       "does": "One process and one exit code. Never pass --rev or --as-of to this command.",
-      "gate": true
+      "gate": true,
+      "passes": [
+        "always"
+      ]
     },
     {
       "name": "publish",

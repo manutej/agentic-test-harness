@@ -117,6 +117,11 @@ export function mapProblems(m) {
   for (const n of m.nodes) {
     if (/^end$/i.test(String(n.name).trim())) p.push(`MP1 a step is named ${n.name}: END is where a run stops, so no step may take that name`);
     if (blank(n.label)) p.push(`MP1 step ${n.name} has no label`);
+    if (n.gate) {
+      const whens = m.edges.filter((e) => e.from === n.name).map((e) => e.when);
+      if (!Array.isArray(n.passes) || n.passes.length === 0) p.push(`MP1 step ${n.name} is a gate and names no passing condition: list in "passes" the lines that let the run through`);
+      else for (const w of n.passes) if (!whens.includes(w)) p.push(`MP1 step ${n.name} passes on "${w}", which is not one of its lines`);
+    }
     if (!WHO.includes(n.who)) p.push(`MP1 step ${n.name}: who is ${n.who}; use ${WHO.join(", ")}`);
     if (!n.does || n.does.length > 132) p.push(`MP1 step ${n.name}: say what it does in at most 132 characters`);
   }
@@ -154,14 +159,17 @@ export function mapProblems(m) {
     if (!w) p.push(`MP5 step ${n.name} asks a person and has no line for "waiting" (nobody answered)`);
     else if (w.to !== "END" && (w.to === n.name || !reach(w.to, (e) => e.to !== n.name).has("END"))) p.push(`MP5 step ${n.name}: the line for "waiting" comes back to ${n.name} before the run can end, so the run would wait for ever`);
   }
-  // MP6 nothing with a side effect before the gate, and no side effect twice unless it is safe to repeat
-  const gates = new Set(m.nodes.filter((n) => n.gate).map((n) => n.name));
+  // MP6 nothing with a side effect before a gate lets the run through, and no side effect twice unless it is safe to repeat.
+  // "Through" means along one of the gate's `passes` lines; a refusing line out of a gate leaves the run ungated. A map
+  // with no gate at all leaves every step ungated.
+  /** @type {Map<string, Set<string>>} */
+  const passes = new Map(m.nodes.filter((n) => n.gate).map((n) => [n.name, new Set(n.passes ?? [])]));
   /** @type {Set<string>} */
-  const ungated = new Set(gates.has(m.start) ? [] : [m.start]);
-  for (const q = [...ungated]; q.length;) { const c = /** @type {string} */ (q.pop()); for (const e of out(c)) if (e.to !== "END" && !gates.has(e.to) && !ungated.has(e.to)) { ungated.add(e.to); q.push(e.to); } }
+  const ungated = new Set([m.start]);
+  for (const q = [m.start]; q.length;) { const c = /** @type {string} */ (q.pop()); for (const e of out(c)) if (e.to !== "END" && !passes.get(c)?.has(e.when) && !ungated.has(e.to)) { ungated.add(e.to); q.push(e.to); } }
   for (const n of m.nodes) {
     if (!n.effect) continue;
-    if (gates.size && ungated.has(n.name)) p.push(`MP6 step ${n.name} has a side effect and can be reached without passing a gate`);
+    if (ungated.has(n.name)) p.push(`MP6 step ${n.name} has a side effect and can be reached without passing a gate`);
     if (!n.repeatable && out(n.name).some((e) => e.to !== "END" && reach(e.to).has(n.name))) p.push(`MP6 step ${n.name} has a side effect and can run twice; mark it repeatable only if that is safe`);
   }
   // MP7 the walks: each ends where it says, and between them they take every line

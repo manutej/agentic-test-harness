@@ -276,7 +276,7 @@ td.v.no{color:var(--red)}td.v.in{color:var(--brass)}
         <tr><td class="v">MP3</td><td>The first line that holds wins: <code>always</code> comes last and alone; no condition is listed twice.</td></tr>
         <tr><td class="v">MP4</td><td>Every way back carries a condition that can turn false: no loop made of <code>always</code> lines.</td></tr>
         <tr><td class="v">MP5</td><td>A step that asks a person has a line for <code>waiting</code>: nobody answered.</td></tr>
-        <tr><td class="v">MP6</td><td>A step with a side effect comes after a gate, and cannot run twice unless marked safe to repeat.</td></tr>
+        <tr><td class="v">MP6</td><td>A step with a side effect cannot be reached without going through a gate on a line that passes, and cannot run twice unless marked safe to repeat.</td></tr>
         <tr><td class="v">MP7</td><td>Every walk ends where it says, and between them the walks take every line.</td></tr>
         <tr><td class="v">MP8</td><td>The map's digest equals the digest of the text it covers, and names who confirmed it.</td></tr>
         <tr><td class="v">MP9</td><td>Every key file is covered by a map, or exempt with a reason.</td></tr>
@@ -409,7 +409,7 @@ td.v.no{color:var(--red)}td.v.in{color:var(--brass)}
   // Walking a map: pure, and shared. Node uses it to check every walk; the page inlines the same text to replay
 // one. Keep it free of imports and of anything a browser does not have.
 
-/** @typedef {{ name: string, label: string, who: string, does: string, gate?: boolean, effect?: boolean, repeatable?: boolean }} MapNode */
+/** @typedef {{ name: string, label: string, who: string, does: string, gate?: boolean, passes?: string[], effect?: boolean, repeatable?: boolean }} MapNode */
 /** @typedef {{ from: string, to: string, when: string, stop?: string, tone?: string }} MapEdge */
 /** @typedef {{ name: string, takes: string[], ends: string }} MapWalk */
 /** @typedef {{ format: string, name: string, kind: string, title: string, question: string, covers: { file: string, section?: string }[], seen: { digest: string, by: string }, start: string, nodes: MapNode[], edges: MapEdge[], walks: MapWalk[] }} FlowMap */

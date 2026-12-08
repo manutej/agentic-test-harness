@@ -23,7 +23,7 @@ export const LAWS = [
   ["MP3", "The first line that holds wins: <code>always</code> comes last and alone; no condition is listed twice."],
   ["MP4", "Every way back carries a condition that can turn false: no loop made of <code>always</code> lines."],
   ["MP5", "A step that asks a person has a line for <code>waiting</code>: nobody answered."],
-  ["MP6", "A step with a side effect comes after a gate, and cannot run twice unless marked safe to repeat."],
+  ["MP6", "A step with a side effect cannot be reached without going through a gate on a line that passes, and cannot run twice unless marked safe to repeat."],
   ["MP7", "Every walk ends where it says, and between them the walks take every line."],
   ["MP8", "The map's digest equals the digest of the text it covers, and names who confirmed it."],
   ["MP9", "Every key file is covered by a map, or exempt with a reason."],

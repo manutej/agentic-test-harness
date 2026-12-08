@@ -38,7 +38,10 @@
       "label": "Decide",
       "who": "cli",
       "does": "A refusal makes it invalid. Else a failed hard-stop claim halts. Else any failure rejects. Else it commits.",
-      "gate": true
+      "gate": true,
+      "passes": [
+        "always"
+      ]
     },
     {
       "name": "report",
