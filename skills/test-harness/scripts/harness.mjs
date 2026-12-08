@@ -491,7 +491,9 @@ const CMD_META = /([()\][%!^"`<>&|;, *?])/g;
 /**
  * X15: one argument quoted for cmd.exe, so it reaches the program as one argument, unexpanded. Quotes and the
  * backslashes before them are escaped for the program's own parser, then every cmd.exe special character gets a ^.
- * A .cmd or .bat file is parsed by cmd.exe a second time, so its arguments are escaped twice.
+ * A .cmd or .bat file is parsed by cmd.exe a second time, so its arguments are escaped twice. (cross-spawn does
+ * that only for node_modules\.bin shims; this escapes every .cmd and .bat twice. A batch file that reads %1 itself
+ * may then see carets. Not run on Windows: VA-15.)
  * @param {string} arg
  * @param {boolean} batch
  * @returns {string}
@@ -513,11 +515,15 @@ export function quoteForCmd(arg, batch) {
  */
 export function planRun(argv, platform, env, exists) {
   if (platform !== "win32") return { file: argv[0], args: argv.slice(1), windowsVerbatimArguments: false };
+  // VA-15: cmd.exe ends a command at a line break, whatever the quoting: the rest would run as another command
+  if (argv.some((a) => /[\r\n]/.test(a))) throw new Refusal("on Windows an argument cannot hold a line break: cmd.exe would end the command there. Put the text in a file and pass the file's name.");
   const get = (/** @type {string} */ k) => env[Object.keys(env).find((x) => x.toUpperCase() === k) ?? k];
   const cmd = argv[0];
   let batch = /\.(cmd|bat)$/i.test(cmd);
-  if (!/\.[A-Za-z0-9]+$/.test(cmd)) {
-    const exts = (get("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
+  const exts = (get("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
+  // VA-15: a dot in a name (python3.12, tool.v2) is not an extension unless PATHEXT lists it
+  const ext = /\.[^.\\/]+$/.exec(cmd)?.[0].toUpperCase() ?? "";
+  if (!exts.some((e) => e.toUpperCase() === ext)) {
     const dirs = /[\\/]/.test(cmd) ? [""] : (get("PATH") ?? "").split(";").filter(Boolean);
     found: for (const d of dirs) for (const e of exts) {
       const f = d === "" ? cmd + e : `${d.replace(/[\\/]$/, "")}\\${cmd}${e}`;

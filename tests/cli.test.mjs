@@ -1055,6 +1055,14 @@ test("X15: on Windows, run quotes every argument for cmd.exe instead of joining 
   assert.deepEqual(planRun(["pytest", "-k", "slow and not db"], "linux", {}, () => false), { file: "pytest", args: ["-k", "slow and not db"], windowsVerbatimArguments: false });
 });
 
+test("X15 (VA-15): on Windows a line break in an argument is refused, and a dotted name like python3.12 is still looked up on PATH (not run on Windows)", () => {
+  const env = { PATH: "C:\\tools", PATHEXT: ".COM;.EXE;.BAT;.CMD", ComSpec: "cmd.exe" };
+  for (const bad of ["x\ny", "x\r\ny", "x\ry"]) assert.throws(() => planRun(["pytest", bad], "win32", env, () => false), /line break/);
+  assert.doesNotThrow(() => planRun(["pytest", "x\ny"], "linux", {}, () => false), "elsewhere no shell reads the line");
+  const exists = (/** @type {string} */ f) => f.toLowerCase() === "c:\\tools\\tool.v2.cmd";
+  assert.deepEqual(planRun(["tool.v2", "a&b"], "win32", env, exists).args, ["/d", "/s", "/c", '"tool.v2 ^^^"a^^^&b^^^""'], "found as a .cmd through PATHEXT, so escaped twice");
+});
+
 test("X2: a person-only refusal gives the exact command for a person to run in a terminal (W-11)", () => {
   const root = project();
   const r = cli(root, ["sign", "--by", "Ana Lima", "--as-of", "2026-12-07"]);

@@ -93,6 +93,8 @@ an older revision no longer strands the ledger (VA-5).
   or kept case fails with "exit code TYPED IN" (it committed before). A typed fail still fails. What to do: record
   with `harness run --target <id> -- <command>`, which runs the command; or a person sets `evidence.require_run` to
   false, which every report then prints with the targets typed in. The shipped CI templates never typed an exit code.
+- `harness run` on Windows (fix round E2, VA-15, law X15; not run on Windows): an argument holding a line break is
+  refused before anything runs; a name with a dot (`python3.12`) is looked up through PATHEXT.
 - Contract (fix round E2, VA-12, laws V10 and V12): a blank `approved_by` is refused whatever the oracle (it was
   refused only for `recorded` and `judged`); the schema now asks Kani, TLA+ and Bend for real `bounds`, as the
   validator did. Fix: write the approver's name or leave the field out.
