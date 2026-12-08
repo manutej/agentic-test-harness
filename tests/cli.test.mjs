@@ -620,6 +620,22 @@ test("X10 (R-8): init recognises the test files of Go, Django, Rust, Kotlin, Rub
   assert.match(v.out, /no file name here looks like a test/);
 });
 
+test("X10 (R-9): looking for .harness/ stops at the top of the Git repository", () => {
+  const outer = project();
+  const proj = join(outer, "proj");
+  mkdirSync(join(proj, "src"), { recursive: true });
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: proj });
+  const check = spawnSync(process.execPath, [CLI, "check"], { cwd: join(proj, "src"), encoding: "utf8" });
+  assert.equal(check.status, 3, "the outer harness belongs to another project");
+  assert.match(check.stderr, /no contract at .*proj/);
+  const init = spawnSync(process.execPath, [CLI, "init", "--as-of", "2026-12-07"], { cwd: join(proj, "src"), encoding: "utf8" });
+  assert.equal(init.status, 0, init.stderr);
+  assert.ok(existsSync(join(proj, ".harness", "contract.json")));
+  mkdirSync(join(outer, "notes"));
+  const outside = spawnSync(process.execPath, [CLI, "check"], { cwd: join(outer, "notes"), encoding: "utf8" });
+  assert.equal(outside.status, 0, "outside Git the walk still goes up to the nearest .harness/");
+});
+
 test("W-8: init keeps the report and cache folders it suggests out of the revision, once", () => {
   const root = tmp();
   execFileSync("git", ["init", "-q", "-b", "main"], { cwd: root });

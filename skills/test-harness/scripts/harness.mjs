@@ -250,6 +250,9 @@ function personOnly(what) {
   throw new Refusal([`${what} needs a person at a terminal.`, "An agent must not do this: it is one of the few things in this harness that only a human gives."]);
 }
 
+/** @param {string} p @returns {string} */
+const realOf = (p) => { try { return realpathSync(p); } catch { return p; } };
+
 /**
  * X10: run from a subfolder, a command finds the project by walking up to the nearest .harness/.
  * `init` creates the harness at the top of the Git repository (or here, outside Git or with --here), unless
@@ -262,14 +265,16 @@ function findRoot(cwd, cmd, here = false) {
   if (cmd === "help" || cmd === undefined || cmd === "guide") return cwd;
   // init --here: one harness for this folder alone (a package inside a larger repository)
   if (cmd === "init" && here) return cwd;
+  const git = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" });
+  const top = git.status === 0 && git.stdout.trim() !== "" ? resolve(git.stdout.trim()) : "";
+  // R-9: inside a Git repository the walk stops at its top: a harness above it belongs to another project
   for (let dir = cwd; ; dir = dirname(dir)) {
     if (existsSync(join(dir, ".harness", "contract.json"))) return dir;
-    if (dirname(dir) === dir) break;
+    if (dirname(dir) === dir || (top !== "" && realOf(dir) === realOf(top))) break;
   }
-  if (cmd !== "init") return cwd;
+  if (cmd !== "init") return top || cwd;
   // a new harness belongs at the top of the repository, wherever the command was typed
-  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" });
-  return top.status === 0 && top.stdout.trim() !== "" ? resolve(top.stdout.trim()) : cwd;
+  return top || cwd;
 }
 
 /**
