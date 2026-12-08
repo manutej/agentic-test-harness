@@ -81,8 +81,8 @@ Depth is the axis the pyramid leaves out. `harness guide <word>` explains a word
 9. **Capture.** When a failure is confirmed, `harness keep add`. When you wrote something another story could
    reuse, or learned something the hard way, `harness capture ...` so the next person finds it at step 2.
    Then `harness index`. Details: `references/08-reuse-and-packs.md`.
-   Before you first commit `.harness/`, run `harness lock` and commit `lock.json`: CI's
-   `harness lock --check` refuses to run without it.
+   Before you first commit `.harness/`, ask a person to run `harness lock` in a terminal (writing the lock is a
+   person's act, like signing) and commit `lock.json`: CI's `harness lock --check` refuses to run without it.
 
 ## Rules that are easy to break
 

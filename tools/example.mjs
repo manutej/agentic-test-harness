@@ -54,7 +54,7 @@ harness("5. record what the test tool printed", 0, ["record", "--format", "junit
 harness("6. unsigned contract: the gate refuses", 3, ["gate", "--as-of", AS_OF]);
 harness("7. a person signs (demo fixture signature; the CLI refuses this without a terminal unless told it is a test)", 0, ["sign", "--by", "Example Owner (demo fixture, not a real signature)", "--as-of", AS_OF], { HARNESS_SIGN_NONINTERACTIVE: "1" });
 harness("8. signed, evidence at this revision, holes listed: commit", 0, ["gate", "--as-of", AS_OF]);
-harness("9. anchor the state against rollback", 0, ["lock", "--as-of", AS_OF]);
+harness("9. a person anchors the state against rollback (test switch: the CLI refuses this without a terminal)", 0, ["lock", "--as-of", AS_OF], { HARNESS_SIGN_NONINTERACTIVE: "1" });
 
 // Break the code the way the classic bug does: touching slots now count as overlapping.
 const file = join(work, "booking", "slots.py");

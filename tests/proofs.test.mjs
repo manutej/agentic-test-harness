@@ -14,6 +14,8 @@ import { HERE, REV, baseContract, cli, gateInput, greenLedger, lenient, signed, 
 import { decide } from "../skills/test-harness/scripts/lib/gate.mjs";
 import { statementHash, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
 
+const SIGN = { HARNESS_SIGN_NONINTERACTIVE: "1" }; // a person-only act, replayed with the test switch
+
 /** @param {string} name */
 const proofFixture = (name) => readFileSync(join(HERE, "fixtures", "proofs", name), "utf8");
 /** A source is accepted when its statement ties and its scan is clean. @param {string} engine @param {string} stmt @param {string[]} files */
@@ -515,7 +517,7 @@ test("PF12 (VP-8): a declared engine has a minimum strength (a plain marker, a w
   const r2 = tmp();
   writeContract(r2, signed(c));
   writeFileSync(join(r2, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { forbid: {}, engines: { rocq: ROCQ } } }));
-  assert.equal(cli(r2, ["lock"]).code, 0);
+  assert.equal(cli(r2, ["lock"], SIGN).code, 0);
   cli(r2, ["gate", "--as-of", "2026-12-07"]);
   assert.match(readFileSync(join(r2, ".harness", "GATE.md"), "utf8"), /declared proof engines rocq \(markers Admitted, admit, Axiom, Parameter, Conjecture, Abort; exit 0 means proved: yes; success line "Closed under the global context"; bounded: no; subjects model; files \.v; checkers coqc\)/);
   writeFileSync(join(r2, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { forbid: {}, engines: { rocq: { ...ROCQ, forbid: ["Admitted"] } } } }));

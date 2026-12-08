@@ -165,7 +165,7 @@ test("lock: rollback of the ledger or the kept cases is detected, and contract d
   cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
   cli(root, ["keep", "add", "--title", "touching slots", "--target", "C1.a"]);
   cli(root, ["record", "--format", "exit", "--target", "K1", "--exit-code", "0"]);
-  assert.equal(cli(root, ["lock", "--with-ledger", "--as-of", "2026-12-07"]).code, 0);
+  assert.equal(cli(root, ["lock", "--with-ledger", "--as-of", "2026-12-07"], SIGN).code, 0);
   assert.equal(cli(root, ["lock", "--check", "--as-of", "2026-12-07"]).code, 0);
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
   const kept = join(root, ".harness", "kept.jsonl");
@@ -238,7 +238,7 @@ test("LK2, Q1: a quarantine written by hand is refused by the gate and is drift 
   cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
   cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "1"]);
   cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "0"]);
-  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"]).code, 0);
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"], SIGN).code, 0);
   const qfile = join(root, ".harness", "quarantine.json");
   const add = cli(root, ["quarantine", "add", "--target", "C2.a", "--reason", "timing", "--owner", "ana", "--expires", "2026-12-31", "--as-of", "2026-12-07"], SIGN);
   assert.equal(add.code, 0, add.err);
@@ -264,6 +264,61 @@ test("LK2, Q1: a quarantine written by hand is refused by the gate and is drift 
   assert.match(old.out, /no added date, no via, or no list of cases.*quarantine lift --target C2\.a/);
   writeFileSync(join(bare, ".harness", "quarantine.json"), JSON.stringify([{ target: "C2.a", reason: "r", owner: "agent", expires: "2099-12-31", added: "2026-12-07", via: "terminal", cases: [""] }]));
   assert.match(cli(bare, ["gate", "--as-of", "2026-12-07"]).out, /more than 90 days/);
+});
+
+test("LK1, LK2 (VA-4): writing the lock is a person's act; lock --check is open to all; a later ordinary command never re-anchors an edit made by hand", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "1"]);
+  cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "0"]);
+  // the verifier's replay: a hand-edited quarantine, then `harness lock` with no terminal
+  const first = cli(root, ["lock", "--with-ledger", "--as-of", "2026-12-07"]);
+  assert.equal(first.code, 3, "no terminal, no switch: refused");
+  assert.match(first.err, /writing the lock needs a person at a terminal/);
+  assert.match(first.err, /Ask a person to run, in a terminal: harness lock/);
+  assert.equal(cli(root, ["lock", "--with-ledger", "--as-of", "2026-12-07"], SIGN).code, 0);
+  assert.equal(JSON.parse(readFileSync(join(root, ".harness", "lock.json"), "utf8")).via, "no-terminal", "the lock says how it was written");
+  assert.match(cli(root, ["gate", "--as-of", "2026-12-07"]).out + readFileSync(join(root, ".harness", "GATE.md"), "utf8"), /lock was written without a terminal/, "and the report names the test switch");
+  assert.equal(cli(root, ["lock", "--check", "--as-of", "2026-12-07"]).code, 0, "anyone may check the lock");
+  const qfile = join(root, ".harness", "quarantine.json");
+  assert.equal(cli(root, ["quarantine", "add", "--target", "C2.a", "--reason", "timing", "--owner", "ana", "--expires", "2026-12-31", "--as-of", "2026-12-07"], SIGN).code, 0);
+  const entry = JSON.parse(readFileSync(qfile, "utf8"))[0];
+  writeFileSync(qfile, JSON.stringify([{ ...entry, expires: "2027-03-01", via: "terminal", owner: "the agent" }], null, 2) + "\n");
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"]).code, 3, "the agent cannot accept its own edit");
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 3);
+  assert.equal(cli(root, ["lock", "--check", "--as-of", "2026-12-07"]).code, 2, "lock --check still names the drift");
+  // next-nearest spelling: lifting the quarantine (open to anyone) must not re-anchor the hand edit either; here it
+  // removes the edited entry, so the file is back to what the lock knows only if nothing else changed
+  writeFileSync(qfile, JSON.stringify([entry, { ...entry, target: "C1.a", expires: "2027-03-01" }], null, 2) + "\n");
+  const lift = cli(root, ["quarantine", "lift", "--target", "C2.a"]);
+  assert.equal(lift.code, 0, lift.err);
+  assert.match(lift.out, /lock was not moved/);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 3, "the hand-written C1.a entry is still refused");
+  writeFileSync(qfile, JSON.stringify([entry], null, 2) + "\n");
+  // the ledger: an agent deletes its last failing record, then records anything: the deletion stays visible
+  const ledger = join(root, ".harness", "ledger.jsonl");
+  cli(root, ["record", "--format", "exit", "--target", "C1.a", "--exit-code", "1"]);
+  const lines = readFileSync(ledger, "utf8").trimEnd().split("\n");
+  writeFileSync(ledger, lines.slice(0, -1).join("\n") + "\n");
+  const rec = cli(root, ["record", "--format", "exit", "--target", "C1.a", "--exit-code", "0"]);
+  assert.match(rec.out, /lock was not moved/);
+  const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
+  assert.equal(g.code, 3, g.out);
+  assert.match(g.out, /ledger changed without the lock following|no longer contains the record the lock anchored/);
+});
+
+test("LK1 (VA-4): deleting the last kept case and then keeping another does not hide the deletion", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  assert.equal(cli(root, ["keep", "add", "--title", "touching slots", "--target", "C1.a"]).code, 0);
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"], SIGN).code, 0);
+  assert.equal(cli(root, ["keep", "add", "--title", "a second regression", "--target", "C1.a"]).code, 0);
+  const kept = join(root, ".harness", "kept.jsonl");
+  const lines = readFileSync(kept, "utf8").trimEnd().split("\n");
+  writeFileSync(kept, lines.slice(0, -1).join("\n") + "\n");
+  const again = cli(root, ["keep", "add", "--title", "a third", "--target", "C1.a"]);
+  assert.match(again.out, /lock was not moved/);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 3);
 });
 
 test("G6 (C14): quarantine add refuses a hard-stop obligation, which the gate would never set aside", () => {
@@ -465,7 +520,7 @@ test("lock: relaxing the gate settings or editing a cited pack item is reported;
   assert.match(JSON.parse(cli(root, ["gate", "--as-of", "2026-12-07", "--json"]).out).notes.join("\n"), /NO LOCK/);
   cli(root, ["pack", "add", join(REPO, "skills", "test-harness", "packs", "core")]);
   writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", review: { required: true } }));
-  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"]).code, 0);
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"], SIGN).code, 0);
   assert.equal(cli(root, ["lock", "--check", "--as-of", "2026-12-07"]).code, 0);
   writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", review: { required: false } }));
   const drift = cli(root, ["lock", "--check", "--as-of", "2026-12-07"]);
@@ -480,7 +535,7 @@ test("G6 (W-5): a settings change since the lock is named key by key, in lock --
   const root = project();
   cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
   writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", generated: { require_seed: true } }));
-  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"]).code, 0);
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"], SIGN).code, 0);
   writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", generated: { require_seed: false }, review: { min_reviewers: 2 } }));
   const drift = cli(root, ["lock", "--check", "--as-of", "2026-12-07"]);
   assert.equal(drift.code, 2);
@@ -506,7 +561,7 @@ test("CH8: twelve records written at once all land, in one chain that verifies",
 test("LK1: records added after a lock cannot be removed again: every append moves the anchor", () => {
   const root = project();
   cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
-  assert.equal(cli(root, ["lock", "--with-ledger", "--as-of", "2026-12-07"]).code, 0);
+  assert.equal(cli(root, ["lock", "--with-ledger", "--as-of", "2026-12-07"], SIGN).code, 0);
   const ledger = join(root, ".harness", "ledger.jsonl");
   const kept = join(root, ".harness", "kept.jsonl");
   const lockedLines = readFileSync(ledger, "utf8").split("\n").filter(Boolean).length;
@@ -526,7 +581,7 @@ test("lock without --with-ledger: the ledger is a per-run file, the kept cases a
   cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
   cli(root, ["keep", "add", "--title", "t", "--target", "C1.a"]);
   cli(root, ["record", "--format", "exit", "--target", "K1", "--exit-code", "0"]);
-  assert.match(cli(root, ["lock", "--as-of", "2026-12-07"]).out, /ledger not anchored/);
+  assert.match(cli(root, ["lock", "--as-of", "2026-12-07"], SIGN).out, /ledger not anchored/);
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
   writeFileSync(join(root, ".harness", "ledger.jsonl"), "");
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2, "a fresh ledger is only missing evidence");
@@ -881,7 +936,7 @@ test("X13: the shipped CI job, run on a repository that followed SKILL.md's loop
   assert.equal(cli(root, ["init", "--as-of", "2026-12-07"]).code, 0);
   writeContract(root, baseContract());
   assert.equal(cli(root, ["sign", "--by", "Ana", "--as-of", "2026-12-07"], SIGN).code, 0);
-  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"]).code, 0);
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"], SIGN).code, 0);
   git(["add", "-A"]); git(["commit", "-qm", "harness"]);
   const runner = tmp();
   mkdirSync(join(runner, "reports"));

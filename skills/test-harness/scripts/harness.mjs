@@ -383,6 +383,8 @@ function loadAll(root, flags) {
     const lock = /** @type {Record<string, unknown> | null} */ (readJson(p.lock));
     if (lock === null || typeof lock !== "object" || Array.isArray(lock)) refusals.push("lock.json must be a JSON object: run `harness lock` again");
     else {
+      // VA-4: writing the lock is a person's act; one written with the test switch is named in every report
+      if (lock.via === "no-terminal") notes.push("The lock was written without a terminal (the test switch HARNESS_SIGN_NONINTERACTIVE). Outside demos and tests, treat what it accepts as not read by a person.");
       // LK1: once a lock exists every append advances it, so the anchored head must be the LAST record.
       // Deleting records added after the lock leaves the lock pointing at a head that is gone (or no longer last).
       if (String(lock.kept_head ?? "") !== headOf(kept) || Number(lock.kept_len ?? 0) !== kept.length) refusals.push(containsHead(kept, String(lock.kept_head ?? "")) ? "the kept cases changed without the lock following: they were edited outside `harness keep` (after a merge, re-run `harness lock` once a person has read the diff)" : "the kept cases no longer contain the record the lock anchored: a kept case was deleted");
@@ -396,7 +398,7 @@ function loadAll(root, flags) {
       // LK2: quarantine.json moves the lock only through `harness quarantine`; a lock written before it was anchored counts as an empty list
       if (String(lock.quarantine_sha256 ?? hashOf([])) !== hashOf(qList)) refusals.push("quarantine.json changed without the lock following: it was edited outside `harness quarantine` (once a person has read the diff, run `harness lock` again)");
     }
-  } else notes.push("NO LOCK: .harness/lock.json is missing, so deleting kept cases or relaxing the settings would go unnoticed. Run `harness lock` and commit it.");
+  } else notes.push("NO LOCK: .harness/lock.json is missing, so deleting kept cases or relaxing the settings would go unnoticed. A person runs `harness lock` in a terminal, and it is committed.");
   // code hidden under .harness/ would be outside the revision: nothing but the harness's own files may live there
   const expected = new Set(["contract.json", "config.json", "ledger.jsonl", "kept.jsonl", "quarantine.json", "lock.json", "GATE.md", "gate.json", "MAP.md", "INDEX.md", "packs", "tnh", ".gitignore"]);
   const strays = existsSync(p.dir) ? readdirSync(p.dir).filter((n) => !expected.has(n) && !n.endsWith(".lock")).sort() : [];
@@ -609,7 +611,7 @@ function cmdInit(root, flags) {
     "  6. Name tests after what they check: test_C1_a__rejects_overlap (Python), C1_a__rejectsOverlap (Java), \"[C1.a] rejects overlap\" (JavaScript, or any runner that reports free text).",
     "  7. Run them, then: harness record --format junit --file <report or folder> --seed <seed> --author <who wrote the checks>",
     "  8. harness gate",
-    "  9. harness lock         anchor the contract, settings and kept cases; commit .harness/",
+    "  9. harness lock         (a person) anchor the contract, settings and kept cases; commit .harness/",
     "Commit .harness/ (its .gitignore leaves out the per-run ledger and reports). In CI, record and gate from CI's own test run.",
     ...(flags.strict === true ? ["", "Strict settings: each obligation must have been seen failing (fail-first or a killed mutant), a mutation score of 0.6,", "an independent review of 0.75, reuse declared, two agreeing runs of service and product checks, and no failing test left uncited.", "Fail-first and review records are made outside CI: a CI job that makes its own ledger never sees them (references/09-ci-and-agents.md, What CI cannot record)."] : []));
   return EXIT.commit;
@@ -678,25 +680,33 @@ function put(root, body) {
 }
 
 /**
- * LK1: once a lock exists, each append moves its anchor, so the anchored head is always the last record.
- * A person still commits lock.json; what this adds is that removing records afterwards cannot go unnoticed.
+ * LK1, LK2: once a lock exists, each change made through the CLI moves its anchor, so the anchored head is always the
+ * last record. A person still commits lock.json; what this adds is that removing records afterwards cannot go
+ * unnoticed. VA-4: the anchor moves only from the state the lock knew just before this command's own change. When the
+ * file had already changed by hand, the lock stays where it was, so the gate still refuses the hand edit until a
+ * person reads it and runs `harness lock` at a terminal.
  * @param {string} root
  * @param {"ledger" | "kept" | "quarantine"} which
+ * @param {string} [quarantineBefore] the digest of quarantine.json before this command changed it
  */
-function advanceLock(root, which) {
+function advanceLock(root, which, quarantineBefore) {
   const p = paths(root);
   if (!existsSync(p.lock)) return;
   /** @type {Record<string, unknown> | null} */
   let lock = null;
   try { lock = JSON.parse(readFileSync(p.lock, "utf8")); } catch { return; } // a broken lock is reported by the gate, not repaired here
   if (lock === null || typeof lock !== "object" || Array.isArray(lock)) return;
+  const stay = (/** @type {string} */ what) => say(`Note: the lock was not moved: ${what} had changed by hand before this command. The gate refuses that until a person reads the change and runs, in a terminal: harness lock`);
   if (which === "quarantine") {
+    if (String(lock.quarantine_sha256 ?? hashOf([])) !== quarantineBefore) { stay("quarantine.json"); return; }
     lock.quarantine_sha256 = hashOf(readQuarantine(p.quarantine));
     writeFileSync(p.lock, JSON.stringify(lock, null, 2) + "\n");
     return;
   }
   if (which === "ledger" && typeof lock.ledger_head !== "string") return;
   const records = readChain(which === "ledger" ? p.ledger : p.kept).records;
+  // this command appended exactly one record: the lock must have anchored the one before it
+  if (String(lock[`${which}_head`] ?? "") !== headOf(records.slice(0, -1)) || Number(lock[`${which}_len`] ?? 0) !== records.length - 1) { stay(which === "ledger" ? "the ledger" : "the kept cases"); return; }
   lock[`${which}_head`] = headOf(records);
   lock[`${which}_len`] = records.length;
   writeFileSync(p.lock, JSON.stringify(lock, null, 2) + "\n");
@@ -1279,8 +1289,9 @@ function cmdQuarantine(root, pos, flags) {
   if (pos[0] === "lift") {
     const target = req(flags, "target");
     if (!list.some((q) => q.target === target)) throw new Refusal(`${target} is not quarantined`);
+    const before = hashOf(readQuarantine(p.quarantine));
     writeFileSync(p.quarantine, JSON.stringify(list.filter((q) => q.target !== target), null, 2) + "\n");
-    advanceLock(root, "quarantine");
+    advanceLock(root, "quarantine", before);
     say(`${target} is no longer quarantined: it counts again from the next gate.`);
     return EXIT.commit;
   }
@@ -1299,8 +1310,9 @@ function cmdQuarantine(root, pos, flags) {
   // Q2: what is set aside is the cases seen flaky, not the obligation: any other case that fails still fails the gate
   list.push({ target, reason: req(flags, "reason"), owner: req(flags, "owner"), expires, added: asOfOf(flags), via, cases });
   list.sort((a, b) => (a.target < b.target ? -1 : 1));
+  const before = hashOf(readQuarantine(p.quarantine));
   writeFileSync(p.quarantine, JSON.stringify(list, null, 2) + "\n");
-  advanceLock(root, "quarantine");
+  advanceLock(root, "quarantine", before);
   say(`${target} quarantined until ${expires}. Set aside: ${cases.map((c) => c || "(the whole check)").join(", ")}.`, "It shows as open in every gate report until then, and fails the gate after. Any other case of it that fails still fails the gate, and the other cases must still run: a quarantine is not a run.");
   return EXIT.commit;
 }
@@ -1341,8 +1353,12 @@ function cmdLock(root, flags) {
   const blocking = a.refusals.filter((r) => !r.includes("without the lock following"));
   if (blocking.length) throw new Refusal(blocking);
   const anchorsLedger = (() => { try { return typeof JSON.parse(readFileSync(a.p.lock, "utf8")).ledger_head === "string"; } catch { return false; } })();
+  // VA-4: writing the lock is how a person accepts the contract, the settings, the kept cases and the quarantine as
+  // they are now, so it is a person's act; `lock --check` reads only and is open to everyone (CI runs it)
+  const via = flags.check === true ? undefined : personOnly("writing the lock");
   const now = {
     format: "ath-lock/v1",
+    ...(via ? { via } : {}),
     contract_sha256: contractHash(a.contract),
     obligations: obligationsOf(a.contract).map((o) => ({ id: o.id, scope: o.scope, depth: o.depth, ...(o.proof ? { statement_sha256: statementHash(o.proof.statement) } : {}) })).sort((x, y) => (x.id < y.id ? -1 : 1)),
     ...(flags["with-ledger"] === true || anchorsLedger ? { ledger_head: headOf(a.ledger), ledger_len: a.ledger.length } : {}),
@@ -1358,7 +1374,7 @@ function cmdLock(root, flags) {
     say(`LOCK: written (${now.obligations.length} obligation(s), kept ${now.kept_len}${"ledger_len" in now ? `, ledger ${now.ledger_len}` : ", ledger not anchored"}). Commit .harness/lock.json.`);
     return EXIT.commit;
   }
-  if (!existsSync(a.p.lock)) throw new Refusal("no lock to check: run `harness lock` and commit it");
+  if (!existsSync(a.p.lock)) throw new Refusal("no lock to check: a person runs `harness lock` in a terminal, and it is committed");
   const old = /** @type {Record<string, any>} */ (readJson(a.p.lock));
   if (old === null || typeof old !== "object" || Array.isArray(old)) throw new Refusal("lock.json must be a JSON object: run `harness lock` again");
   /** @type {string[]} */
@@ -1514,7 +1530,7 @@ Rails
 Decide
   sign --by "<person>"        a person signs the contract (refused without a terminal)
   gate [--as-of YYYY-MM-DD] [--json]   writes .harness/GATE.md; exit 0 commit, 2 reject, 3 invalid, 5 halt
-  lock [--check] [--with-ledger]   anchor the contract, settings, kept cases and packs (and the ledger, if you commit it)
+  lock [--check] [--with-ledger]   a person anchors the contract, settings, kept cases and packs (and the ledger, if you commit it); --check: anyone
   export-tnh --before N [--out DIR]   lens.yaml + bundle.json for tnh (default: .harness/tnh)
 
 Reuse (search before you write; capture after you learn)

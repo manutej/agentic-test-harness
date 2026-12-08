@@ -7,7 +7,7 @@
  *   G2 veto dominance   one failed obligation means no commit, whatever else is green
  *   G3 evidence or hole every active obligation is passed by evidence at THIS revision, or is a signed, unexpired hole
  *   G4 no silent self-approval  unsigned, edited, rolled-back or unknown inputs are invalid, and an author's review does not count.
- *                       What only a person may do (sign, retire a kept case, judge a policy, quarantine, retract) is refused without a terminal;
+ *                       What only a person may do (sign, write the lock, retire a kept case, judge a policy, quarantine, retract) is refused without a terminal;
  *                       when the test switch is used instead, the report says so. What the tool cannot prove is in references/10-limits.md.
  *   G5 kept stays kept  every kept case that was not retired passes at this revision
  *   G6 weaker is louder holes, quarantines, missing calibration and unproven assumptions are always listed, never hidden

@@ -14,6 +14,8 @@ import { scanListHash, scanProof } from "../skills/test-harness/scripts/lib/ledg
 import { statementHash, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
 import { ENGINES } from "../skills/test-harness/scripts/lib/taxonomy.mjs";
 
+const SIGN = { HARNESS_SIGN_NONINTERACTIVE: "1" }; // a person-only act, replayed with the test switch
+
 const BAD = "theorem bad (n : Nat) : n + 1 = n";
 const GOOD = "theorem bad (n : Nat) : n + 0 = n";
 /** @param {string} name */
@@ -109,7 +111,7 @@ test("PF8: run refuses, and records nothing, when Lean cannot be asked and proof
   assert.equal(r.code, 3, r.out + r.err);
   assert.match(r.err, /Lean could not be asked what bad means/);
   assert.equal(existsSync(join(root, ".harness", "ledger.jsonl")) && readFileSync(join(root, ".harness", "ledger.jsonl"), "utf8").includes('"C1.p"'), false);
-  assert.equal(cli(root, ["lock"]).code, 0);
+  assert.equal(cli(root, ["lock"], SIGN).code, 0);
   writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { forbid: {}, require_run: false } }));
   const drift = cli(root, ["lock", "--check"]);
   assert.notEqual(drift.code, 0);

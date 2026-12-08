@@ -159,7 +159,7 @@ export function record() {
     s.gate("Everything is green, and the gate still refuses. Nobody has signed the contract, so nobody has agreed these are the right claims.");
     s.sign();
     s.gate("Now it commits. Read the last line of the output: two obligations are still open. The report names them, with owner and date.");
-    s.run("Anchor the contract, the settings and the kept cases, so a later rollback is noticed.", "cli", ["lock", "--as-of", AS_OF], { shown: "lock" });
+    s.run("A person anchors the contract, the settings and the kept cases, so a later rollback is noticed. Replayed here with the CLI's test switch; at a real terminal only a person writes the lock.", "person", ["lock", "--as-of", AS_OF], { env: SIGN, shown: "lock" });
   });
 
   scenario({ id: "bug", title: "A bug slips in", asks: "What happens when the code changes?", icon: "calibrate", blurb: "The same service, one character later. Yesterday's green is not evidence for today's code, and the bug is caught by the one check nobody would have written today." }, (steps) => {

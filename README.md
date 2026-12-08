@@ -114,7 +114,7 @@ mvn -q clean test                                                        # void 
 harness record --format junit --file target/surefire-reports --seed 20261207 --author "who wrote the checks"
 
 harness gate                         # 7. exit 0 commit · 2 reject · 3 invalid input · 5 halt; report in .harness/GATE.md
-harness lock                         #    anchor the contract, settings and kept cases; commit .harness/lock.json
+harness lock                         #    a person anchors the contract, settings and kept cases; commit .harness/lock.json
                                      #    (the CI templates run `harness lock --check`, which refuses until a lock exists)
 harness keep add --title "..."       # 8. a confirmed bug becomes a kept (regression) case
 harness capture --kind lesson ...    # 9. what you learned becomes a reusable pack item

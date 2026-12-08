@@ -15,6 +15,12 @@ Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **form
   suite holds more elements than it counts is now read both ways, so it can reject where it committed. What to do:
   keep `test.todo` out of the recorded run; leave jest-junit's root name at `jest tests`; record with retries off.
   Ledgers already written are not re-read.
+- **format** `lock.json` (fix round E2, VA-4, laws LK1 and LK2): writing the lock is a person's act, like `sign`:
+  `harness lock` without a terminal is refused (it worked for anyone before). `lock --check` is unchanged and open to
+  all. The lock records `via`; a lock written with the test switch is named in every report. A `record`, `keep` or
+  `quarantine` moves the lock only from the state it knew, so a hand edit followed by an ordinary command stays
+  refused. What to do: scripts and CI jobs that ran `harness lock` stop working; a person runs it in a terminal and
+  commits `lock.json` (CI runs only `lock --check`). Old locks without `via` keep working.
 - Maps (fix round E2, VB-1, law MP8): a `#` line inside HTML (a `<details>`, `<pre>`, `<div>`, `<script>` block, an
   element not yet closed, front matter) no longer ends a watched section; in doubt the section runs on. A map whose
   section held such a line may report stale once: re-read it and confirm it.

@@ -9,7 +9,7 @@
 | `ledger.jsonl` | Every recorded result of this run. A hash chain: each line names the one before. | `harness record`, `harness run` only |
 | `kept.jsonl` | Kept (regression) cases. A hash chain. | `harness keep` only |
 | `quarantine.json` | Flaky checks a person set aside, each with an owner and an expiry. | `harness quarantine add` and `lift` only |
-| `lock.json` | An anchor: the contract, the settings, the kept cases and the packs. | `harness lock`; it then follows every `keep` |
+| `lock.json` | An anchor: the contract, the settings, the kept cases and the packs. | `harness lock`, by a person at a terminal; it then follows every `keep`, `record` and `quarantine` made from the state it knew |
 | `GATE.md`, `gate.json`, `MAP.md`, `INDEX.md` | Generated reports. | the CLI |
 | `packs/` | Reusable pieces captured in or added to this repository. | `harness capture`, `harness pack add` |
 
@@ -24,10 +24,16 @@ code's revision.
 
 The ledger is a per-run file. Two branches that both committed it would conflict on the first merge, and what
 counts is the run CI makes anyway. Kept cases are committed: if two branches each add one, Git reports a conflict
-in `kept.jsonl`; rebase, add yours again with `harness keep add`, and run `harness lock`.
+in `kept.jsonl`; rebase, add yours again with `harness keep add`, and a person runs `harness lock`.
 
 A team that wants the ledger in Git (one long-lived branch, or an audit trail) removes it from
-`.harness/.gitignore` and runs `harness lock --with-ledger`, which anchors it too.
+`.harness/.gitignore` and a person runs `harness lock --with-ledger`, which anchors it too.
+
+Writing the lock is a person's act: it accepts the contract, the settings, the kept cases and the quarantine as
+they are. Without a terminal it is refused (the test switch `HARNESS_SIGN_NONINTERACTIVE=1` is for tests and demos,
+and every report then says the lock was written that way). `harness lock --check` only reads, and anyone may run it.
+A change the CLI makes moves the lock only from the state the lock knew: if a file was edited by hand first, the
+lock stays, the command says so, and the gate refuses the edit until a person reads it and writes the lock.
 
 ## 1. Frame the story
 
@@ -236,7 +242,7 @@ harness capture --kind lesson --id touching-intervals --title "Touching interval
   --summary "Half-open slots that touch do not overlap; test the boundary." --tags interval,boundary --from /tmp/touching.md   # a draft outside the repository: a file written inside it changes the revision
 harness index
 
-harness lock            # write the anchor; commit it
+harness lock            # a person, at a terminal: write the anchor; commit it
 harness lock --check    # in CI: fail when the contract, the settings or a pack drifted since the lock
 ```
 
