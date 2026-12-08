@@ -453,7 +453,9 @@ export function decide(input) {
   // soft lenses: independent review
   const reviews = at(ledger, "review", rev);
   const reviewers = [...new Set(reviews.map((r) => String(r.reviewer ?? "")).filter((x) => x !== ""))].sort();
-  const authors = new Set(results.map((r) => String(r.author ?? "")).filter((x) => x !== ""));
+  // C14: "Alice" and "alice " are one person: names are compared without case or surrounding space
+  const who = (/** @type {string} */ n) => n.trim().replace(/\s+/g, " ").toLowerCase();
+  const authors = new Set(results.map((r) => who(String(r.author ?? ""))).filter((x) => x !== ""));
   let num = 0;
   let den = 0;
   for (const r of reviews) {
@@ -465,7 +467,7 @@ export function decide(input) {
     den += w * c;
   }
   const softScore = den > 0 ? num / den : null;
-  const selfReview = reviewers.filter((r) => authors.has(r));
+  const selfReview = reviewers.filter((r) => authors.has(who(r)));
   if (selfReview.length) failures.push(`review: ${selfReview.join(", ")} reviewed checks they wrote`);
   // independence can only be checked when results say who wrote the checks
   const anonymous = results.filter((r) => String(r.author ?? "") === "").length;

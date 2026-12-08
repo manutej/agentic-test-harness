@@ -52,7 +52,7 @@ Harness                                   global laws G1-G7
 | G1 | Determinism: the same inputs give the same report, byte for byte. | example | `tests/gate.test.mjs` |
 | G2 | Veto dominance: one failed obligation means no commit, whatever else is green. | generated | `tests/gate.test.mjs` |
 | G3 | Evidence or hole: every active obligation is passed by evidence for this exact code, or is a signed, unexpired hole; a contract held only by holes and quarantines checked nothing and does not commit. A flake is the same case passing and failing; two different cases, one red, are a failure. A check can be asked to agree with itself more than once (determinism); one report file recorded twice is one run; outside Git only the passing runs after the last failure agree. | example | `tests/gate.test.mjs` |
-| G4 | No silent self-approval: unsigned, edited, rolled-back or unknown inputs are invalid, and an author's review does not count. What only a person may do (sign, retire a kept case, judge a policy, quarantine, retract a record) is refused without a terminal; done through the test switch, the report says so. | example | `tests/gate.test.mjs` |
+| G4 | No silent self-approval: unsigned, edited, rolled-back or unknown inputs are invalid, and an author's review does not count (names compared without letter case or extra spaces). What only a person may do (sign, retire a kept case, judge a policy, quarantine, retract a record) is refused without a terminal; done through the test switch, the report says so. | example | `tests/gate.test.mjs` |
 | G5 | Kept stays kept: every kept case that was not retired passes at this revision; a retired one is listed in every report, with who retired it and why. | example | `tests/gate.test.mjs` |
 | G6 | Weaker is louder: holes, quarantines, missing calibration, every setting in force (and each one changed since the lock, by name), a missing lock, results recorded outside CI, retractions and anything done through the test switch are always listed. | example | `tests/gate.test.mjs` |
 | G7 | Order: the order of unrelated ledger records never changes the decision. | generated | `tests/gate.test.mjs` |
@@ -150,7 +150,7 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 
 | Id | Law | Tier | Test |
 |---|---|---|---|
-| Q1 | A quarantine names its cases, the day it was added and how (`via`); the gate refuses one without them, one longer than 90 days from `added`, or one added after the as-of date. | example | `tests/gate.test.mjs` |
+| Q1 | A quarantine names its cases, the day it was added and how (`via`); the gate refuses one without them, one longer than 90 days from `added`, or one added after the as-of date; `quarantine add` refuses a hard-stop obligation, which the gate would never set aside. | example | `tests/gate.test.mjs` |
 | Q2 | A quarantine sets aside the cases the ledger shows flaky (at any revision), not the obligation: a failure of any other case at this revision fails the obligation, and a listed case never seen flaky cannot be set aside. | example | `tests/gate.test.mjs` |
 
 ## Reuse

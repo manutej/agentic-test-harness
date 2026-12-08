@@ -26,7 +26,7 @@
     "seed": { "type": "string" },
     "author": { "type": "string" },
     "exit_code": { "type": "integer" },
-    "proof": { "type": "object", "properties": { "engine": { "type": "string" }, "statement_sha256": { "type": "string" }, "forbidden": { "type": "array", "items": { "type": "string" } }, "files": { "type": "array" } } },
+    "proof": { "type": "object", "properties": { "engine": { "type": "string" }, "statement_sha256": { "type": "string" }, "statement_found": { "type": "boolean", "description": "The contract's statement text was found in the proof files." }, "scanned": { "type": "integer", "description": "How many markers the assumption scan looked for; 0 means no scan exists for this engine." }, "forbidden": { "type": "array", "items": { "type": "string" } }, "files": { "type": "array" } } },
     "totals": { "type": "object", "description": "kind mutation: killed, survived, timeout, no_coverage, invalid, ignored, pending." },
     "survivors": { "type": "array" },
     "kills_by_target": { "type": "object", "additionalProperties": { "type": "integer" } },

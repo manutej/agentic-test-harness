@@ -266,6 +266,18 @@ test("LK2, Q1: a quarantine written by hand is refused by the gate and is drift 
   assert.match(cli(bare, ["gate", "--as-of", "2026-12-07"]).out, /more than 90 days/);
 });
 
+test("G6 (C14): quarantine add refuses a hard-stop obligation, which the gate would never set aside", () => {
+  const c = baseContract();
+  c.claims[1].hard_stop = true;
+  const root = tmp();
+  writeContract(root, signed(c));
+  cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "1"]);
+  cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "0"]);
+  const q = cli(root, ["quarantine", "add", "--target", "C2.a", "--reason", "r", "--owner", "o", "--expires", "2026-12-31", "--as-of", "2026-12-07"], SIGN);
+  assert.equal(q.code, 3);
+  assert.match(q.err, /hard-stop claim: it cannot be quarantined/);
+});
+
 test("fail-first: a new check that passes on the base revision is refused", () => {
   const root = project();
   const passing = put(root, "base-pass.xml", JUNIT_GREEN);

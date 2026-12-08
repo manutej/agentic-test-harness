@@ -557,3 +557,10 @@ test("GD1, MU1, FF1, UC1, EC1 (C13): the rules that had no law, pinned", () => {
   // EC1: evidence for an obligation that still exists counts across contract versions
   assert.equal(decide(gateInput({ bodies: greenLedger().map((b) => ({ ...b, contract_sha256: "f".repeat(64) })) })).decision, "commit");
 });
+
+test("G4 (C14): self-review is caught whatever the letter case or spacing of the name", () => {
+  const bodies = [result("C1.a", "pass", { author: "Alice" }), result("C1.b", "pass", { seed: "1" }), result("C2.a"), { kind: "review", rev: REV, lens: "claim-coverage", score: 1, confidence: 1, reviewer: " alice " }];
+  const r = decide(gateInput({ bodies }));
+  assert.equal(r.decision, "reject");
+  assert.ok(r.failures.some((f) => f.includes("reviewed checks they wrote")));
+});

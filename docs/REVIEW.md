@@ -148,6 +148,7 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | R-9 | Looking for `.harness/` crossed the repository boundary and used an outer project's harness | P2 | fixed (X10: the walk stops at the top of the Git repository; outside Git it still goes up) |
 | C12 | G7's test shuffled an all-green ledger only | P3 | fixed (the G7 test also shuffles failing results, a mutation run and an uncited count; the reviewer's mutant M19 now fails it) |
 | C13 | Nine behaviours had no law | P3 | fixed: laws GD1, EC1, MU1, FF1, UC1 pin what was by design; X11 changes one (`--rev unversioned` refused inside Git); flake evidence is in Q2, latest judgement in PJ1, retraction in RT1-RT3 |
+| C14 | Smaller issues: hard-stop quarantine accepted by the CLI; a failing judgement misreported; self-review missed "Alice"/"alice"; lens ids not namespaced; decision not tied to exit in the schema; proof fields missing from the record schema | P3 | fixed except item 4. Deferred: namespacing lenses and weights as `<pack>/<item>` changes recorded reviews and every config's `weights`; it needs a decision on migrating them |
 
 ## What no reviewer could check
 

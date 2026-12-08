@@ -7,7 +7,7 @@ import { existsSync, readFileSync, readdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { normaliseContract, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
 import { allItems, loadPacks } from "../skills/test-harness/scripts/lib/packs.mjs";
-import { DEPTHS, DEPTH_ALIASES, ENGINES, ORACLES, PACK_KINDS, QUALITIES, SCOPES, SCOPE_ALIASES, VERDICTS } from "../skills/test-harness/scripts/lib/taxonomy.mjs";
+import { DEPTHS, DEPTH_ALIASES, ENGINES, EXIT as EXIT_BY_DECISION, ORACLES, PACK_KINDS, QUALITIES, SCOPES, SCOPE_ALIASES, VERDICTS } from "../skills/test-harness/scripts/lib/taxonomy.mjs";
 import { record } from "../tools/build-demo.mjs";
 import { build } from "../tools/build-docs.mjs";
 import { install } from "../tools/install.mjs";
@@ -82,6 +82,15 @@ test("X4 (X-6): the documentation says a skipped case fails its obligation, not 
     assert.doesNotMatch(t, /only case was skipped|every test was skipped/, f.join("/"));
   }
   assert.match(read("skills", "test-harness", "references", "04-python.md"), /A skipped case makes its whole obligation fail/);
+});
+
+test("X4, I5 (C14): the gate schema ties each decision to its exit code; the record schema names the proof fields the gate reads", () => {
+  const g = json("skills", "test-harness", "schemas", "gate.schema.json");
+  const pairs = g.oneOf.map((/** @type {any} */ b) => [b.properties.decision.const, b.properties.exit.const]);
+  const { commit, reject, invalid, halt } = EXIT_BY_DECISION;
+  assert.deepEqual(Object.fromEntries(pairs), { commit, reject, invalid, halt });
+  const proof = json("skills", "test-harness", "schemas", "ledger-record.schema.json").properties.proof.properties;
+  for (const k of ["statement_found", "scanned", "forbidden", "statement_sha256", "engine"]) assert.ok(proof[k], k);
 });
 
 test("CF1, X4: the settings schema closes every section the loader closes, and opens only the two maps", () => {

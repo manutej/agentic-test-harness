@@ -909,6 +909,8 @@ function cmdQuarantine(root, pos, flags) {
   const cases = flakyCases(readChain(p.ledger).records, target);
   if (cases.length === 0) throw new Refusal([`the ledger never shows ${target} both passing and failing at one revision.`, "Flaky is a recorded fact, not an opinion: rerun it at the same revision and record both results first."]);
   if (list.some((q) => q.target === target)) throw new Refusal(`${target} is already quarantined`);
+  // C14: the gate never accepts a quarantine on a hard-stop obligation, so neither does the command
+  if (obligationsOf(contract).some((o) => o.id === target && o.hard_stop)) throw new Refusal([`${target} belongs to a hard-stop claim: it cannot be quarantined.`, "Fix the check or the code. If the claim should not stop the line, a person changes the contract and signs it again."]);
   const via = personOnly("quarantining a check");
   // Q2: what is set aside is the cases seen flaky, not the obligation: any other case that fails still fails the gate
   list.push({ target, reason: req(flags, "reason"), owner: req(flags, "owner"), expires, added: asOfOf(flags), via, cases });

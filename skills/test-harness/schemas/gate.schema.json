@@ -4,6 +4,12 @@
   "title": "ath-gate/v1",
   "description": "The report `harness gate --json` prints and writes to .harness/gate.json.",
   "type": "object",
+  "oneOf": [
+    { "properties": { "decision": { "const": "commit" }, "exit": { "const": 0 } } },
+    { "properties": { "decision": { "const": "reject" }, "exit": { "const": 2 } } },
+    { "properties": { "decision": { "const": "invalid" }, "exit": { "const": 3 } } },
+    { "properties": { "decision": { "const": "halt" }, "exit": { "const": 5 } } }
+  ],
   "required": ["format", "decision", "exit", "rev", "as_of", "contract_sha256", "refusals", "failures", "obligations", "kept", "calibration", "soft", "reuse", "grid", "notes"],
   "properties": {
     "format": { "const": "ath-gate/v1" },
