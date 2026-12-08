@@ -522,7 +522,7 @@ core/intervals  (generator)  Generating intervals and schedules
 </section>
 
 <section class="plate" id="ci" aria-labelledby="ci-h">
-  <div class="ph"><p class="eyebrow">Plate X <span class="src"><code>references/09-ci-and-agents.md</code><code>assets/ci-github-actions.yml</code></span></p><h2 id="ci-h">CI records, CI gates</h2><p>The gate is one process with an exit code. Every undeserved green an independent red team found needs an edit to the repository, and a pull request is one. CI recording from its own test run removes the ones that forge evidence. A forged signature written by hand, or a relaxed <code>config.json</code>, is caught only by review of <code>.harness/</code> (CODEOWNERS) and a committed lock.</p></div>
+  <div class="ph"><p class="eyebrow">Plate X <span class="src"><code>references/09-ci-and-agents.md</code><code>assets/ci-github-actions.yml</code></span></p><h2 id="ci-h">CI records, CI gates</h2><p>The gate is one process with an exit code. Every undeserved green an independent red team found needs an edit to the repository, and a pull request is one. CI recording from its own test run removes the ones that forge evidence. A forged signature written by hand, a record written by hand into <code>.harness/attested.jsonl</code>, or a relaxed <code>config.json</code>, is caught only by review of <code>.harness/</code> (CODEOWNERS) and a committed lock.</p></div>
   <div class="two">
     <ol class="steps">
       <li><div><h3>Check out the code and empty the report folder</h3></div></li>
@@ -531,13 +531,17 @@ core/intervals  (generator)  Generating intervals and schedules
 harness lock --check
 harness gate</code></pre></div></li>
       <li><div><h3>Publish <code>.harness/GATE.md</code> in the job summary</h3><p>Never pass <code>--rev</code> or <code>--as-of</code> to the gating command.</p></div></li>
+      <li><div><h3>What a run cannot make, CI reads from the code</h3><p>A person's judgement, a review, a fail-first record, a waiver and a quarantine's flake evidence are written to <code>.harness/attested.jsonl</code>, which is committed. CI's gate reads it and lists each record it took from it. A judgement or a review counts only for the code it was made for.</p></div></li>
     </ol>
     <div class="plate">
       <div class="ph"><h3>Protect the files that weaken the gate when edited</h3><p>In <code>CODEOWNERS</code>:</p></div>
       <pre class="cmd"><code>/.harness/contract.json   @your-org/test-owners
 /.harness/config.json     @your-org/test-owners
 /.harness/kept.jsonl      @your-org/test-owners
-/.harness/quarantine.json @your-org/test-owners</code></pre>
+/.harness/quarantine.json @your-org/test-owners
+/.harness/attested.jsonl  @your-org/test-owners
+/.harness/.gitattributes  @your-org/test-owners
+/.harness/lock.json       @your-org/test-owners</code></pre>
       <p class="note"><code>assets/pre-commit-config.yaml</code> runs the language analyzers, then <code>harness check</code> and <code>harness lock --check</code>, before each commit.</p>
     </div>
   </div>
@@ -547,7 +551,7 @@ harness gate</code></pre></div></li>
   <div class="ph"><p class="eyebrow">Plate XI <span class="src"><code>references/10-limits.md</code></span></p><h2 id="limits-h">What it does not prove</h2><p>The limits are part of the product. These are the ones to know before you rely on a green gate.</p></div>
   <ol class="steps cols">
     <li><div><h3>It records; it does not run</h3><p><code>harness record</code> stores what a report says. A hand-written report is accepted. The defence is CI recording from its own run.</p></div></li>
-    <li><div><h3>A signature is a statement, not proof of identity</h3><p>The CLI refuses to sign without a terminal. It cannot prove who was at the keyboard.</p></div></li>
+    <li><div><h3>A signature is a statement, not proof of identity</h3><p>The CLI refuses to sign without a terminal. It cannot prove who was at the keyboard. A record in <code>.harness/attested.jsonl</code> is trusted exactly as far, and no further.</p></div></li>
     <li><div><h3>The settings are not signed</h3><p>Anyone can relax <code>.harness/config.json</code>. Every gate report prints what the settings let through.</p></div></li>
     <li><div><h3>Commit means “nothing recorded contradicts the signed claims”</h3><p>It does not mean the claims are the right ones.</p></div></li>
     <li><div><h3>No law of the gate is machine-proven</h3><p>The laws are held by example and by seeded generated tests.</p></div></li>
@@ -575,22 +579,24 @@ Evidence (nothing is run unless you use `run`)
   record --format mutation-elements --file &lt;json&gt; [--scope S]            (Stryker family)
   record --format mutation-summary --killed N --survived N [--timeout N] [--no-coverage N] [--killing C1.a,C2.a] [--scope S]   (any other tool, e.g. mutmut)
   record --format review --lens L --score 0..1 --confidence 0..1 --reviewer WHO [--note TEXT]
-  record --format failfirst --target &lt;id&gt; --base-rev REV --file &lt;xml&gt;
+  record --format failfirst --target &lt;id&gt; --base-rev REV --file &lt;xml&gt; --by WHO
   record --format judgement --target &lt;id&gt; --verdict pass|fail --by WHO [--note TEXT]   (a person, at a terminal)
   record ... [--tool NAME] [--tool-version V] [--command CMD]   (any format: the tool that made the report; --scope S: how much a mutation run covered)
-  record --format retract --id &lt;ledger id&gt; --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
+  record --format retract --id &lt;record id&gt; --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
   record --format waiver --target &lt;id&gt; --marker M --proof-file F --reason R --by WHO   (a person: a scan marker in F is a false alarm)
+  (judgement, review, failfirst, waiver, and a retraction of one of them, are written to .harness/attested.jsonl: commit it, and CI's gate reads them)
   run --target &lt;id&gt; [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] [--engine E --proof-file F ... [--expect-all LINE]] -- &lt;command ...&gt;   (with --engine: a proof; the command must start one of the engine's checkers and read each F)
 
 Rails
   keep add --title T [--target &lt;id&gt;] [--origin &lt;ledger id&gt;] [--oracle O] [--approved-by WHO] [--bin B]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO
-  quarantine add --target &lt;id&gt; --reason R --owner O --expires YYYY-MM-DD   ·   quarantine lift --target &lt;id&gt;   ·   quarantine list
+  quarantine add --target &lt;id&gt; --reason R --owner O --expires YYYY-MM-DD [--by WHO]   (writes its flake evidence to .harness/attested.jsonl)   ·   quarantine lift --target &lt;id&gt;   ·   quarantine list
 
 Decide
   sign --by &quot;&lt;person&gt;&quot;        a person signs the contract (refused without a terminal)
   gate [--as-of YYYY-MM-DD] [--json]   writes .harness/GATE.md; exit 0 commit, 2 reject, 3 invalid, 5 halt
   lock [--check] [--with-ledger]   a person anchors the contract, settings, kept cases and packs (and the ledger, if you commit it); --check: anyone
   export-tnh --before N [--out DIR]   lens.yaml + bundle.json for tnh (default: .harness/tnh)
+  attest --from-ledger        (a person) copy records an older version left in the local ledger into .harness/attested.jsonl
 
 Reuse (search before you write; capture after you learn)
   reuse search &lt;words&gt; [--kind K]   ·   reuse show &lt;pack&gt;/&lt;item&gt;

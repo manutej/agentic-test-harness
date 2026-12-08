@@ -36,11 +36,16 @@ Stated plainly, so nobody discovers them in production.
    the revision moving. Files marked skip-worktree or assume-unchanged are hashed anyway. A checked-out submodule
    counts by its own content, read with its own ignore rules; one that is not checked out counts by its commit id.
    CI on a clean checkout is the real defence.
-11. **Person-made records do not reach a CI gate that makes its own ledger.** Judgements, reviews, fail-first runs,
-   retractions and the flake evidence behind a quarantine are recorded outside CI. Under "CI records, CI gates"
-   they never arrive, so `policy` obligations, required review and quarantines cannot commit there (required
-   fail-first and mutation can: a mutation run CI makes itself counts). The gate says so; `09-ci-and-agents.md` ("What CI cannot record") lists what to do. Carrying such records
-   into CI is an open design question.
+11. **A record in `.harness/attested.jsonl` is a statement, not a proof of identity, the same as the signature.**
+   Judgements, reviews, fail-first records, waivers, retractions and the flake evidence of a quarantine reach CI
+   through that committed file. Anyone who can edit `.harness/` can write a record into it by hand, with a correct
+   id. The defence is the same as for the signature: code review on those files (`CODEOWNERS`) and
+   `harness lock --check` in CI, which reports a line added or changed outside the harness commands. A judgement or a
+   review counts only for the code it was made for, so it is made again after the last code change; a reviewer who is
+   an agent writes its review without a terminal, which every report shows. After a merge in which both branches
+   added a record, `lock.json` conflicts and a person locks again. Records an older version left in the local
+   ledger count only at the desk until a person runs `harness attest --from-ledger`. A
+   required fail-first and mutation can be met without the file too: a mutation run CI makes itself counts.
 12. **One report is one run only byte for byte.** The same bytes count once toward `min_runs`; a rerun is trusted to
    be a rerun. A report edited by one byte, or one run's per-class files recorded in separate commands, counts as more
    than one run (VA-10). CI recording its own runs is the defence.

@@ -54,12 +54,38 @@ Each line names the law (`docs/ONTOLOGY.md`) and the finding. Read it before the
     `init --here` harnesses, the same code can get another revision id: earlier evidence reads as "no evidence for
     this code". Run the tests and record again.
 
+17. **Records that travel (AT1, AT2, AT4, AT7, AT9, AT10; W-2, VP-6, VA-7).** Judgements, reviews, fail-first records, waivers,
+    retractions of them and a quarantine's flake evidence are now written to `.harness/attested.jsonl`, which is
+    committed, and the lock covers it. A line of that file edited by hand, a test result in it, or a line added
+    without the lock following is refused (INVALID). `record --format failfirst` needs `--by`. A judgement or a
+    review made for other code, or for another contract, is listed as stale and does not count. Records an older
+    version left in the local ledger still count at the desk and are named in every report: a person runs
+    `harness attest --from-ledger`, reads the diff, and commits the file. A lock written before this counts as
+    anchoring an empty file: once the file has a record, the command that wrote it moves the lock.
+
 Changes that can turn a REJECT into a COMMIT, each said in a line below: same-title tests are no longer read as
 retries (VA-2); a jest file's first `describe` no longer claims the file's other tests (VA-8); a retraction made at
-an older revision no longer strands the ledger (VA-5).
+an older revision no longer strands the ledger (VA-5); a judgement, review, waiver, fail-first record or quarantine
+made at a desk now counts in a CI gate that makes its own ledger (W-2, VP-6, VA-7).
 
 ### Every change
 
+- **format** New file `.harness/attested.jsonl` and `.harness/.gitattributes` (fix round E3, W-2, VP-6, VA-7, laws
+  AT1 to AT10): the records only a person or a reviewer makes travel with the code, so the recommended "CI records,
+  CI gates" set-up can meet a `policy` obligation, a required review, `fail_first: require`, a quarantine and a
+  waiver. The file is a set: each record's id is the hash of its content, line order does not matter, a record
+  written twice counts once, and `init` writes `attested.jsonl merge=union` so two branches merge it. The gate reads
+  the ledger and the file as one list, so every law holds unchanged for a record from it (a failing judgement is a
+  veto; a hard-stop's failing judgement cannot be retracted). A judgement, review, waiver or retraction counts only
+  for the contract it was made for, a judgement or review only for the code; anything else is listed as stale. A
+  line whose content does not match its id, or of kind `result`, is refused. `quarantine add` writes the runs its
+  flake evidence rests on as a `flake` record, read only as flake evidence, never as a pass. **format**
+  `lock.json` gains `attested_sha256`. **format** `gate.json` gains `attested` (each record: kind, target, verdict,
+  by, on, via, status, why, committed); `GATE.md` gains "Records that travel". New schema
+  `attested-record.schema.json`. New command `harness attest --from-ledger` (a person). `record --format failfirst`
+  needs `--by`; `quarantine add` takes `--by`. What to do: commit `.harness/attested.jsonl` and
+  `.harness/.gitattributes`; after the last code change of a pull request, a person judges (or reviews) again;
+  after a merge in which both branches added a record, a person runs `harness lock`. Add both files to CODEOWNERS.
 - Quarantine (fix round E2, VA-3, law Q2): a quarantine is not a run. An obligation that is quarantined and has no
   result at the current code, or only results of its set-aside cases, now fails with "no evidence for this code"
   (it committed before). What to do: rerun the tests and record them at the current code.

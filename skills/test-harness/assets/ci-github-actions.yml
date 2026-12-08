@@ -52,7 +52,8 @@ jobs:
       # - run: curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       # - run: $HARNESS run --target C1.p --engine lean4 --proof-file Proofs/NoOverlap.lean -- lake build
 
-      - name: Contract, settings, kept cases or packs drifted since the lock?
+      # Records a test run cannot make (a person's judgement, a review, a fail-first record, a waiver, a quarantine's flake evidence) are read from the committed .harness/attested.jsonl: references/09-ci-and-agents.md, Records that travel.
+      - name: Contract, settings, kept cases, quarantine, attested records or packs drifted since the lock?
         # needs .harness/lock.json: run `harness lock` once and commit it (SKILL.md, step 9)
         run: $HARNESS lock --check
       - name: Gate (never pass --rev or --as-of here)

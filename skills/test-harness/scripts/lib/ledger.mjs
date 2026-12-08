@@ -291,7 +291,7 @@ export function revisionOf(cwd) {
   const prefix = git(["rev-parse", "--show-prefix"]).stdout.trim();
   // X-9: this harness's own folder is outside the revision (nothing else may live there: the gate refuses strays).
   // Another package's harness (init --here) is outside it too, but only its own files: anything else hidden there is code.
-  const harnessFiles = ["contract.json", "config.json", "ledger.jsonl", "kept.jsonl", "quarantine.json", "lock.json", "GATE.md", "gate.json", "MAP.md", "INDEX.md", ".gitignore", "*.lock", "packs/**", "tnh/**"];
+  const harnessFiles = ["contract.json", "config.json", "ledger.jsonl", "kept.jsonl", "quarantine.json", "lock.json", "GATE.md", "gate.json", "MAP.md", "INDEX.md", ".gitignore", ".gitattributes", "attested.jsonl", "*.lock", "packs/**", "tnh/**"];
   const scope = ["--", ".", `:(exclude)${prefix}.harness`, ...harnessFiles.map((f) => `:(exclude,glob)**/.harness/${f}`)];
   /** @param {string[]} args @param {string} [input] @returns {string} */
   const run = (args, input) => {

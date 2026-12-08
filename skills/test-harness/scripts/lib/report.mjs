@@ -102,6 +102,12 @@ export function renderGate(r) {
   L.push(`2. **Calibration:** ${m ? `mutation score ${m.score.toFixed(2)} (${m.totals.killed ?? 0} killed, ${m.survivors} not killed)` : "no mutation run at this revision"}${r.calibration.fail_first_missing.length ? `; never seen failing first: ${r.calibration.fail_first_missing.join(", ")}` : ""}`);
   L.push(`3. **Independent review:** ${r.soft.reviews === 0 ? "none recorded" : `${r.soft.reviews} review(s) by ${r.soft.reviewers.map(cell).join(", ")}, score ${r.soft.score === null ? "n/a" : r.soft.score.toFixed(3)} against tau ${r.soft.tau}`}${r.soft.required ? "" : " (not required by config)"}`);
   L.push(`4. **Reuse:** ${r.reuse.uses} obligation(s) reuse a pack item, ${r.reuse.novel} are declared new, ${r.reuse.undeclared.length} undeclared`);
+  // AT8: every record taken from .harness/attested.jsonl, in one place: what, about what, by whom, when, how, and whether it is committed
+  const att = r.attested ?? [];
+  if (att.length) {
+    L.push("", "## Records that travel (from .harness/attested.jsonl)", "", "Made by a person or a reviewer and committed with the code, so CI's gate reads them too. Stale records do not count here.", "", "| status | kind | target | what | by | on | made | committed | id |", "|---|---|---|---|---|---|---|---|---|");
+    for (const l of att) L.push(`| ${l.status === "counts" ? "counts" : `**${l.status.toUpperCase()}**`}${l.why ? `: ${cell(l.why)}` : ""} | ${cell(l.kind)} | ${cell(l.target)} | ${cell(l.verdict)} | ${cell(l.by)} | ${cell(l.on)} | ${l.via === "terminal" ? "at a terminal" : "**without a terminal**"} | ${l.committed === null ? "(not in Git)" : l.committed ? "yes" : "**no**"} | \`${cell(l.id)}\` |`);
+  }
   L.push("", "## What this gate did not establish", "");
   r.notes.forEach((x, i) => L.push(`${i + 1}. ${cell(x)}`));
   return L.join("\n") + "\n";

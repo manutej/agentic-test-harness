@@ -1,0 +1,513 @@
+// @ts-check
+// AT1-AT10: the records only a person or a reviewer can make travel with the code, in .harness/attested.jsonl, so that
+// "CI records, CI gates" can still meet a policy obligation, a quarantine and a waiver (fix round E3: W-2, VP-6, VA-7).
+// The end-to-end tests use real Git: a "desk" repository where a person (the test switch) works, and a "CI" clone of the
+// same commit with no ledger, which runs the harness steps of the shipped GitHub Actions template in order.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
+import { REPO, REV, baseContract, cli, gateInput, greenLedger, result, signed, tmp, writeContract } from "./helpers.mjs";
+import { decide } from "../skills/test-harness/scripts/lib/gate.mjs";
+import { canon } from "../skills/test-harness/scripts/lib/canon.mjs";
+import { attestedId, readAttested } from "../skills/test-harness/scripts/lib/attest.mjs";
+import { contractHash } from "../skills/test-harness/scripts/lib/contract.mjs";
+import { idOf } from "../skills/test-harness/scripts/lib/chain.mjs";
+
+const SIGN = { HARNESS_SIGN_NONINTERACTIVE: "1" }; // a person-only act, replayed with the test switch
+/** Outside CI, whatever the machine running the tests says. */
+const DESK = Object.fromEntries(["CI", "GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI", "BUILDKITE", "TEAMCITY_VERSION", "BITBUCKET_BUILD_NUMBER"].map((k) => [k, ""]));
+const TODAY = new Date().toISOString().slice(0, 10);
+/** @param {number} n */
+const inDays = (n) => { const d = new Date(TODAY + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+/** @param {string} root @param {string[]} args */
+const git = (root, args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+/** @param {string} root @param {string} name @param {string} text */
+function put(root, name, text) { const f = join(root, name); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, text); return f; }
+
+let stamp = 0;
+/**
+ * A JUnit report; every call writes different bytes (a real rerun carries its own time), into a folder outside the repository.
+ * @param {Array<[string, "pass" | "fail"]>} cases
+ */
+function report(cases) {
+  stamp++;
+  const body = cases.map(([n, s]) => `  <testcase classname="t" name="${n}" time="0.0${stamp}"${s === "pass" ? "/>" : `><failure message="boom"/></testcase>`}`).join("\n");
+  return put(tmp(), "pytest.xml", `<testsuite name="pytest" timestamp="2026-12-08T00:00:${String(stamp % 60).padStart(2, "0")}">\n${body}\n</testsuite>\n`);
+}
+
+/** The contract of the walk: an example check, an example check with one flaky test, and a policy a person judges. */
+function walkContract() {
+  return {
+    format: "ath-contract/v1",
+    story: { id: "S-1", title: "Book a room", as: "a member", want: "to reserve a slot", so: "nobody else takes it", acceptance: ["Given a booking 9:00-10:00, when I ask for 9:30-10:30, then I am refused."] },
+    claims: [
+      { id: "C1", statement: "No two confirmed bookings of one room overlap.", obligations: [
+        { id: "C1.a", scope: "logic", depth: "example", oracle: "specified", novel: "first claim" },
+        { id: "C1.f", scope: "logic", depth: "example", oracle: "specified", novel: "timing" },
+      ] },
+      { id: "C2", statement: "The booking page says why a slot is refused.", obligations: [
+        { id: "C2.p", scope: "product", depth: "policy", judge: "Dana" },
+      ] },
+    ],
+  };
+}
+/** @type {Array<[string, "pass" | "fail"]>} */
+const GREEN = [["[C1.a] refuses an overlapping slot", "pass"], ["[C1.f] steady case", "pass"], ["[C1.f] timing case", "pass"]];
+/** @type {Array<[string, "pass" | "fail"]>} */
+const FLAKE = [["[C1.a] refuses an overlapping slot", "pass"], ["[C1.f] steady case", "pass"], ["[C1.f] timing case", "fail"]];
+
+/**
+ * A desk repository: the walk's contract signed, two runs that show "[C1.f] timing case" flaky, the quarantine of it,
+ * Dana's judgement of C2.p, the lock, and everything `.harness/.gitignore` allows committed.
+ * @param {{ contract?: any, judge?: boolean, quarantine?: boolean }} [o]
+ */
+function desk(o = {}) {
+  const root = tmp();
+  git(root, ["init", "-q", "-b", "main"]); git(root, ["config", "user.email", "t@example.invalid"]); git(root, ["config", "user.name", "t"]);
+  put(root, "src/booking.py", "def overlaps(a, b):\n    return a.start < b.end and b.start < a.end\n");
+  assert.equal(cli(root, ["init", "--as-of", TODAY], DESK).code, 0);
+  writeContract(root, o.contract ?? walkContract());
+  assert.equal(cli(root, ["sign", "--by", "Ana", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
+  for (const r of [GREEN, FLAKE]) assert.equal(cli(root, ["record", "--format", "junit", "--file", report(r), "--author", "dev"], DESK).code, 0);
+  if (o.quarantine !== false) {
+    const q = cli(root, ["quarantine", "add", "--target", "C1.f", "--reason", "timing varies on a loaded machine", "--owner", "dev", "--expires", inDays(30), "--as-of", TODAY], { ...DESK, ...SIGN });
+    assert.equal(q.code, 0, q.out + q.err);
+  }
+  if (o.judge !== false) {
+    const j = cli(root, ["record", "--format", "judgement", "--target", "C2.p", "--verdict", "pass", "--by", "Dana", "--as-of", TODAY], { ...DESK, ...SIGN });
+    assert.equal(j.code, 0, j.out + j.err);
+  }
+  const l = cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN });
+  assert.equal(l.code, 0, l.out + l.err);
+  git(root, ["add", "-A"]); git(root, ["commit", "-qm", "harness: signed, judged, quarantined, locked"]);
+  return root;
+}
+
+/** The `$HARNESS ...` lines of the shipped GitHub Actions template, in order. */
+function templateSteps() {
+  const wf = readFileSync(join(REPO, "skills", "test-harness", "assets", "ci-github-actions.yml"), "utf8");
+  return wf.split("\n").filter((l) => /^\s*(- )?run: \$HARNESS /.test(l)).map((l) => l.replace(/^\s*(- )?run: \$HARNESS /, ""));
+}
+
+/**
+ * A CI job: a fresh clone of the desk's commit (no ledger), its test report in RUNNER_TEMP, then every harness step of
+ * the shipped template, in order. Returns each step's result and the gate report.
+ * @param {string} clone @param {Array<[string, "pass" | "fail"]>} cases
+ */
+function ciJob(clone, cases) {
+  const runner = tmp();
+  mkdirSync(join(runner, "reports"));
+  writeFileSync(join(runner, "reports", "pytest.xml"), readFileSync(report(cases), "utf8"));
+  const env = { ...DESK, RUNNER_TEMP: runner, SEED: "20261207", GITHUB_ACTOR: "ci-bot", GITHUB_ACTIONS: "true" };
+  /** @param {string} s */
+  const words = (s) => [...s.replace(/\$\{?([A-Z_]+)\}?/g, (_, v) => env[/** @type {keyof typeof env} */ (v)] ?? "").matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
+  /** @type {Record<string, { code: number, out: string, err: string }>} */
+  const steps = {};
+  for (const s of templateSteps()) steps[s.split(" ")[0] + (s.includes("--check") ? " --check" : "")] = cli(clone, words(s), env);
+  const gateJson = join(clone, ".harness", "gate.json");
+  return { steps, report: existsSync(gateJson) ? JSON.parse(readFileSync(gateJson, "utf8")) : null };
+}
+/** @param {string} from */
+function cloneOf(from) {
+  const to = join(tmp(), "ci");
+  execFileSync("git", ["clone", "-q", from, to]);
+  git(to, ["config", "user.email", "t@example.invalid"]); git(to, ["config", "user.name", "t"]);
+  assert.equal(existsSync(join(to, ".harness", "ledger.jsonl")), false, "CI starts with no ledger");
+  return to;
+}
+/** @param {any} r @param {string} id */
+const ob = (r, id) => r.obligations.find((/** @type {any} */ x) => x.id === id);
+
+// ───────────────────────────────────────── the three situations the reviewers found (W-2, VA-7, VP-6)
+
+test("AT9 (W-2): a policy obligation judged at the desk passes in CI, which records, checks the lock and gates from a fresh ledger", () => {
+  const root = desk({ quarantine: false });
+  const ci = ciJob(cloneOf(root), GREEN);
+  assert.equal(ci.steps["lock --check"].code, 0, ci.steps["lock --check"].out + ci.steps["lock --check"].err);
+  assert.ok(ci.report, ci.steps.gate.out + ci.steps.gate.err);
+  assert.equal(ob(ci.report, "C2.p").status, "pass", ob(ci.report, "C2.p").detail);
+  assert.match(ob(ci.report, "C2.p").detail, /judged by Dana/);
+  assert.equal(ci.steps.gate.code, 0, ci.steps.gate.out);
+});
+
+test("AT6 (VA-7): a quarantine made at the desk holds in CI: its flake evidence travels, and the cases not set aside ran at this code", () => {
+  const root = desk({ judge: false, contract: (() => { const c = walkContract(); c.claims.pop(); return c; })() });
+  const ci = ciJob(cloneOf(root), GREEN);
+  assert.ok(ci.report, ci.steps.gate.out + ci.steps.gate.err);
+  assert.equal(ob(ci.report, "C1.f").status, "quarantined", ob(ci.report, "C1.f").detail);
+  assert.equal(ci.steps.gate.code, 0, ci.steps.gate.out);
+  // the same job with the set-aside case failing: still set aside; with the steady case failing: a failure (Q2)
+  const red = ciJob(cloneOf(root), [GREEN[0], GREEN[1], ["[C1.f] timing case", "fail"]]);
+  assert.equal(ob(red.report, "C1.f").status, "quarantined");
+  const steady = ciJob(cloneOf(root), [GREEN[0], ["[C1.f] steady case", "fail"], GREEN[2]]);
+  assert.equal(ob(steady.report, "C1.f").status, "fail");
+});
+
+test("AT5 (VP-6): a waiver made at the desk reaches CI; checker-free: proof.require_run relaxed, the exit code typed in by the CI job", () => {
+  const root = tmp();
+  git(root, ["init", "-q", "-b", "main"]); git(root, ["config", "user.email", "t@example.invalid"]); git(root, ["config", "user.name", "t"]);
+  assert.equal(cli(root, ["init", "--as-of", TODAY], DESK).code, 0);
+  const c = baseContract();
+  c.claims[0].obligations = [c.claims[0].obligations[0], { id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "code", statement: "theorem add_zero' (n : Nat) : n + 0 = n", theorem: "add_zero'", module: "Proofs.A", context: [] } }];
+  c.claims.pop();
+  writeContract(root, c);
+  writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { forbid: {}, require_run: false } }, null, 2) + "\n");
+  put(root, "Proofs/A.lean", 'def note : String := "sorry, not sorry"\ntheorem add_zero\' (n : Nat) : n + 0 = n := by simp\n');
+  assert.equal(cli(root, ["sign", "--by", "Ana", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
+  const w = cli(root, ["record", "--format", "waiver", "--target", "C1.p", "--marker", "sorry", "--proof-file", join(root, "Proofs", "A.lean"), "--reason", "the word is in a string", "--by", "Ana", "--as-of", TODAY], { ...DESK, ...SIGN });
+  assert.equal(w.code, 0, w.out + w.err);
+  assert.equal(cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
+  git(root, ["add", "-A"]); git(root, ["commit", "-qm", "waived"]);
+  const clone = cloneOf(root);
+  const env = { ...DESK, GITHUB_ACTIONS: "true" };
+  assert.equal(cli(clone, ["record", "--format", "junit", "--file", report([["[C1.a] refuses an overlapping slot", "pass"]])], env).code, 0);
+  assert.equal(cli(clone, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", join(clone, "Proofs", "A.lean")], env).code, 0);
+  assert.equal(cli(clone, ["lock", "--check"], env).code, 0);
+  const g = cli(clone, ["gate"], env);
+  const r = JSON.parse(readFileSync(join(clone, ".harness", "gate.json"), "utf8"));
+  assert.equal(ob(r, "C1.p").status, "pass", ob(r, "C1.p").detail + g.out);
+  assert.match(ob(r, "C1.p").detail, /1 marker\(s\) WAIVED/);
+  assert.equal(g.code, 0, g.out);
+});
+
+/** The folder holding lake and lean, from ATH_LEAN_BIN or PATH; "" when there is none. */
+function leanBin() {
+  const dirs = [process.env.ATH_LEAN_BIN ?? "", ...(process.env.PATH ?? "").split(delimiter)].filter((d) => d !== "");
+  return dirs.find((d) => existsSync(join(d, "lake")) && existsSync(join(d, "lean"))) ?? "";
+}
+const LEAN_BIN = leanBin();
+const NO_LEAN = LEAN_BIN === "" ? "SKIPPED: no Lean 4 / Lake found (set ATH_LEAN_BIN or put them on PATH). The waiver in CI with real Lean (AT5) was NOT checked here." : false;
+if (NO_LEAN) process.stderr.write(`${NO_LEAN}\n`);
+
+test("AT5 (VP-6) with real Lean 4: the word sorry in a string needs a waiver; made at the desk, it holds for the proof CI runs with Lean", { skip: NO_LEAN, timeout: 600000 }, () => {
+  const root = tmp();
+  git(root, ["init", "-q", "-b", "main"]); git(root, ["config", "user.email", "t@example.invalid"]); git(root, ["config", "user.name", "t"]);
+  put(root, "lakefile.toml", 'name = "Proofs"\nversion = "0.1.0"\ndefaultTargets = ["Proofs"]\n\n[[lean_lib]]\nname = "Proofs"\n');
+  put(root, "lean-toolchain", "leanprover/lean4:4.15.0\n");
+  put(root, ".gitignore", "/.lake\n");
+  put(root, "Proofs.lean", "import Proofs.Basic\n");
+  put(root, "Proofs/Basic.lean", readFileSync(join(REPO, "tests", "fixtures", "proofs", "lean", "vp", "W02_word_in_string.lean"), "utf8"));
+  const env = { ...DESK, PATH: `${LEAN_BIN}${delimiter}${process.env.PATH ?? ""}` };
+  assert.equal(cli(root, ["init", "--as-of", TODAY], env).code, 0);
+  const c = baseContract();
+  c.claims[0].obligations = [c.claims[0].obligations[0], { id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "code", statement: "theorem bad (n : Nat) : n + 0 = n", theorem: "bad", module: "Proofs.Basic", context: [] } }];
+  c.claims.pop();
+  writeContract(root, c);
+  assert.equal(cli(root, ["sign", "--by", "Ana", "--as-of", TODAY], { ...env, ...SIGN }).code, 0);
+  spawnSync(join(LEAN_BIN, "lake"), ["build"], { cwd: root, env: { ...process.env, ...env } }); // writes lake-manifest.json once, committed with the code
+  const w = cli(root, ["record", "--format", "waiver", "--target", "C1.p", "--marker", "sorry", "--proof-file", join(root, "Proofs", "Basic.lean"), "--reason", "the word is in a string", "--by", "Ana", "--as-of", TODAY], { ...env, ...SIGN });
+  assert.equal(w.code, 0, w.out + w.err);
+  assert.equal(cli(root, ["lock", "--as-of", TODAY], { ...env, ...SIGN }).code, 0);
+  git(root, ["add", "-A"]); git(root, ["commit", "-qm", "waived"]);
+  const clone = cloneOf(root);
+  const cienv = { ...env, GITHUB_ACTIONS: "true" };
+  assert.equal(cli(clone, ["record", "--format", "junit", "--file", report([["[C1.a] refuses an overlapping slot", "pass"]])], cienv).code, 0);
+  const run = cli(clone, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", join(clone, "Proofs", "Basic.lean"), "--", "lake", "build"], cienv);
+  assert.equal(run.code, 0, run.out + run.err);
+  assert.equal(cli(clone, ["lock", "--check"], cienv).code, 0);
+  const g = cli(clone, ["gate"], cienv);
+  const r = JSON.parse(readFileSync(join(clone, ".harness", "gate.json"), "utf8"));
+  assert.equal(ob(r, "C1.p").status, "pass", ob(r, "C1.p").detail + g.out);
+  assert.match(ob(r, "C1.p").detail, /Lean checked the meaning.*1 marker\(s\) WAIVED/);
+  assert.equal(g.code, 0, g.out);
+});
+
+// ───────────────────────────────────────── the walk from desk to CI (references/09-ci-and-agents.md, Records that travel)
+
+test("AT4, AT7, AT8: desk to CI with real Git: the judgement and the quarantine hold; a changed line makes the judgement stale; a hand-edited verdict is drift and refused", () => {
+  const root = desk();
+  const clone = cloneOf(root);
+  // 2. CI: a fresh checkout of the same commit, the template's steps in order
+  const ok = ciJob(clone, GREEN);
+  assert.equal(ok.steps["lock --check"].code, 0);
+  assert.match(ok.steps["lock --check"].out, /LOCK: unchanged/);
+  assert.equal(ok.steps.gate.code, 0, ok.steps.gate.out);
+  assert.equal(ob(ok.report, "C2.p").status, "pass");
+  assert.equal(ob(ok.report, "C1.f").status, "quarantined");
+  assert.deepEqual(ok.report.attested.map((/** @type {any} */ l) => [l.kind, l.target, l.status, l.via, l.committed]), [["flake", "C1.f", "counts", "no-terminal", true], ["judgement", "C2.p", "counts", "no-terminal", true]]);
+  assert.match(ok.steps.gate.out, /from \.harness\/attested\.jsonl \(2\):\n\s+counts  flake C1\.f flaky: t › \[C1\.f\] timing case by dev on \S+ \(no terminal: test switch\)/);
+  assert.match(readFileSync(join(clone, ".harness", "GATE.md"), "utf8"), /## Records that travel \(from \.harness\/attested\.jsonl\)/);
+  assert.ok(ok.report.notes.some((/** @type {string} */ n) => /Made without a terminal .*judgement C2\.p by Dana/.test(n)), "D5: the test switch is said in every report");
+  // 3. one line of code changes in CI: a fresh job, so a fresh ledger
+  writeFileSync(join(clone, "src", "booking.py"), readFileSync(join(clone, "src", "booking.py"), "utf8").replace("<", "<="));
+  rmSync(join(clone, ".harness", "ledger.jsonl"));
+  const moved = ciJob(clone, GREEN);
+  assert.equal(moved.steps.gate.code, 2, moved.steps.gate.out);
+  assert.equal(ob(moved.report, "C2.p").status, "fail");
+  assert.match(ob(moved.report, "C2.p").detail, /1 judgement\(s\) in \.harness\/attested\.jsonl do not count here: by Dana on .*made for other code .*src\//);
+  assert.equal(moved.report.attested.find((/** @type {any} */ l) => l.kind === "judgement").status, "stale");
+  assert.equal(ob(moved.report, "C1.f").status, "quarantined", "flake evidence counts from any revision (Q2)");
+  assert.match(moved.steps.gate.out, /STALE {3}judgement C2\.p pass by Dana/);
+  // 4. the committed file edited by hand in CI: a verdict changed
+  git(clone, ["checkout", "--", "src/booking.py"]);
+  rmSync(join(clone, ".harness", "ledger.jsonl"));
+  const file = join(clone, ".harness", "attested.jsonl");
+  writeFileSync(file, readFileSync(file, "utf8").replace(/("kind":"judgement".*)"verdict":"pass"/, '$1"verdict":"fail"'));
+  const forged = ciJob(clone, GREEN);
+  assert.equal(forged.steps["lock --check"].code, 2, forged.steps["lock --check"].out + forged.steps["lock --check"].err);
+  assert.match(forged.steps["lock --check"].out, /LOCK: DRIFT\n {2}\.harness\/attested\.jsonl changed since the lock/);
+  assert.match(forged.steps["lock --check"].out, /refused: \.harness\/attested\.jsonl line 2 \(judgement C2\.p by Dana\): its content does not match its id/);
+  assert.equal(forged.steps.gate.code, 3, forged.steps.gate.out);
+  assert.match(forged.steps.gate.out, /refused: \.harness\/attested\.jsonl line 2 \(judgement C2\.p by Dana\): its content does not match its id/);
+});
+
+// ───────────────────────────────────────── D4: two branches, real Git merge
+
+test("AT3 (D4): two branches each add a record and merge by union without a conflict in the file; a later pass never erases a fail; a person re-locks after the merge", () => {
+  const c = walkContract();
+  c.claims.push({ id: "C3", statement: "The help text is clear.", obligations: [{ id: "C3.p", scope: "product", depth: "policy", judge: "Eve" }] });
+  const root = desk({ contract: c, judge: false, quarantine: false });
+  assert.equal(readFileSync(join(root, ".harness", ".gitattributes"), "utf8"), "attested.jsonl merge=union\n", "init wrote the union line");
+  /** @param {string} branch @param {string} target @param {string} verdict @param {string} by */
+  const judgeOn = (branch, target, verdict, by) => {
+    git(root, ["checkout", "-q", "-b", branch, "main"]);
+    const j = cli(root, ["record", "--format", "judgement", "--target", target, "--verdict", verdict, "--by", by, "--as-of", TODAY], { ...DESK, ...SIGN });
+    assert.equal(j.code, 0, j.err);
+    git(root, ["add", "-A"]); git(root, ["commit", "-qm", `${by} judged ${target}`]);
+  };
+  judgeOn("dana", "C2.p", "pass", "Dana");
+  judgeOn("eve", "C3.p", "pass", "Eve");
+  git(root, ["checkout", "-q", "dana"]);
+  const m = spawnSync("git", ["merge", "--no-edit", "eve"], { cwd: root, encoding: "utf8" });
+  const conflicted = git(root, ["diff", "--name-only", "--diff-filter=U"]).trim().split("\n").filter(Boolean);
+  assert.deepEqual(conflicted, [".harness/lock.json"], `only the lock conflicts (both branches moved it): ${m.stdout}${m.stderr}`);
+  assert.equal(readFileSync(join(root, ".harness", "attested.jsonl"), "utf8").trim().split("\n").length, 2, "the union kept both records");
+  // the person reads the merged records, then writes the lock again
+  git(root, ["checkout", "--ours", ".harness/lock.json"]);
+  const before = cli(root, ["gate", "--as-of", TODAY], DESK);
+  assert.equal(before.code, 3, "until a person re-locks, the merged file is drift");
+  assert.match(before.out, /attested\.jsonl changed without the lock following/);
+  assert.equal(cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
+  git(root, ["add", "-A"]); git(root, ["commit", "-qm", "merge eve"]);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", report(GREEN)], DESK).code, 0);
+  const merged = JSON.parse(cli(root, ["gate", "--as-of", TODAY, "--json"], DESK).out);
+  assert.equal(ob(merged, "C2.p").status, "pass");
+  assert.equal(ob(merged, "C3.p").status, "pass");
+  // a later pass on one branch, a fail on another: the union keeps both, and the fail is a veto (PJ1)
+  judgeOn("no", "C2.p", "fail", "Dana");
+  git(root, ["checkout", "-q", "main"]);
+  judgeOn("yes", "C2.p", "pass", "Mallory");
+  git(root, ["checkout", "-q", "no"]);
+  spawnSync("git", ["merge", "--no-edit", "yes"], { cwd: root, encoding: "utf8" });
+  git(root, ["checkout", "--ours", ".harness/lock.json"]);
+  assert.equal(cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
+  git(root, ["add", "-A"]); git(root, ["commit", "-qm", "merge yes"]);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", report(GREEN)], DESK).code, 0);
+  const veto = JSON.parse(cli(root, ["gate", "--as-of", TODAY, "--json"], DESK).out);
+  assert.equal(ob(veto, "C2.p").status, "fail");
+  assert.match(ob(veto, "C2.p").detail, /judged fail by Dana/);
+});
+
+// ───────────────────────────────────────── the laws, on the pure gate, and the attacks on the design
+
+const HASH = contractHash(signed(baseContract()));
+/** A good record of the file. @param {Record<string, unknown>} body */
+const att = (body) => { const b = { contract_sha256: HASH, via: "terminal", on: "2026-12-07", ...body }; return { ...b, id: attestedId(b) }; };
+/** A policy obligation C1.h judged by Dana. */
+function policyContract(hardStop = false) {
+  const c = baseContract();
+  c.claims[0].obligations[2] = { id: "C1.h", scope: "product", depth: "policy", judge: "Dana" };
+  if (hardStop) c.claims[0].hard_stop = true;
+  return signed(c);
+}
+/** @param {any} contract @param {Record<string, unknown>} body */
+const attFor = (contract, body) => att({ contract_sha256: contractHash(contract), ...body });
+
+test("AT5: a judgement from the file counts as the same judgement in the ledger would; a fail is a veto whichever order the lines are in", () => {
+  const c = policyContract();
+  const pass = attFor(c, { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana" });
+  const fail = attFor(c, { kind: "judgement", rev: REV, target: "C1.h", verdict: "fail", by: "Dana", on: "2026-12-01" });
+  assert.equal(decide(gateInput({ contract: c, attested: [pass] })).decision, "commit");
+  for (const order of [[pass, fail], [fail, pass]]) {
+    const r = decide(gateInput({ contract: c, attested: order }));
+    assert.equal(r.decision, "reject");
+    assert.match(String(r.obligations.find((o) => o.id === "C1.h")?.detail), /judged fail by Dana/);
+  }
+  assert.equal(canon(decide(gateInput({ contract: c, attested: [pass, fail] }))), canon(decide(gateInput({ contract: c, attested: [fail, pass] }))), "AT3: order never matters");
+});
+
+test("AT1, AT6 attack: a passing result put in the file is refused, and the runs of a flake record never count as a pass", () => {
+  const dir = tmp();
+  const f = join(dir, "attested.jsonl");
+  const smuggled = att({ ...result("C1.a"), by: "x" });
+  writeFileSync(f, canon(smuggled) + "\n");
+  assert.match(readAttested(f).problems.join("\n"), /line 1 \(result C1\.a by x\): it is a test result/);
+  // the runs of a flake record, both passing, for an obligation with no result at this code: still no evidence
+  const runs = [{ ...result("C1.a"), prev: "" }, { ...result("C1.a", "pass", { author: "y" }), prev: "" }].map((r) => ({ ...r, id: idOf(r) }));
+  const flake = att({ kind: "flake", target: "C1.a", cases: [""], runs, by: "x" });
+  const r = decide(gateInput({ bodies: greenLedger().slice(1), attested: [flake] }));
+  assert.equal(r.obligations.find((o) => o.id === "C1.a")?.status, "fail");
+  assert.match(String(r.obligations.find((o) => o.id === "C1.a")?.detail), /no evidence for this code/);
+  // and a run whose content was changed inside the flake record is refused
+  const edited = att({ kind: "flake", target: "C1.a", cases: [""], runs: [runs[0], { ...runs[1], verdict: "fail" }], by: "x" });
+  writeFileSync(f, canon(edited) + "\n");
+  assert.match(readAttested(f).problems.join("\n"), /does not match its own id/);
+});
+
+test("AT4 attack: a judgement copied from other code or made for another contract does not count, and is listed as stale with the reason", () => {
+  const c = policyContract();
+  const other = attFor(c, { kind: "judgement", rev: "b".repeat(40), target: "C1.h", verdict: "pass", by: "Dana" });
+  const older = att({ kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana", contract_sha256: "0".repeat(64) });
+  const r = decide(gateInput({ contract: c, attested: [other, older] }));
+  assert.equal(r.decision, "reject");
+  assert.deepEqual(r.attested.map((l) => l.status), ["stale", "stale"]);
+  assert.ok(r.attested.some((l) => /made for other code/.test(l.why)));
+  assert.ok(r.attested.some((l) => /another version of the contract/.test(l.why)));
+  assert.match(String(r.obligations.find((o) => o.id === "C1.h")?.detail), /2 judgement\(s\) in \.harness\/attested\.jsonl do not count here/);
+});
+
+test("AT2 attack: a record whose id is forged, or whose content was edited after its id, is refused; the refusal says what to do", () => {
+  const dir = tmp();
+  const f = join(dir, "attested.jsonl");
+  const good = att({ kind: "judgement", rev: REV, target: "C1.h", verdict: "fail", by: "Dana" });
+  writeFileSync(f, canon({ ...good, verdict: "pass" }) + "\n" + canon({ ...good, id: "f".repeat(64) }) + "\n");
+  const p = readAttested(f).problems;
+  assert.equal(p.length, 2);
+  for (const x of p) assert.match(x, /does not match its id.*remove the line, and the person makes the record again/);
+  assert.equal(readAttested(f).records.length, 0);
+});
+
+test("AT3 attack: the same record twice counts once; Windows line endings, a byte-order mark and blank lines change nothing", () => {
+  const c = policyContract();
+  const rev = attFor(c, { kind: "review", rev: REV, lens: "claim-coverage", score: 0.9, confidence: 1, reviewer: "Pat", by: "Pat" });
+  const j = attFor(c, { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana" });
+  const dir = tmp();
+  const unix = join(dir, "a.jsonl");
+  const dos = join(dir, "b.jsonl");
+  writeFileSync(unix, `${canon(rev)}\n${canon(j)}\n`);
+  // key order changed too: the id is the hash of the content, not of the bytes
+  writeFileSync(dos, `﻿${JSON.stringify(j)}\r\n\r\n${canon(rev)}\r\n${canon(rev)}\r\n\r\n`);
+  const a = readAttested(unix);
+  const b = readAttested(dos);
+  assert.deepEqual(b.problems, []);
+  assert.equal(b.records.length, 2);
+  assert.equal(a.digest, b.digest, "the lock sees the same set");
+  const r = decide(gateInput({ contract: c, attested: [rev, rev, j] }));
+  assert.equal(r.soft.reviews, 1, "one review, counted once");
+});
+
+test("RT2, AT5 attack: a retraction of a failing judgement of a hard-stop obligation, written into the file by hand, is refused by the gate", () => {
+  const c = policyContract(true);
+  const fail = attFor(c, { kind: "judgement", rev: REV, target: "C1.h", verdict: "fail", by: "Dana" });
+  const back = attFor(c, { kind: "retract", rev: REV, retracts: fail.id, reason: "changed my mind", by: "Dana" });
+  const r = decide(gateInput({ contract: c, attested: [back, fail] }));
+  assert.equal(r.decision, "invalid");
+  assert.match(r.refusals.join("\n"), /retracts a failing judgement of C1\.h, a hard-stop obligation/);
+  // on an ordinary obligation the retraction stands, and the record is listed as retracted
+  const c2 = policyContract();
+  const fail2 = attFor(c2, { kind: "judgement", rev: REV, target: "C1.h", verdict: "fail", by: "Dana" });
+  const pass2 = attFor(c2, { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana" });
+  const back2 = attFor(c2, { kind: "retract", rev: REV, retracts: fail2.id, reason: "wrong build", by: "Dana" });
+  const ok = decide(gateInput({ contract: c2, attested: [back2, pass2, fail2] }));
+  assert.equal(ok.decision, "commit");
+  assert.equal(ok.attested.find((l) => l.id === fail2.id.slice(0, 12))?.status, "retracted");
+  // RT3: a retraction of the retraction, in any line order
+  const undo = attFor(c2, { kind: "retract", rev: REV, retracts: back2.id, reason: "it was right", by: "Dana" });
+  assert.equal(decide(gateInput({ contract: c2, attested: [undo, back2, pass2, fail2] })).decision, "reject");
+  assert.equal(decide(gateInput({ contract: c2, attested: [fail2, pass2, back2, undo] })).decision, "reject");
+});
+
+test("AT3, G7: the order of the file's lines never changes the report (seeded shuffles)", () => {
+  const c = policyContract();
+  const recs = [
+    attFor(c, { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana" }),
+    attFor(c, { kind: "review", rev: REV, lens: "claim-coverage", score: 0.8, confidence: 0.9, reviewer: "Pat", by: "Pat" }),
+    attFor(c, { kind: "review", rev: REV, lens: "oracle-quality", score: 0.6, confidence: 0.5, reviewer: "Lee", by: "Lee", on: "2026-12-06" }),
+    attFor(c, { kind: "failfirst", rev: "old", target: "C1.a", base_rev: "abc", verdict: "fail", by: "dev" }),
+  ];
+  const want = canon(decide(gateInput({ contract: c, attested: recs })));
+  let seed = 20261208;
+  const next = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let i = 0; i < 40; i++) {
+    const shuffled = [...recs].sort(() => next() - 0.5);
+    assert.equal(canon(decide(gateInput({ contract: c, attested: shuffled }))), want, `seed 20261208, shuffle ${i}`);
+  }
+});
+
+test("AT8, D5 attack: a record made through the test switch is listed as such in the report, the notes and GATE.md; one not committed is named", () => {
+  const c = policyContract();
+  const quiet = attFor(c, { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana", via: "no-terminal" });
+  const r = decide(gateInput({ contract: c, attested: [quiet], attestedCommitted: [] }));
+  assert.equal(r.attested[0].via, "no-terminal");
+  assert.equal(r.attested[0].committed, false);
+  assert.ok(r.notes.some((n) => /Made without a terminal .*judgement C1\.h by Dana/.test(n) && /NOT COMMITTED yet .*judgement C1\.h/.test(n)));
+});
+
+test("AT7 attack: a well-formed record added by hand (id recomputed) is drift for lock --check and refused by the gate until a person re-locks", () => {
+  const root = desk({ quarantine: false });
+  const file = join(root, ".harness", "attested.jsonl");
+  const contract = JSON.parse(readFileSync(join(root, ".harness", "contract.json"), "utf8"));
+  const j = JSON.parse(readFileSync(file, "utf8").trim());
+  const extra = { ...j, by: "Mallory", id: undefined };
+  delete extra.id;
+  writeFileSync(file, readFileSync(file, "utf8") + canon({ ...extra, id: attestedId(extra) }) + "\n");
+  assert.equal(contractHash(contract), j.contract_sha256);
+  const chk = cli(root, ["lock", "--check"], DESK);
+  assert.equal(chk.code, 2);
+  assert.match(chk.out, /\.harness\/attested\.jsonl changed since the lock/);
+  const g = cli(root, ["gate", "--as-of", TODAY], DESK);
+  assert.equal(g.code, 3);
+  assert.match(g.out, /attested\.jsonl changed without the lock following/);
+});
+
+test("AT1-AT8 at scale: 10,000 records in the file; the gate decides in reasonable time (timed, printed)", () => {
+  const root = desk();
+  const file = join(root, ".harness", "attested.jsonl");
+  const lines = readFileSync(file, "utf8").trim().split("\n");
+  const j = JSON.parse(lines.find((l) => l.includes('"kind":"judgement"')) ?? "");
+  for (let i = 0; i < 9998; i++) {
+    const body = i % 3 === 0 ? { ...j, by: `Judge ${i}` } : i % 3 === 1 ? { ...j, kind: "review", target: undefined, verdict: undefined, lens: "claim-coverage", score: 0.9, confidence: 0.9, reviewer: `Reviewer ${i}`, by: `Reviewer ${i}` } : { ...j, kind: "retract", target: undefined, verdict: undefined, retracts: "0".repeat(64), reason: `noise ${i}`, by: `P ${i}` };
+    delete body.id;
+    lines.push(canon({ ...body, id: attestedId(body) }));
+  }
+  writeFileSync(file, lines.join("\n") + "\n");
+  assert.equal(cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", report(GREEN)], DESK).code, 0);
+  const t0 = Date.now();
+  const g = cli(root, ["gate", "--as-of", TODAY], DESK);
+  const ms = Date.now() - t0;
+  process.stderr.write(`AT scale: gate over 10,000 attested records took ${ms} ms\n`);
+  const rep = JSON.parse(readFileSync(join(root, ".harness", "gate.json"), "utf8"));
+  assert.equal(g.code, 0, rep.failures.join("\n") + rep.refusals.join("\n"));
+  assert.equal(rep.attested.length, 10000);
+  assert.ok(ms < 60000, `${ms} ms`);
+});
+
+// ───────────────────────────────────────── D8: a project with records an older version left in the local ledger
+
+test("AT10 (D8): old person-made records in the local ledger still count and are named; attest --from-ledger (a person) copies them, and each is read once", () => {
+  const root = desk({ judge: false });
+  // what a version before 0.2.0 did: the judgement and a review appended to the local ledger
+  const ledgerFile = join(root, ".harness", "ledger.jsonl");
+  const contract = JSON.parse(readFileSync(join(root, ".harness", "contract.json"), "utf8"));
+  const rev = cli(root, ["rev"], DESK).out.trim();
+  const lines = readFileSync(ledgerFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  for (const body of [{ kind: "judgement", rev, target: "C2.p", verdict: "pass", by: "Dana", note: "", via: "terminal" }, { kind: "review", rev, lens: "claim-coverage", score: 0.9, confidence: 1, reviewer: "Pat", note: "" }]) {
+    const b = { ...body, contract_sha256: contractHash(contract), recorded_in_ci: false, prev: lines[lines.length - 1].id };
+    lines.push({ ...b, id: idOf(b) });
+  }
+  writeFileSync(ledgerFile, lines.map((l) => canon(l)).join("\n") + "\n");
+  const before = JSON.parse(cli(root, ["gate", "--as-of", TODAY, "--json"], DESK).out);
+  assert.equal(ob(before, "C2.p").status, "pass", "D8: it keeps working");
+  assert.ok(before.notes.some((/** @type {string} */ n) => /2 record\(s\) made by a person or a reviewer \(judgement, review\) are in the local ledger only.*harness attest --from-ledger/.test(n)));
+  assert.equal(cli(root, ["attest", "--from-ledger"], DESK).code, 3, "a person's act");
+  const a = cli(root, ["attest", "--from-ledger", "--as-of", TODAY], { ...DESK, ...SIGN });
+  assert.equal(a.code, 0, a.err);
+  assert.match(a.out, /2 record\(s\) written to \.harness\/attested\.jsonl/);
+  const after = JSON.parse(cli(root, ["gate", "--as-of", TODAY, "--json"], DESK).out);
+  assert.equal(after.soft.reviews, 1, "read once: from the file, not the ledger too");
+  assert.equal(after.attested.length, 3, "the quarantine's flake record, and the two copies");
+  assert.ok(!after.notes.some((/** @type {string} */ n) => /in the local ledger only/.test(n)));
+  assert.equal(cli(root, ["lock", "--check"], DESK).code, 0, "the lock followed");
+  assert.match(cli(root, ["attest", "--from-ledger", "--as-of", TODAY], { ...DESK, ...SIGN }).out, /Nothing to bring/);
+});
+
+test("AT1: the schema of a line of .harness/attested.jsonl names exactly the kinds the reader accepts", async () => {
+  const { ATTESTED_KINDS } = await import("../skills/test-harness/scripts/lib/attest.mjs");
+  const schema = JSON.parse(readFileSync(join(REPO, "skills", "test-harness", "schemas", "attested-record.schema.json"), "utf8"));
+  assert.deepEqual(schema.properties.kind.enum, [...ATTESTED_KINDS]);
+  assert.deepEqual(JSON.parse(readFileSync(join(REPO, "skills", "test-harness", "schemas", "gate.schema.json"), "utf8")).properties.attested.items.properties.kind.enum, [...ATTESTED_KINDS]);
+});

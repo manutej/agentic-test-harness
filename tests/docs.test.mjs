@@ -424,7 +424,7 @@ test("X4 (VB-4): one version everywhere; the changelog's first section is that v
   assert.ok(first === `${version}, not released` || first.startsWith(`${version} `), `first section "${first}" is version ${version}`);
   const upgrade = log.slice(log.indexOf("### Upgrading from"), log.indexOf("### Every change"));
   assert.ok(upgrade.length > 0, "the section has an upgrade list");
-  for (const law of ["G3", "PJ1", "Q1", "Q2", "LK1", "LK2", "CF1", "V10", "V12", "V16", "EV11", "PF8", "JU9", "JU10", "EV7", "EV10", "RT2", "X10", "EV8", "G4", "X9", "X11"]) assert.ok(new RegExp(`\\b${law}\\b`).test(upgrade), `the upgrade list names ${law}`);
+  for (const law of ["G3", "PJ1", "Q1", "Q2", "LK1", "LK2", "CF1", "V10", "V12", "V16", "EV11", "PF8", "JU9", "JU10", "EV7", "EV10", "RT2", "X10", "EV8", "G4", "X9", "X11", "AT1", "AT2", "AT4", "AT7"]) assert.ok(new RegExp(`\\b${law}\\b`).test(upgrade), `the upgrade list names ${law}`);
 });
 
 test("X4 (VA-10, VA-17, VA-18): the documents promise what the gate does about one run, about CI and about a suite named like an id", () => {

@@ -37,6 +37,7 @@ steps:
       test -s "$REPORTS/pytest.xml"
       $HARNESS record --format junit --file "$REPORTS/pytest.xml" --seed $SEED --tool pytest --author "$BUILD_REQUESTEDFOR"
     displayName: Run the tests and record what they printed
+  # Records a test run cannot make (a person's judgement, a review, a fail-first record, a waiver, a quarantine's flake evidence) are read from the committed .harness/attested.jsonl: references/09-ci-and-agents.md, Records that travel.
   - script: $(HARNESS) lock --check   # needs .harness/lock.json: run `harness lock` once and commit it
     displayName: Contract, settings, kept cases or packs drifted since the lock?
   - script: $(HARNESS) gate           # never pass --rev or --as-of here

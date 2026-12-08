@@ -89,45 +89,156 @@ runs the tests, fails if the test tool wrote no report, records that report, and
 committed; each run makes its own. Agents and developers record locally to see where they stand, and the report
 says so: "recorded outside CI". Every undeserved green an independent red team found
 needs an edit to the repository, and a pull request is one. CI recording from its own test run on a clean checkout
-removes the ones that forge evidence. A forged signature written by hand, or a relaxed `config.json` when no lock is
-committed, survives CI: it is caught only by review of `.harness/` (CODEOWNERS) and a committed lock.
+removes the ones that forge evidence. A forged signature written by hand, a record written by hand into
+`.harness/attested.jsonl`, or a relaxed `config.json` when no lock is committed, survives CI: it is caught only by
+review of `.harness/` (CODEOWNERS) and a committed lock.
 
-**What CI cannot record.** Some records are made by a person or a reviewer, outside CI:
-
-1. a judgement of a `policy` obligation (a person, at a terminal);
-2. a review (`record --format review`);
-3. a fail-first run with a planted bug or an old revision (`record --format failfirst`), when it is made by hand;
-4. a retraction;
-5. the flake evidence a quarantine needs: two runs at one revision, one passing and one failing, recorded in the
-   ledger the gate reads;
-6. a waiver of a proof scan marker (`record --format waiver`): a person, at a terminal, says one marker in one
-   file's exact content is a false alarm.
-
-With "CI records, CI gates" the ledger is made fresh by each CI run, so none of these reaches the CI gate. `quarantine.json`
-is committed and does reach it, but the flake evidence behind it does not. So, under the default set-up, a contract
-with a `policy` obligation, `review.required`, a quarantine, or a proof that needs a waiver, does not commit in CI.
-The gate says so in each such failure, and names this section. `"fail_first": "require"` and `mutation.required`
-(and so `init --strict`'s calibration) can be met in CI: a check has shown it can fail when it killed a planted bug,
-so a mutation run the CI job makes and records itself (the PIT lines in `assets/ci-github-actions.yml`) is enough.
-
-What to do, until the harness can carry person-made records into CI:
-
-1. Leave those settings off for CI, and keep `policy` obligations out of contracts gated there; or
-2. use the weaker set-up below, which commits the ledger, so local records reach CI; or
-3. for a flaky check: a quarantine commits in CI only when the CI job's own runs show the flake (the same case
-   passing in one recorded run and failing in another, at that code). Running it twice helps only when the flake
-   shows in that job; when both runs pass, today the quarantined obligation is refused for want of flake evidence.
-   Lifting the quarantine once the check is fixed is the way out;
-4. for a proof scan marker that is a false alarm: for Lean 4 under the default settings, the markers that only
-   change what the text means (an instance `variable`, `namespace`, `notation` ...) do not count, because Lean itself
-   is asked what the theorem means, so they need no waiver. For a word the scan reads in a string (`"no sorry here"`),
-   change the text. Otherwise the waiver reaches CI only with the weaker set-up below. Every waiver standing in the
-   ledger the gate reads is listed in every report.
+**What CI cannot make: it reads it from the code.** Some records are made by a person or a reviewer, not by a
+test run. CI cannot make them, and its own ledger never holds them. So their commands write them to
+`.harness/attested.jsonl`, which is committed with the code, and every gate reads it: the one at your desk and the
+one in CI. "Records that travel", below, says how, and walks it from a desk to CI.
 
 The weaker alternative, for a team that cannot run tests in CI: commit the ledger (remove it from
 `.harness/.gitignore`), anchor it with `harness lock --with-ledger`, and have CI run only `lock --check` and
 `gate`. Evidence is tied to the content of the code, so a clean checkout of the same content finds it. This trusts
 whoever can push.
+
+### Records that travel
+
+`.harness/attested.jsonl` holds the records only a person or a reviewer can make, so that they travel with the code:
+
+1. a judgement of a `policy` obligation (`record --format judgement`, a person at a terminal);
+2. a review (`record --format review`);
+3. a fail-first record (`record --format failfirst --by WHO`);
+4. a waiver of a proof scan marker (`record --format waiver`, a person at a terminal);
+5. a retraction of one of these (`record --format retract`, a person at a terminal);
+6. the flake evidence a quarantine rests on: `quarantine add` writes the runs it relied on (two runs at one revision,
+   the same case passing in one and failing in the other).
+
+`"fail_first": "require"` and `mutation.required` (and so `init --strict`'s calibration) can also be met by CI alone:
+a check has shown it can fail when it killed a planted bug, so a mutation run the CI job makes and records itself
+(the PIT lines in `assets/ci-github-actions.yml`) is enough.
+
+Results of ordinary test runs never go in it: CI makes those itself. A `result` line in the file is refused, and the
+runs inside a flake record are read only as flake evidence: they can justify a quarantine, never a pass.
+
+What the gate does with the file:
+
+1. A record from it counts exactly as the same record in the ledger would: a failing judgement is a veto, a failing
+   judgement of a hard-stop obligation cannot be retracted, a waiver names one marker in one file's exact content.
+2. A judgement, a review, a waiver and a retraction count only for the contract they were made for. A judgement and
+   a review count only for the code they were made for. Anything else is listed as **stale**, with the reason, and
+   does not count. A fail-first record and flake evidence count from any revision, as they do in the ledger.
+   So a judgement or a review is about one state of the code: after the last code change of a pull request, the
+   person judges (or the reviewer reviews) again, and commits the new record.
+3. Each record carries its own content hash as its id. A line whose content does not match its id was edited after
+   it was made: the gate refuses it (exit 3) and says to remove the line and make the record again.
+4. The file is a set: line order does not matter, the same record twice counts once, Windows line endings and blank
+   lines change nothing. `harness init` writes `.harness/.gitattributes` with `attested.jsonl merge=union`, so two
+   branches that each add a record merge without a conflict in the file. Both branches also moved the lock, so
+   `lock.json` conflicts: a person reads the merged records (`git diff`) and runs `harness lock` again.
+5. Every gate report lists each record it took from the file, in one place ("Records that travel" in `GATE.md`,
+   `attested` in `gate.json`, and on the console): its kind, target, verdict, who made it, on which day, whether at a
+   terminal or through the test switch, whether it is in the last commit, and whether it counts.
+
+**Trust.** A record in `.harness/attested.jsonl` is a statement, not a proof of identity, the same as the signature:
+anyone who can edit `.harness/` can write one by hand, with a correct id. The defence is the same: code review on
+those files (`CODEOWNERS`) and `harness lock --check` in CI. The lock covers the file. Adding a record is a person's
+act, so the command moves the lock from the state it knew; a line added or changed by hand is drift for
+`lock --check` and is refused by the gate until a person reads it and runs `harness lock`.
+
+**A project that recorded before 0.2.0.** Such records sit in the local ledger only. They still count at your desk,
+and every report names them. `harness attest --from-ledger` (a person) copies them, and the flake evidence of each
+quarantine already in `quarantine.json`, into the committed file; each copy names the ledger record it came from, so
+the gate reads it once. Nothing is copied silently.
+
+#### The walk, from a desk to CI
+
+Run for real with Git, pytest 9.1 and this skill installed with `--target copilot`, on 8 December 2026.
+`HARNESS_SIGN_NONINTERACTIVE=1` stands for a person at a terminal (signing, the quarantine, the judgement, the lock);
+outside tests and demos, a person types those commands. `harness` is
+`node .github/skills/test-harness/scripts/harness.mjs`, as in the template.
+
+At the desk: a contract with `C1.a` (an example), `C1.f` (an example with one test, `answers_fast`, that fails on a
+loaded machine) and `C2.p` (a `policy` obligation Dana judges).
+
+```
+$ harness sign --by "Ana"
+$ pytest --junitxml=reports/run1.xml;          harness record --format junit --file reports/run1.xml --author dev
+C1.a  PASS  (1 case(s))  12b1fc3dfa3a
+C1.f  PASS  (2 case(s))  e93e8b963ac0
+$ SLOW=1 pytest --junitxml=reports/run2.xml;   harness record --format junit --file reports/run2.xml --author dev
+C1.a  PASS  (1 case(s))  9dea5e27fa92
+C1.f  FAIL  (2 case(s))  9659962e62b4
+$ harness quarantine add --target C1.f --reason "answers_fast fails on a loaded machine" --owner dev --expires 2027-01-31
+Flake evidence (2 run(s)) written to .harness/attested.jsonl  b71e6a396705: commit it with quarantine.json.
+C1.f quarantined until 2027-01-31. Set aside: tests.test_booking › test_C1_f__answers_fast.
+$ harness record --format judgement --target C2.p --verdict pass --by Dana --note "read the refusal page"
+C2.p  judged pass by Dana  9d5dbdd0cfe3
+Written to .harness/attested.jsonl: commit it with the code, and every gate reads it, CI's included.
+$ harness lock
+LOCK: written (3 obligation(s), kept 0, ledger not anchored). Commit .harness/lock.json.
+$ git add -A && git commit -m "..."
+$ git ls-files .harness
+.harness/.gitattributes
+.harness/.gitignore
+.harness/attested.jsonl
+.harness/config.json
+.harness/contract.json
+.harness/lock.json
+.harness/quarantine.json
+```
+
+In CI: a fresh checkout of that commit, no ledger, and the template's steps (`assets/ci-github-actions.yml`): run the
+tests into `$RUNNER_TEMP/reports`, record, `lock --check`, gate.
+
+```
+$ harness record --format junit --file "$RUNNER_TEMP/reports/pytest.xml" --seed 20261207 --tool pytest --author ci-bot
+C1.a  PASS  (1 case(s))  2f62abd2a9e1
+C1.f  PASS  (2 case(s))  66650f8d3bc2
+$ harness lock --check
+LOCK: unchanged
+$ harness gate
+GATE: COMMIT (exit 0) for code state tree.e324910b9fa7
+  2 of 3 obligation(s) pass; 1 open; kept 0/0.
+  from .harness/attested.jsonl (2):
+    counts  flake C1.f flaky: tests.test_booking › test_C1_f__answers_fast by dev on 2026-12-08 (no terminal: test switch)  b71e6a396705
+    counts  judgement C2.p pass by Dana on 2026-12-08 (no terminal: test switch)  9d5dbdd0cfe3
+  Report: .harness/GATE.md
+```
+
+`C2.p` passes on Dana's committed judgement. The quarantine holds: its flake evidence came with it, and the other case
+of `C1.f` ran at this code. Had that other case failed, `C1.f` would fail.
+
+One line of `src/booking.py` changes, and CI runs again (a new job, so a fresh ledger):
+
+```
+$ harness gate
+GATE: REJECT (exit 2) for code state tree.2d106095df43
+  failed:  C2.p: no judgement recorded at this revision (judge: Dana). 1 judgement(s) in .harness/attested.jsonl do not count here: by Dana on 2026-12-08, made for other code (tree.e324910b9fa7; changed, appeared or disappeared since, at the top of the repository: src/): the person makes it again at this code. That record is made by a person or a reviewer: ...
+  1 of 3 obligation(s) pass; 1 open; kept 0/0.
+  from .harness/attested.jsonl (2):
+    STALE   judgement C2.p pass by Dana on 2026-12-08 (no terminal: test switch)  9d5dbdd0cfe3: made for other code (...): the person makes it again at this code
+    counts  flake C1.f flaky: tests.test_booking › test_C1_f__answers_fast by dev on 2026-12-08 (no terminal: test switch)  b71e6a396705
+```
+
+Dana's judgement was about other code: it no longer counts, and the report says so. The flake evidence still counts
+(it is evidence about the test, from any revision).
+
+Back on the committed code, someone edits the committed file by hand and turns the verdict into `fail`:
+
+```
+$ harness lock --check
+LOCK: DRIFT
+  .harness/attested.jsonl changed since the lock (a line added, removed or edited outside the harness commands, or a merge): a person reads `git diff .harness/attested.jsonl`, then runs `harness lock`
+  refused: .harness/attested.jsonl line 2 (judgement C2.p by Dana): its content does not match its id, so it was edited after it was made (a verdict, a name, a date?). A record is never edited: remove the line, and the person makes the record again with its harness command
+$ harness gate
+GATE: INVALID (exit 3) for code state tree.e324910b9fa7
+  refused: .harness/attested.jsonl changed without the lock following: ...
+  refused: .harness/attested.jsonl line 2 (judgement C2.p by Dana): its content does not match its id, ...
+```
+
+`tests/attested.test.mjs` plays the same walk on every `npm test`, with the template's own steps.
 
 ### Other CI hosts
 
@@ -168,6 +279,9 @@ Protect the files that weaken the gate when edited. In `CODEOWNERS`:
 /.harness/config.json     @your-org/test-owners
 /.harness/kept.jsonl      @your-org/test-owners
 /.harness/quarantine.json @your-org/test-owners
+/.harness/attested.jsonl  @your-org/test-owners
+/.harness/.gitattributes  @your-org/test-owners
+/.harness/lock.json       @your-org/test-owners
 ```
 
 ## Using it with the Triple Noether Harness

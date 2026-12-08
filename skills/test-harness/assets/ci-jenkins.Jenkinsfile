@@ -29,6 +29,7 @@ pipeline {
           test -s "$REPORTS/pytest.xml"
           $HARNESS record --format junit --file "$REPORTS/pytest.xml" --seed $SEED --tool pytest --author "${CHANGE_AUTHOR:-unknown}"
         '''
+        // Records a test run cannot make (a person's judgement, a review, a fail-first record, a waiver, a quarantine's flake evidence) are read from the committed .harness/attested.jsonl: references/09-ci-and-agents.md, Records that travel.
         sh '$HARNESS lock --check'   // needs .harness/lock.json: run `harness lock` once and commit it
         sh '$HARNESS gate'           // never pass --rev or --as-of here
       }

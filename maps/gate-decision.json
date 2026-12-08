@@ -10,7 +10,7 @@
     }
   ],
   "seen": {
-    "digest": "e24d63eeca9bfc15",
+    "digest": "967eaafd7530a5fd",
     "by": "Claude Opus builder (not yet read by a person)"
   },
   "start": "read",
@@ -19,13 +19,13 @@
       "name": "read",
       "label": "Read the inputs",
       "who": "cli",
-      "does": "Contract, ledger, kept cases, quarantine, settings and lock are read and checked. Anything wrong is a refusal."
+      "does": "Contract, ledger, attested.jsonl, kept cases, quarantine, settings and lock are read and checked. Anything wrong is a refusal."
     },
     {
       "name": "bind",
       "label": "Evidence for this code",
       "who": "cli",
-      "does": "Only records made for the exact content of the code now count. Retracted records are dropped."
+      "does": "Only records for this code count (a person's, from attested.jsonl, also for this contract); the rest is stale. Retracted ones drop."
     },
     {
       "name": "judge",

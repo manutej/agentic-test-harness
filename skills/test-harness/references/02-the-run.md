@@ -9,7 +9,9 @@
 | `ledger.jsonl` | Every recorded result of this run. A hash chain: each line names the one before. | `harness record`, `harness run` only |
 | `kept.jsonl` | Kept (regression) cases. A hash chain. | `harness keep` only |
 | `quarantine.json` | Flaky checks a person set aside, each with an owner and an expiry. | `harness quarantine add` and `lift` only |
-| `lock.json` | An anchor: the contract, the settings, the kept cases and the packs. | `harness lock`, by a person at a terminal; it then follows every `keep`, `record` and `quarantine` made from the state it knew |
+| `attested.jsonl` | The records only a person or a reviewer makes: judgements, reviews, fail-first records, waivers, retractions of those, and the flake evidence of each quarantine. Committed, so CI's gate reads them. A set: each record's id is its content hash. | `record --format judgement`, `review`, `failfirst`, `waiver`, `retract`; `quarantine add`; `attest --from-ledger` |
+| `.gitattributes` | `attested.jsonl merge=union`: two branches that each add a record merge without a conflict. | `harness init` |
+| `lock.json` | An anchor: the contract, the settings, the kept cases, the quarantine, `attested.jsonl` and the packs. | `harness lock`, by a person at a terminal; it then follows every `keep`, `record` and `quarantine` made from the state it knew |
 | `GATE.md`, `gate.json`, `MAP.md`, `INDEX.md` | Generated reports. | the CLI |
 | `packs/` | Reusable pieces captured in or added to this repository. | `harness capture`, `harness pack add` |
 
@@ -20,10 +22,13 @@ code's revision.
 
 | Commit | Do not commit (`harness init` writes a `.gitignore` for these) |
 |---|---|
-| `contract.json`, `config.json`, `kept.jsonl`, `quarantine.json`, `lock.json`, `packs/`, `MAP.md`, `INDEX.md` | `ledger.jsonl`, `GATE.md`, `gate.json`, `tnh/` |
+| `contract.json`, `config.json`, `kept.jsonl`, `quarantine.json`, `attested.jsonl`, `.gitattributes`, `lock.json`, `packs/`, `MAP.md`, `INDEX.md` | `ledger.jsonl`, `GATE.md`, `gate.json`, `tnh/` |
 
 The ledger is a per-run file. Two branches that both committed it would conflict on the first merge, and what
-counts is the run CI makes anyway. Kept cases are committed: if two branches each add one, Git reports a conflict
+counts is the run CI makes anyway. What a run cannot make, a person's or a reviewer's record, goes to
+`attested.jsonl` instead, which is committed: see `09-ci-and-agents.md`, "Records that travel". Two branches that each
+add a record merge it by union; both moved the lock, so `lock.json` conflicts, and a person runs `harness lock` once
+they have read the merged records. Kept cases are committed: if two branches each add one, Git reports a conflict
 in `kept.jsonl`; rebase, add yours again with `harness keep add`, and a person runs `harness lock`.
 
 A team that wants the ledger in Git (one long-lived branch, or an audit trail) removes it from
@@ -157,7 +162,8 @@ harness run --target C1.p --engine lean4 --proof-file Proofs/NoOverlap.lean -- l
 # proof.require_run to false in config.json, and every gate report then says so
 harness record --format proof --target C1.p --engine lean4 --exit-code $? --proof-file Proofs/NoOverlap.lean
 
-# a person's judgement, for a policy obligation (needs a terminal: an agent cannot record it)
+# a person's judgement, for a policy obligation (needs a terminal: an agent cannot record it). It is written to
+# .harness/attested.jsonl: commit it, and CI's gate reads it. It is about this code: after a code change, judge again
 harness record --format judgement --target C4.a --verdict pass --by "Dana (release manager)" --note "walked the story on Safari"
 ```
 
@@ -171,7 +177,7 @@ report says so.
 # fail-first: run the NEW checks against the code BEFORE the change, and record that they failed
 git stash            # or check out the base commit in a worktree
 pytest --junitxml=reports/base.xml ; git stash pop
-harness record --format failfirst --target C1.a --base-rev <base commit> --file reports/base.xml
+harness record --format failfirst --target C1.a --base-rev <base commit> --file reports/base.xml --by "Ana Souza"   # to .harness/attested.jsonl
 
 # mutation
 harness record --format mutation-pit --file target/pit-reports/mutations.xml --tool pitest --scope changed-lines
@@ -256,6 +262,10 @@ is recorded for the obligation at the current code, or only its set-aside cases 
 evidence for this code", as it would without the quarantine. The gate checks the 90 days again, and the
 lock covers `quarantine.json`: an entry written by hand, or by an older version without `added`, `via` and `cases`,
 is refused. A person lifts it and adds it again.
+
+`quarantine add` also writes the runs it relied on (the flake evidence) to `.harness/attested.jsonl`. Commit it with
+`quarantine.json`: a CI gate makes its own ledger, and finds the evidence there. Those runs are read only as flake
+evidence; they never count as a pass.
 
 ## Strictness
 

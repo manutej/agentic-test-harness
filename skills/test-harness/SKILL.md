@@ -85,6 +85,8 @@ Depth is the axis the pyramid leaves out. `harness guide <word>` explains a word
    Then `harness index`. Details: `references/08-reuse-and-packs.md`.
    Before you first commit `.harness/`, ask a person to run `harness lock` in a terminal (writing the lock is a
    person's act, like signing) and commit `lock.json`: CI's `harness lock --check` refuses to run without it.
+   Commit `.harness/attested.jsonl` too: reviews, fail-first records, a person's judgements, waivers and the flake
+   evidence of quarantines are written there, and CI's gate reads them from it (`references/09-ci-and-agents.md`).
 
 ## Rules that are easy to break
 
@@ -102,8 +104,8 @@ Depth is the axis the pyramid leaves out. `harness guide <word>` explains a word
 7. The author of a check does not review it, plant its mutants, or approve its goldens. Roles: `references/03-roles.md`.
 8. Signing, retiring a kept case, judging a policy obligation, quarantining and retracting a record are a person's
    acts. The CLI refuses them without a terminal. Do not use the test switch to get past that.
-9. Never edit `.harness/ledger.jsonl`, `kept.jsonl`, `lock.json` or `quarantine.json` by hand, and put nothing else
-   in `.harness/`.
+9. Never edit `.harness/ledger.jsonl`, `kept.jsonl`, `attested.jsonl`, `lock.json` or `quarantine.json` by hand,
+   and put nothing else in `.harness/`.
 10. When a claim cannot be decided from the story, stop and ask. Add it as a claim with `"status": "candidate"`; do
     not guess an expected value.
 

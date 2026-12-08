@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { hashOf, sha256 } from "./lib/canon.mjs";
 import { appendChain, containsHead, headOf, readChain, verifyChain } from "./lib/chain.mjs";
 import { KEPT_KEY, checkSignature, citationHint, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
-import { decide, flakyCases, judgeProof } from "./lib/gate.mjs";
+import { decide, flakeEvidence, judgeProof } from "./lib/gate.mjs";
 import { pinLean } from "./lib/leanpin.mjs";
 import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanListHash, scanProof, verdictOf } from "./lib/ledger.mjs";
 import { leanAxioms, nearestLine, smtChecks, tieStatement } from "./lib/proof.mjs";
@@ -22,6 +22,7 @@ import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib
 import { proofSummary, renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
 import { BINS, EXIT, ORACLES, PACK_KINDS, checkEngineDefs, checkerListIssues, checkerOf, enginesOf, isOneOf } from "./lib/taxonomy.mjs";
 import { exportTnh } from "./lib/tnh.mjs";
+import { UNION_LINE, appendAttested, attestedDigest, parseAttested, readAttested } from "./lib/attest.mjs";
 
 /** @typedef {import("./lib/types.mjs").Contract} Contract */
 /** @typedef {import("./lib/types.mjs").Config} Config */
@@ -40,7 +41,7 @@ class Refusal extends Error {
 }
 
 /** Options that take no value. */
-const BOOL_FLAGS = new Set(["strict", "json", "check", "timed-out", "help", "with-ledger", "here"]);
+const BOOL_FLAGS = new Set(["strict", "json", "check", "timed-out", "help", "with-ledger", "here", "from-ledger"]);
 /** Options that take exactly one value (some may be repeated). Anything else is refused: a typo must never be silently dropped. */
 const VALUE_FLAGS = new Set(["root", "as-of", "rev", "by", "format", "file", "target", "seed", "author", "tool", "tool-version", "command", "exit-code", "output-file", "expect", "expect-all", "engine", "proof-file",
   "killed", "survived", "timeout", "no-coverage", "scope", "lens", "score", "confidence", "reviewer", "note", "base-rev", "verdict", "timeout-ms", "title", "origin", "oracle", "approved-by", "bin",
@@ -100,6 +101,7 @@ function paths(root) {
     dir, contract: join(dir, "contract.json"), config: join(dir, "config.json"), ledger: join(dir, "ledger.jsonl"), kept: join(dir, "kept.jsonl"),
     quarantine: join(dir, "quarantine.json"), lock: join(dir, "lock.json"), gateMd: join(dir, "GATE.md"), gateJson: join(dir, "gate.json"),
     mapMd: join(dir, "MAP.md"), indexMd: join(dir, "INDEX.md"), packs: join(dir, "packs"),
+    attested: join(dir, "attested.jsonl"), attributes: join(dir, ".gitattributes"),
   };
 }
 
@@ -383,6 +385,9 @@ function loadAll(root, flags) {
   }
   /** @type {string[]} */
   const notes = [];
+  // AT1, AT2: the records a person or a reviewer made, committed with the code; a line that is not a good record is refused
+  const att = readAttested(p.attested);
+  refusals.push(...att.problems);
   if (existsSync(p.lock)) {
     const lock = /** @type {Record<string, unknown> | null} */ (readJson(p.lock));
     if (lock === null || typeof lock !== "object" || Array.isArray(lock)) refusals.push("lock.json must be a JSON object: run `harness lock` again");
@@ -400,11 +405,13 @@ function loadAll(root, flags) {
         notes.push(`The gate settings (config.json) changed since the last \`harness lock\`${keys ? `: ${keys.join("; ")}` : " (this lock does not record the settings, so the keys cannot be named: run `harness lock` once a person agrees)"}.`);
       }
       // LK2: quarantine.json moves the lock only through `harness quarantine`; a lock written before it was anchored counts as an empty list
+      // AT7: the lock covers .harness/attested.jsonl as it covers quarantine.json; a lock from before it counts as an empty file
+      if (String(lock.attested_sha256 ?? hashOf([])) !== att.digest) refusals.push(`.harness/attested.jsonl changed without the lock following: a line was added, removed or edited outside the harness commands (or two branches were merged). Once a person has read the change (git diff .harness/attested.jsonl), a person runs \`harness lock\` in a terminal`);
       if (String(lock.quarantine_sha256 ?? hashOf([])) !== hashOf(qList)) refusals.push(lock.quarantine_sha256 === undefined ? "the lock was written by an older version, before it covered quarantine.json: after a person reads quarantine.json, a person runs `harness lock` in a terminal (VB-11)" : "quarantine.json changed without the lock following: it was edited outside `harness quarantine` (once a person has read the diff, a person runs `harness lock` again)");
     }
   } else notes.push("NO LOCK: .harness/lock.json is missing, so deleting kept cases or relaxing the settings would go unnoticed. A person runs `harness lock` in a terminal, and it is committed.");
   // code hidden under .harness/ would be outside the revision: nothing but the harness's own files may live there
-  const expected = new Set(["contract.json", "config.json", "ledger.jsonl", "kept.jsonl", "quarantine.json", "lock.json", "GATE.md", "gate.json", "MAP.md", "INDEX.md", "packs", "tnh", ".gitignore"]);
+  const expected = new Set(["contract.json", "config.json", "ledger.jsonl", "kept.jsonl", "quarantine.json", "lock.json", "GATE.md", "gate.json", "MAP.md", "INDEX.md", "packs", "tnh", ".gitignore", "attested.jsonl", ".gitattributes"]);
   const strays = existsSync(p.dir) ? readdirSync(p.dir).filter((n) => !expected.has(n) && !n.endsWith(".lock")).sort() : [];
   if (strays.length) refusals.push(`unexpected entries under .harness/: ${strays.join(", ")}. Nothing but the harness's own files may live there, because that folder is outside the code revision.`);
   const { packs, errors } = loadPacks(packRoots(root));
@@ -415,7 +422,63 @@ function loadAll(root, flags) {
     if (it && it.status === "deprecated") notes.push(`${o.id} uses ${o.uses}, which is marked deprecated: read the item and move to its replacement.`);
   }
   const { rev, tops } = revDetailOf(root, flags);
-  return { p, contract, config, ledger, kept, quarantine, refusals, notes, packs, items, packItems: new Set(items.map((i) => i.ref)), rev, tops, asOf: asOfOf(flags) };
+  // AT10 (D8): records an older version wrote to the local ledger count here, and are named: they never reach CI
+  const copied = new Set(att.records.map((r) => r.from_ledger).filter((x) => typeof x === "string"));
+  const localOnly = ledger.filter((r) => PERSON_KINDS.includes(String(r.kind)) && !copied.has(r.id));
+  if (localOnly.length) notes.push(`${localOnly.length} record(s) made by a person or a reviewer (${[...new Set(localOnly.map((r) => String(r.kind)))].sort().join(", ")}) are in the local ledger only, as a version before 0.2.0 wrote them: they count here, and never reach a CI gate that makes its own ledger. A person copies them into the committed file with: harness attest --from-ledger`);
+  const git = attestedInGit(root, p.attested, att.records.length > 0);
+  if (git.note) notes.push(git.note);
+  return { p, contract, config, ledger, kept, quarantine, refusals, notes, packs, items, packItems: new Set(items.map((i) => i.ref)), rev, tops, asOf: asOfOf(flags), attested: att.records, attestedCommitted: git.committed, attestedDigest: att.digest };
+}
+
+/** AT1: the kinds of record only a person or a reviewer makes; their commands write them to .harness/attested.jsonl. */
+const PERSON_KINDS = ["judgement", "review", "retract", "waiver", "failfirst"];
+
+/**
+ * AT8, D4: which records of .harness/attested.jsonl are in the last commit, and whether Git merges the file by union.
+ * @param {string} root
+ * @param {string} file
+ * @param {boolean} any whether the file holds any record
+ * @returns {{ committed: string[] | null, note: string }}
+ */
+function attestedInGit(root, file, any) {
+  const inGit = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], { cwd: root, encoding: "utf8" });
+  if (inGit.status !== 0 || inGit.stdout.trim() !== "true" || !any) return { committed: null, note: "" };
+  const rel = relative(root, file).replace(/\\/g, "/");
+  const head = spawnSync("git", ["show", `HEAD:./${rel}`], { cwd: root, encoding: "utf8", maxBuffer: 1024 * 1024 * 1024 });
+  const committed = head.status === 0 ? parseAttested(head.stdout).records.map((r) => r.id) : [];
+  const attr = spawnSync("git", ["check-attr", "merge", "--", rel], { cwd: root, encoding: "utf8" });
+  const union = attr.status === 0 && /: merge: union\s*$/.test(attr.stdout);
+  return { committed, note: union ? "" : `.harness/attested.jsonl is not merged by union: two branches that each add a record would conflict. Add the line "${UNION_LINE}" to .harness/.gitattributes and commit it (harness init and harness attest write it).` };
+}
+
+/**
+ * AT9 (D3): a record a person or a reviewer made goes to .harness/attested.jsonl, which is committed with the code, so
+ * it reaches every gate, CI's included. It is bound to this contract (and the code, for judgements and reviews) and
+ * marks how it was made. It is written once; the lock follows it (AT7), unless the file had changed by hand before.
+ * @param {string} root
+ * @param {Flags} flags
+ * @param {Record<string, unknown>} body
+ * @returns {import("./lib/attest.mjs").AttestedRecord}
+ */
+function attest(root, flags, body) {
+  const p = paths(root);
+  const ci = ciHost(process.env);
+  const before = attestedDigest(p.attested);
+  const { record, added } = refusing(() => appendAttested(p.attested, { ...body, contract_sha256: contractHash(loadContract(root)), on: asOfOf(flags), recorded_in_ci: ci !== "", ci_env: ci || undefined }));
+  if (!added) say(`note: this exact record is already in .harness/attested.jsonl (${record.id.slice(0, 12)}); it counts once.`);
+  else advanceLock(root, "attested", before);
+  unionAttribute(root);
+  return record;
+}
+
+/** D4: .harness/.gitattributes says Git merges .harness/attested.jsonl by union. @param {string} root */
+function unionAttribute(root) {
+  const f = paths(root).attributes;
+  const now = existsSync(f) ? readFileSync(f, "utf8") : "";
+  if (now.split(/\r?\n/).some((l) => l.trim() === UNION_LINE)) return;
+  writeFileSync(f, now + (now === "" || now.endsWith("\n") ? "" : "\n") + UNION_LINE + "\n");
+  say(`Wrote "${UNION_LINE}" to .harness/.gitattributes: two branches that each add a record then merge without a conflict. Commit it.`);
 }
 
 /** @param {string} root @param {Contract} contract @returns {{ known: Set<string>, retired: Set<string> }} */
@@ -572,6 +635,8 @@ function cmdInit(root, flags) {
   writeFileSync(p.quarantine, "[]\n");
   // what a branch should not carry: the per-run ledger and the reports generated from it (see references/02-the-run.md)
   writeFileSync(join(p.dir, ".gitignore"), "ledger.jsonl\n*.lock\nGATE.md\ngate.json\ntnh/\n");
+  // D4, AT3: the records a person or a reviewer makes are committed in attested.jsonl; two branches that each add one merge by union
+  writeFileSync(p.attributes, UNION_LINE + "\n");
   const hints = DETECT;
   const found = hints.filter(([f]) => existsSync(join(root, f))).map(([, n]) => n);
   // look at the code itself: which languages, and are there any tests at all?
@@ -609,7 +674,7 @@ function cmdInit(root, flags) {
     writeFileSync(file, before + (before === "" || before.endsWith("\n") ? "" : "\n") + "# test reports and caches change the code revision: keep them out of it (harness init)\n" + missing.join("\n") + "\n");
     return missing;
   })();
-  say(`Created ${p.dir} (contract.json, config.json, quarantine.json).`, found.length ? `Detected: ${[...new Set(found)].join(", ")}.` : "No known project files detected; any runner that writes JUnit XML will work.",
+  say(`Created ${p.dir} (contract.json, config.json, quarantine.json, .gitattributes).`, found.length ? `Detected: ${[...new Set(found)].join(", ")}.` : "No known project files detected; any runner that writes JUnit XML will work.",
     ...[...new Set(found)].map((label) => `  ${label}: ${JUNIT_RECIPES[label] ?? "any runner that writes JUnit XML"}`),
     ...(seen.tests === 0 ? ["No tests found: no file name here looks like a test file this scan knows (test_*.py, *_test.go, *Test.java, *.test.ts ...). If you have tests, carry on from step 2; if not, that is a fine place to start: read references/11-starting-from-zero.md in the skill folder.",
       ...(seen.py > 0 ? ["  Python: pip install pytest hypothesis   then   pytest --junitxml=reports/pytest.xml"] : []),
@@ -626,7 +691,7 @@ function cmdInit(root, flags) {
     "  8. harness gate",
     "  9. harness lock         (a person) anchor the contract, settings and kept cases; commit .harness/",
     "Commit .harness/ (its .gitignore leaves out the per-run ledger and reports). In CI, record and gate from CI's own test run.",
-    ...(flags.strict === true ? ["", "Strict settings: each obligation must have been seen failing (fail-first or a killed mutant), a mutation score of 0.6,", "an independent review of 0.75, reuse declared, two agreeing runs of service and product checks, and no failing test left uncited.", "Fail-first and review records are made outside CI: a CI job that makes its own ledger never sees them (references/09-ci-and-agents.md, What CI cannot record)."] : []));
+    ...(flags.strict === true ? ["", "Strict settings: each obligation must have been seen failing (fail-first or a killed mutant), a mutation score of 0.6,", "an independent review of 0.75, reuse declared, two agreeing runs of service and product checks, and no failing test left uncited.", "Fail-first and review records are written to .harness/attested.jsonl: commit it, and CI's gate reads them (references/09-ci-and-agents.md, Records that travel)."] : []));
   return EXIT.commit;
 }
 
@@ -708,10 +773,11 @@ function proofFilesOf(r) {
  * file had already changed by hand, the lock stays where it was, so the gate still refuses the hand edit until a
  * person reads it and runs `harness lock` at a terminal.
  * @param {string} root
- * @param {"ledger" | "kept" | "quarantine"} which
- * @param {string} [quarantineBefore] the digest of quarantine.json before this command changed it
+ * AT7: the same for .harness/attested.jsonl, by its digest.
+ * @param {"ledger" | "kept" | "quarantine" | "attested"} which
+ * @param {string} [before] the digest of quarantine.json (or of attested.jsonl) before this command changed it
  */
-function advanceLock(root, which, quarantineBefore) {
+function advanceLock(root, which, before) {
   const p = paths(root);
   if (!existsSync(p.lock)) return;
   /** @type {Record<string, unknown> | null} */
@@ -719,8 +785,14 @@ function advanceLock(root, which, quarantineBefore) {
   try { lock = JSON.parse(readFileSync(p.lock, "utf8")); } catch { return; } // a broken lock is reported by the gate, not repaired here
   if (lock === null || typeof lock !== "object" || Array.isArray(lock)) return;
   const stay = (/** @type {string} */ what) => say(`Note: the lock was not moved: ${what} had changed by hand before this command. The gate refuses that until a person reads the change and runs, in a terminal: harness lock`);
+  if (which === "attested") {
+    if (String(lock.attested_sha256 ?? hashOf([])) !== before) { stay(".harness/attested.jsonl"); return; }
+    lock.attested_sha256 = attestedDigest(p.attested);
+    writeFileSync(p.lock, JSON.stringify(lock, null, 2) + "\n");
+    return;
+  }
   if (which === "quarantine") {
-    if (String(lock.quarantine_sha256 ?? hashOf([])) !== quarantineBefore) { stay("quarantine.json"); return; }
+    if (String(lock.quarantine_sha256 ?? hashOf([])) !== before) { stay("quarantine.json"); return; }
     lock.quarantine_sha256 = hashOf(readQuarantine(p.quarantine));
     writeFileSync(p.lock, JSON.stringify(lock, null, 2) + "\n");
     return;
@@ -901,6 +973,9 @@ export function outputProves(text, line, all, only = false) {
   return true;
 }
 
+/** AT9: what `record` says after writing a record that travels. */
+const ATTESTED_SAID = "Written to .harness/attested.jsonl: commit it with the code, and every gate reads it, CI's included.";
+
 /** @param {string} root @param {Flags} flags */
 function cmdRecord(root, flags) {
   const contract = loadContract(root);
@@ -915,7 +990,7 @@ function cmdRecord(root, flags) {
    * @param {Array<{ path: string, sha256: string }>} files
    */
   const refuseStale = (files) => {
-    const seen = readChain(paths(root).ledger).records;
+    const seen = [...readChain(paths(root).ledger).records, ...readAttested(paths(root).attested).records];
     for (const f of files) {
       const before = seen.find((r) => r.rev !== rev && (sourceOf(r)?.sha256 === f.sha256 || (Array.isArray(sourceOf(r)?.files) && (sourceOf(r)?.files ?? []).some((x) => x.sha256 === f.sha256))));
       if (before) throw new Refusal([`${f.path} was already recorded for other code (revision ${String(before.rev).slice(0, 12)}), byte for byte.`, "The tests have not run since the code changed. Delete the old report, run the tests again, then record."]);
@@ -1054,22 +1129,27 @@ function cmdRecord(root, flags) {
     const reason = req(flags, "reason");
     const by = req(flags, "by");
     const via = personOnly("waiving a scan marker");
-    const r = put(root, { kind: "waiver", rev, target, marker, path: f.path, sha256: f.sha256, reason, by, via });
-    say(`waived "${marker}" in ${f.path} for ${target} (this exact content only)  ${r.id.slice(0, 12)}`, "Every gate report lists this waiver. Any change to the file ends it. Take it back with record --format retract.");
+    const r = attest(root, flags, { kind: "waiver", rev, target, marker, path: f.path, sha256: f.sha256, reason, by, via });
+    say(`waived "${marker}" in ${f.path} for ${target} (this exact content only)  ${r.id.slice(0, 12)}`, "Every gate report lists this waiver. Any change to the file ends it. Take it back with record --format retract.", ATTESTED_SAID);
     return EXIT.commit;
   }
   if (format === "retract") {
     const idPrefix = req(flags, "id");
     // RT3: a retraction can be taken back too; it is a record like any other
-    const hits = readChain(paths(root).ledger).records.filter((r) => r.id.startsWith(idPrefix));
-    if (idPrefix.length < 8 || hits.length !== 1) throw new Refusal(`--id must name exactly one ledger record by at least 8 characters of its id (${hits.length} match). Ids are printed by \`harness record\`.`);
+    // AT9: a retraction lives where the record it takes back lives: one in .harness/attested.jsonl is taken back there,
+    // so it travels with it; a test result of the local ledger is taken back in that ledger
+    const inFile = readAttested(paths(root).attested).records;
+    const hits = [...readChain(paths(root).ledger).records, ...inFile].filter((r) => r.id.startsWith(idPrefix));
+    if (idPrefix.length < 8 || hits.length !== 1) throw new Refusal(`--id must name exactly one record of the ledger or of .harness/attested.jsonl by at least 8 characters of its id (${hits.length} match). Ids are printed by \`harness record\` and listed in GATE.md.`);
     const h = hits[0];
     // RT2: a failing result or judgement of a hard-stop obligation stays; only a re-signed contract changes what it means (VA-6)
     if ((h.kind === "result" || h.kind === "judgement") && h.verdict !== "pass" && obs.get(String(h.target ?? ""))?.hard_stop === true) throw new Refusal([`${String(h.target)} is a hard-stop obligation: its failing ${String(h.kind)} cannot be retracted.`, "If the check itself was wrong, a person changes the contract (the obligation or the claim) and signs it again."]);
     // RT1: retracting is a person's act
     const via = personOnly("retracting a record");
-    const r = put(root, { kind: "retract", rev: String(hits[0].rev ?? rev), retracts: hits[0].id, reason: req(flags, "reason"), by: req(flags, "by"), via });
-    say(`retracted ${hits[0].id.slice(0, 12)} (${String(hits[0].kind)} ${String(hits[0].target ?? hits[0].lens ?? hits[0].retracts?.toString().slice(0, 12) ?? "")})  ${r.id.slice(0, 12)}`, "The record stays in the ledger; the gate ignores it and says that it was retracted, by whom and why.");
+    const travels = inFile.some((x) => x.id === h.id);
+    const body = { kind: "retract", rev: String(h.rev ?? rev), retracts: h.id, reason: req(flags, "reason"), by: req(flags, "by"), via };
+    const r = travels ? attest(root, flags, body) : put(root, body);
+    say(`retracted ${h.id.slice(0, 12)} (${String(h.kind)} ${String(h.target ?? h.lens ?? h.retracts?.toString().slice(0, 12) ?? "")})  ${r.id.slice(0, 12)}`, `The record stays ${travels ? "in .harness/attested.jsonl" : "in the ledger"}; the gate ignores it and says that it was retracted, by whom and why.`, ...(travels ? [ATTESTED_SAID] : []));
     return EXIT.commit;
   }
   if (format === "review") {
@@ -1083,8 +1163,8 @@ function cmdRecord(root, flags) {
     const who = (/** @type {string} */ n) => n.trim().replace(/\s+/g, " ").toLowerCase();
     const reviewer = req(flags, "reviewer");
     if (readChain(paths(root).ledger).records.some((x) => x.kind === "result" && x.rev === rev && who(String(x.author ?? "")) === who(reviewer) && who(reviewer) !== "")) throw new Refusal([`${reviewer} wrote checks at this revision (--author of a recorded result), so their review does not count.`, "Ask someone who did not write the checks, a person or a fresh agent, to review and record it."]);
-    const r = put(root, { kind: "review", rev, lens, score, confidence, reviewer, note: opt(flags, "note") ?? "" });
-    say(`review  ${String(r.lens)}  ${score} @ ${confidence}  by ${String(r.reviewer)}  ${r.id.slice(0, 12)}`);
+    const r = attest(root, flags, { kind: "review", rev, rev_tops, lens, score, confidence, reviewer, by: reviewer, note: opt(flags, "note") ?? "", via: process.stdin.isTTY ? "terminal" : "no-terminal" });
+    say(`review  ${String(r.lens)}  ${score} @ ${confidence}  by ${String(r.reviewer)}  ${r.id.slice(0, 12)}`, ATTESTED_SAID);
     return EXIT.commit;
   }
   if (format === "failfirst") {
@@ -1097,8 +1177,10 @@ function cmdRecord(root, flags) {
     const v = verdictOf(cases);
     if (v === "pass") throw new Refusal(`${target} passed on the base revision: it does not test the change (a new check must fail first)`);
     if (v !== "fail") throw new Refusal(`${target} was ${v} on the base revision, not a failing assertion: fail-first needs a real failure, not a crash or a skip`);
-    const r = put(root, { kind: "failfirst", rev, target, base_rev: req(flags, "base-rev"), verdict: v, source: src });
-    say(`${target}  failed first on ${String(r.base_rev).slice(0, 12)}  ${r.id.slice(0, 12)}`);
+    const by = opt(flags, "by") ?? opt(flags, "author");
+    if (by === undefined || by.trim() === "") throw new Refusal(["--by is required: who made this failing run (a person, or the agent that planted the bug).", "A fail-first record is committed with the code in .harness/attested.jsonl, and every gate report names who made it."]);
+    const r = attest(root, flags, { kind: "failfirst", rev, target, base_rev: req(flags, "base-rev"), verdict: v, source: src, by, via: process.stdin.isTTY ? "terminal" : "no-terminal" });
+    say(`${target}  failed first on ${String(r.base_rev).slice(0, 12)}  ${r.id.slice(0, 12)}`, ATTESTED_SAID);
     return EXIT.commit;
   }
   if (format === "judgement") {
@@ -1108,8 +1190,8 @@ function cmdRecord(root, flags) {
     const verdict = req(flags, "verdict");
     if (verdict !== "pass" && verdict !== "fail") throw new Refusal("--verdict must be pass or fail");
     const via = personOnly("recording a person's judgement");
-    const r = put(root, { kind: "judgement", rev, target, verdict, by: req(flags, "by"), note: opt(flags, "note") ?? "", via });
-    say(`${target}  judged ${verdict} by ${String(r.by)}  ${r.id.slice(0, 12)}`);
+    const r = attest(root, flags, { kind: "judgement", rev, rev_tops, target, verdict, by: req(flags, "by"), note: opt(flags, "note") ?? "", via });
+    say(`${target}  judged ${verdict} by ${String(r.by)}  ${r.id.slice(0, 12)}`, ATTESTED_SAID);
     if (String(r.by).trim() !== String(o.judge ?? "").trim()) say(`note: the contract names ${o.judge} as the judge of ${target}. Every gate report will say that ${String(r.by)} judged instead.`);
     if (verdict === "fail") say(o.hard_stop ? "The obligation is hard-stop: it stands until a person changes the contract and signs it again; it cannot be retracted, and a later pass does not erase it." : "A failing judgement stands until a person retracts it (record --format retract); a later pass does not erase it.");
     return EXIT.commit;
@@ -1298,6 +1380,63 @@ function cmdKeep(root, pos, flags) {
   throw new Refusal("keep: use list, add or retire");
 }
 
+/**
+ * AT10 (D8): records a version before 0.2.0 wrote to the local ledger (judgements, reviews, retractions of them,
+ * waivers, fail-first records) and the flake evidence of quarantines already in quarantine.json are copied into
+ * .harness/attested.jsonl. Nothing is migrated silently: a person runs this, and every copy names the ledger record
+ * it came from (the gate then reads it once, from the file). Each copy keeps the contract it was made for, so one
+ * made for an older contract is listed as stale rather than counted.
+ * @param {string} root @param {Flags} flags
+ */
+function cmdAttest(root, flags) {
+  if (flags["from-ledger"] !== true) throw new Refusal(["attest: use --from-ledger.", "It copies the records a person or a reviewer made into .harness/attested.jsonl, where an older version left them in the local ledger only."]);
+  const p = paths(root);
+  const contract = loadContract(root);
+  /** @type {string[]} */
+  const bad = [];
+  const ledger = loadChain(p.ledger, "ledger", bad);
+  const att = readAttested(p.attested);
+  bad.push(...att.problems);
+  if (bad.length) throw new Refusal(bad);
+  const copied = new Map(att.records.filter((r) => typeof r.from_ledger === "string").map((r) => [String(r.from_ledger), r.id]));
+  const todo = ledger.filter((r) => PERSON_KINDS.includes(String(r.kind)) && !copied.has(r.id));
+  const merged = [...ledger, ...att.records.map((r) => /** @type {ChainRecord} */ ({ ...r, prev: "" }))];
+  const qList = readQuarantine(p.quarantine);
+  const flakes = (Array.isArray(qList) ? qList : []).filter((q) => q && typeof q.target === "string" && Array.isArray(q.cases))
+    .filter((q) => !att.records.some((r) => r.kind === "flake" && r.target === q.target && q.cases.every((/** @type {string} */ c) => Array.isArray(r.cases) && r.cases.includes(c))))
+    .map((q) => ({ q, evidence: flakeEvidence(merged, q.target) }));
+  const usable = flakes.filter((f) => f.evidence.cases.length > 0 && f.q.cases.every((/** @type {string} */ c) => f.evidence.cases.includes(c)));
+  for (const f of flakes.filter((x) => !usable.includes(x))) say(`${f.q.target}: quarantined, but this ledger does not show its case(s) flaky: lift the quarantine, rerun at one revision, record both runs, and add it again.`);
+  if (todo.length === 0 && usable.length === 0) { say("Nothing to bring: every record a person or a reviewer made is already in .harness/attested.jsonl."); return EXIT.commit; }
+  const via = personOnly("bringing records into .harness/attested.jsonl");
+  const before = attestedDigest(p.attested);
+  const on = asOfOf(flags);
+  const hashNow = contractHash(contract);
+  let n = 0;
+  for (const r of todo) {
+    const { id, prev: _prev, ...rest } = r;
+    let retracts = rest.retracts;
+    if (r.kind === "retract") {
+      retracts = copied.get(String(r.retracts ?? ""));
+      if (retracts === undefined) { say(`left in the ledger: retraction ${id.slice(0, 12)} takes back a test result, which stays local (CI makes its own)`); continue; }
+    }
+    const by = String(r.by ?? r.reviewer ?? "").trim() || "(not named: written by a version before 0.2.0)";
+    const { record } = refusing(() => appendAttested(p.attested, { ...rest, ...(r.kind === "retract" ? { retracts } : {}), by, via: r.via === "terminal" || r.via === "no-terminal" ? r.via : via, on, contract_sha256: typeof r.contract_sha256 === "string" ? r.contract_sha256 : hashNow, from_ledger: id }));
+    copied.set(id, record.id);
+    n++;
+    say(`copied ${String(r.kind)} ${String(r.target ?? r.lens ?? "")} ${id.slice(0, 12)} -> ${record.id.slice(0, 12)}${typeof r.contract_sha256 === "string" && r.contract_sha256 !== hashNow ? " (made for an older contract: it will be listed as stale)" : ""}`);
+  }
+  for (const f of usable) {
+    const { record } = refusing(() => appendAttested(p.attested, { kind: "flake", target: f.q.target, cases: f.evidence.cases, runs: f.evidence.runs, by: String(f.q.owner ?? "") || "(not named)", reason: String(f.q.reason ?? ""), via, on, contract_sha256: hashNow }));
+    n++;
+    say(`copied the flake evidence of ${f.q.target} (${f.evidence.runs.length} run(s)) -> ${record.id.slice(0, 12)}`);
+  }
+  advanceLock(root, "attested", before);
+  unionAttribute(root);
+  say(`${n} record(s) written to .harness/attested.jsonl. Read them (git diff), commit the file, and they reach CI's gate. The ledger keeps the originals; the gate reads each once.`);
+  return EXIT.commit;
+}
+
 /** @param {string} root @param {string[]} pos @param {Flags} flags */
 function cmdQuarantine(root, pos, flags) {
   const p = paths(root);
@@ -1325,26 +1464,37 @@ function cmdQuarantine(root, pos, flags) {
   const expires = req(flags, "expires");
   if (!isDate(expires) || expires < asOfOf(flags)) throw new Refusal("--expires must be a real date, YYYY-MM-DD, today or later");
   if (expires > addDays(asOfOf(flags), 90)) throw new Refusal("a quarantine lasts 90 days at most. A check that will be off for longer is a hole: write it in the contract and have a person sign it.");
-  const cases = flakyCases(readChain(p.ledger).records, target);
+  // AT6: the flake evidence is read from the ledger and from flake records already committed, and written with the quarantine
+  const evidence = flakeEvidence([...readChain(p.ledger).records, ...readAttested(p.attested).records.map((r) => /** @type {ChainRecord} */ ({ ...r, prev: "" }))], target);
+  const cases = evidence.cases;
   if (cases.length === 0) throw new Refusal([`the ledger never shows ${target} both passing and failing at one revision.`, "Flaky is a recorded fact, not an opinion: rerun it at the same revision and record both results first."]);
   if (list.some((q) => q.target === target)) throw new Refusal(`${target} is already quarantined`);
   // C14: the gate never accepts a quarantine on a hard-stop obligation, so neither does the command
   if (obligationsOf(contract).some((o) => o.id === target && o.hard_stop)) throw new Refusal([`${target} belongs to a hard-stop claim: it cannot be quarantined.`, "Fix the check or the code. If the claim should not stop the line, a person changes the contract and signs it again."]);
   const via = personOnly("quarantining a check");
+  const owner = req(flags, "owner");
+  const reason = req(flags, "reason");
   // Q2: what is set aside is the cases seen flaky, not the obligation: any other case that fails still fails the gate
-  list.push({ target, reason: req(flags, "reason"), owner: req(flags, "owner"), expires, added: asOfOf(flags), via, cases });
+  list.push({ target, reason, owner, expires, added: asOfOf(flags), via, cases });
   list.sort((a, b) => (a.target < b.target ? -1 : 1));
   const before = hashOf(readQuarantine(p.quarantine));
   writeFileSync(p.quarantine, JSON.stringify(list, null, 2) + "\n");
   advanceLock(root, "quarantine", before);
+  // AT6 (VA-7): the runs the quarantine rests on travel with it, so a CI gate with a fresh ledger sees the same flake.
+  // A run carried there is never a pass: the gate reads it only as flake evidence.
+  const flake = attest(root, flags, { kind: "flake", target, cases, runs: evidence.runs, by: opt(flags, "by") ?? owner, reason, via });
+  say(`Flake evidence (${evidence.runs.length} run(s)) written to .harness/attested.jsonl  ${flake.id.slice(0, 12)}: commit it with quarantine.json.`);
   say(`${target} quarantined until ${expires}. Set aside: ${cases.map((c) => c || "(the whole check)").join(", ")}.`, "It shows as open in every gate report until then, and fails the gate after. Any other case of it that fails still fails the gate, and the other cases must still run: a quarantine is not a run.");
   return EXIT.commit;
 }
 
-/** @param {string} root @param {Flags} flags */
-function cmdGate(root, flags) {
-  const a = loadAll(root, flags);
-  // PF2: proof files are read again, so one that changed without the revision moving does not count
+/**
+ * The gate's report from everything loaded: the ledger, the records of .harness/attested.jsonl, and the proof files
+ * read again (PF2: one that changed without the revision moving does not count).
+ * @param {string} root
+ * @param {ReturnType<typeof loadAll>} a
+ */
+function gateOf(root, a) {
   /** @type {Record<string, string | null>} */
   const proofFiles = {};
   for (const r of a.ledger) for (const f of proofFilesOf(r)) {
@@ -1352,7 +1502,13 @@ function cmdGate(root, flags) {
     if (path in proofFiles) continue;
     try { proofFiles[path] = sha256(readFileSync(resolve(root, path))); } catch { proofFiles[path] = null; }
   }
-  const report = decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, tops: a.tops, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems, notes: a.notes, proofFiles });
+  return decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, tops: a.tops, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems, notes: a.notes, proofFiles, attested: a.attested, attestedCommitted: a.attestedCommitted });
+}
+
+/** @param {string} root @param {Flags} flags */
+function cmdGate(root, flags) {
+  const a = loadAll(root, flags);
+  const report = gateOf(root, a);
   // X-14: a read-only checkout must not turn the decision into "invalid": the report files are a copy of it, not it
   for (const [file, text] of /** @type {Array<[string, string]>} */ ([[a.p.gateMd, renderGate(report)], [a.p.gateJson, JSON.stringify(report, null, 2) + "\n"]])) {
     try { writeFileSync(file, text); } catch (e) { process.stderr.write(`note: could not write ${relative(root, file)} (${/** @type {NodeJS.ErrnoException} */ (e).code ?? "error"}); the decision is unaffected.\n`); }
@@ -1365,16 +1521,28 @@ function cmdGate(root, flags) {
     // PF8: a relaxed proof setting is said wherever the decision is said
     if (a.config.proof?.require_run === false) say("  relaxed: proof.require_run is false in config.json: a typed-in proof exit code counts, and a Lean 4 proof counts without Lean's own check of what it means.");
     const ok = report.obligations.filter((o) => o.status === "pass").length;
-    say(`  ${ok} of ${report.obligations.length} obligation(s) pass; ${report.obligations.filter((o) => o.status === "hole" || o.status === "quarantined").length} open; kept ${report.kept.filter((k) => k.status === "pass").length}/${report.kept.length}.`, `  Report: ${relative(root, a.p.gateMd)}`);
+    say(`  ${ok} of ${report.obligations.length} obligation(s) pass; ${report.obligations.filter((o) => o.status === "hole" || o.status === "quarantined").length} open; kept ${report.kept.filter((k) => k.status === "pass").length}/${report.kept.length}.`);
+    // AT8: what came from the committed file, in one place
+    // (the console shows 20, what does not count first; GATE.md and gate.json list every one)
+    const shown = [...report.attested.filter((l) => l.status !== "counts"), ...report.attested.filter((l) => l.status === "counts")].slice(0, 20);
+    if (report.attested.length) say(`  from .harness/attested.jsonl (${report.attested.length}):`, ...shown.map((l) => `    ${attestedLine(l)}`), ...(report.attested.length > shown.length ? [`    ... and ${report.attested.length - shown.length} more, each listed in ${relative(root, a.p.gateMd)}`] : []));
+    say(`  Report: ${relative(root, a.p.gateMd)}`);
   }
   return report.exit;
+}
+
+/** AT8: one record of .harness/attested.jsonl as the console shows it. @param {import("./lib/gate.mjs").AttestedLine} l */
+function attestedLine(l) {
+  return `${l.status === "counts" ? "counts " : l.status === "stale" ? "STALE  " : "retracted"} ${l.kind} ${l.target} ${l.verdict} by ${l.by} on ${l.on}${l.via === "no-terminal" ? (["review", "failfirst"].includes(l.kind) ? " (made without a terminal)" : " (no terminal: test switch)") : ""}${l.committed === false ? " NOT COMMITTED" : ""}  ${l.id}${l.why ? `: ${l.why}` : ""}`;
 }
 
 /** @param {string} root @param {Flags} flags */
 function cmdLock(root, flags) {
   const a = loadAll(root, flags);
-  // re-locking is how a person accepts a change to the kept cases (after a merge, say), so "the lock did not follow" is not a refusal here
-  const blocking = a.refusals.filter((r) => !r.includes("without the lock following"));
+  // re-locking is how a person accepts a change to the kept cases (after a merge, say), so "the lock did not follow" is not a refusal here.
+  // AT7: `lock --check` reads only: a line of .harness/attested.jsonl that is not a good record is drift it reports, not a crash
+  const badLines = a.refusals.filter((r) => r.startsWith(".harness/attested.jsonl line"));
+  const blocking = a.refusals.filter((r) => !r.includes("without the lock following") && !(flags.check === true && badLines.includes(r)));
   if (blocking.length) throw new Refusal(blocking);
   const anchorsLedger = (() => { try { return typeof JSON.parse(readFileSync(a.p.lock, "utf8")).ledger_head === "string"; } catch { return false; } })();
   // VA-4: writing the lock is how a person accepts the contract, the settings, the kept cases and the quarantine as
@@ -1390,11 +1558,13 @@ function cmdLock(root, flags) {
     config_sha256: hashOf(a.config),
     config: a.config,
     quarantine_sha256: hashOf(readQuarantine(a.p.quarantine)),
+    attested_sha256: a.attestedDigest,
     // the digest covers each item's file, not only the index: editing a cited pattern is a change
     packs: Object.fromEntries(a.packs.map((p) => [p.name, `${p.version}:${hashOf(p.items.map((it) => [it, (() => { try { return sha256(readFileSync(join(p.dir, it.file))); } catch { return "missing"; } })()])).slice(0, 16)}`])),
   };
   if (flags.check !== true) {
     writeFileSync(a.p.lock, JSON.stringify(now, null, 2) + "\n");
+    if (a.attested.length) unionAttribute(root);
     say(`LOCK: written (${now.obligations.length} obligation(s), kept ${now.kept_len}${"ledger_len" in now ? `, ledger ${now.ledger_len}` : ", ledger not anchored"}). Commit .harness/lock.json.`);
     return EXIT.commit;
   }
@@ -1420,6 +1590,8 @@ function cmdLock(root, flags) {
     drift.push(`the gate settings (config.json) changed since the lock${keys ? `: ${keys.join("; ")}` : " (this lock does not record the settings, so the keys cannot be named)"}`);
   }
   if (String(old.quarantine_sha256 ?? hashOf([])) !== now.quarantine_sha256) drift.push("quarantine.json changed since the lock");
+  if (String(old.attested_sha256 ?? hashOf([])) !== now.attested_sha256) drift.push(".harness/attested.jsonl changed since the lock (a line added, removed or edited outside the harness commands, or a merge): a person reads `git diff .harness/attested.jsonl`, then runs `harness lock`");
+  drift.push(...badLines.map((l) => `refused: ${l}`));
   for (const [name, v] of Object.entries(now.packs)) if ((old.packs ?? {})[name] !== v) drift.push(`pack ${name} changed`);
   for (const name of Object.keys(old.packs ?? {})) if (!(name in now.packs)) drift.push(`pack ${name} was removed`);
   if (drift.length === 0) { say("LOCK: unchanged"); return EXIT.commit; }
@@ -1501,17 +1673,11 @@ function cmdIndex(root) {
 /** @param {string} root @param {Flags} flags */
 function cmdExportTnh(root, flags) {
   const a = loadAll(root, flags);
-  // PF2: proof files are read again, so one that changed without the revision moving does not count
-  /** @type {Record<string, string | null>} */
-  const proofFiles = {};
-  for (const r of a.ledger) for (const f of proofFilesOf(r)) {
-    const path = String(f.path ?? "");
-    if (path in proofFiles) continue;
-    try { proofFiles[path] = sha256(readFileSync(resolve(root, path))); } catch { proofFiles[path] = null; }
-  }
-  const report = decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, tops: a.tops, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems, notes: a.notes, proofFiles });
+  const report = gateOf(root, a);
   const hardStop = new Set(obligationsOf(a.contract).filter((o) => o.hard_stop).map((o) => o.id));
-  const x = exportTnh({ contract: a.contract, report, ledger: a.ledger, hardStop, before: num(flags, "before"), tau: a.config.review.tau, weights: a.config.review.weights });
+  // AT5: reviews made for this contract in .harness/attested.jsonl are soft lenses too
+  const hashNow = contractHash(a.contract);
+  const x = exportTnh({ contract: a.contract, report, ledger: [...a.ledger, ...a.attested.filter((r) => r.kind === "review" && r.contract_sha256 === hashNow).map((r) => /** @type {ChainRecord} */ ({ ...r, prev: "" }))], hardStop, before: num(flags, "before"), tau: a.config.review.tau, weights: a.config.review.weights });
   if (!x.ok) throw new Refusal(x.message);
   const out = resolve(root, opt(flags, "out") ?? join(".harness", "tnh"));
   mkdirSync(out, { recursive: true });
@@ -1540,22 +1706,24 @@ Evidence (nothing is run unless you use \`run\`)
   record --format mutation-elements --file <json> [--scope S]            (Stryker family)
   record --format mutation-summary --killed N --survived N [--timeout N] [--no-coverage N] [--killing C1.a,C2.a] [--scope S]   (any other tool, e.g. mutmut)
   record --format review --lens L --score 0..1 --confidence 0..1 --reviewer WHO [--note TEXT]
-  record --format failfirst --target <id> --base-rev REV --file <xml>
+  record --format failfirst --target <id> --base-rev REV --file <xml> --by WHO
   record --format judgement --target <id> --verdict pass|fail --by WHO [--note TEXT]   (a person, at a terminal)
   record ... [--tool NAME] [--tool-version V] [--command CMD]   (any format: the tool that made the report; --scope S: how much a mutation run covered)
-  record --format retract --id <ledger id> --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
+  record --format retract --id <record id> --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
   record --format waiver --target <id> --marker M --proof-file F --reason R --by WHO   (a person: a scan marker in F is a false alarm)
+  (judgement, review, failfirst, waiver, and a retraction of one of them, are written to .harness/attested.jsonl: commit it, and CI's gate reads them)
   run --target <id> [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] [--engine E --proof-file F ... [--expect-all LINE]] -- <command ...>   (with --engine: a proof; the command must start one of the engine's checkers and read each F)
 
 Rails
   keep add --title T [--target <id>] [--origin <ledger id>] [--oracle O] [--approved-by WHO] [--bin B]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO
-  quarantine add --target <id> --reason R --owner O --expires YYYY-MM-DD   ·   quarantine lift --target <id>   ·   quarantine list
+  quarantine add --target <id> --reason R --owner O --expires YYYY-MM-DD [--by WHO]   (writes its flake evidence to .harness/attested.jsonl)   ·   quarantine lift --target <id>   ·   quarantine list
 
 Decide
   sign --by "<person>"        a person signs the contract (refused without a terminal)
   gate [--as-of YYYY-MM-DD] [--json]   writes .harness/GATE.md; exit 0 commit, 2 reject, 3 invalid, 5 halt
   lock [--check] [--with-ledger]   a person anchors the contract, settings, kept cases and packs (and the ledger, if you commit it); --check: anyone
   export-tnh --before N [--out DIR]   lens.yaml + bundle.json for tnh (default: .harness/tnh)
+  attest --from-ledger        (a person) copy records an older version left in the local ledger into .harness/attested.jsonl
 
 Reuse (search before you write; capture after you learn)
   reuse search <words> [--kind K]   ·   reuse show <pack>/<item>
@@ -1599,6 +1767,7 @@ export async function main(argv) {
       case "capture": return cmdCapture(root, flags);
       case "index": return cmdIndex(root);
       case "export-tnh": return cmdExportTnh(root, flags);
+      case "attest": return cmdAttest(root, flags);
       case undefined: case "help": say(HELP); return EXIT.commit;
       default: throw new Refusal(`unknown command "${cmd}". Run \`harness help\`.`);
     }

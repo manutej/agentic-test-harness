@@ -17,6 +17,7 @@ import { checkSignature, contractHash, needsEvidence, obligationsOf, statementHa
 import { mutationScore, scanListHash } from "./ledger.mjs";
 import { LEAN_STANDARD_AXIOMS } from "./proof.mjs";
 import { DEPTHS, EXIT, SCOPES, checkerOf, enginesOf } from "./taxonomy.mjs";
+import { orderAttested } from "./attest.mjs";
 
 /** @typedef {import("./types.mjs").Contract} Contract */
 /** @typedef {import("./types.mjs").Config} Config */
@@ -41,6 +42,8 @@ import { DEPTHS, EXIT, SCOPES, checkerOf, enginesOf } from "./taxonomy.mjs";
  * @property {Set<string> | null} packItems  "<pack>/<item>" for every installed item, or null when no pack is installed
  * @property {string[]} [notes]              things the loader noticed that weaken the result (for example: no lock file)
  * @property {Record<string, string | null>} [proofFiles]  PF2: the sha256 of each proof file named by a proof record, read now (null: missing)
+ * @property {import("./attest.mjs").AttestedRecord[]} [attested]  AT1-AT8: the records of .harness/attested.jsonl, each already matching its id
+ * @property {string[] | null} [attestedCommitted]  AT8: the ids of those records in the last commit (HEAD), or null when that cannot be read
  */
 
 /**
@@ -62,7 +65,13 @@ import { DEPTHS, EXIT, SCOPES, checkerOf, enginesOf } from "./taxonomy.mjs";
  * @property {{ uses: number, novel: number, undeclared: string[] }} reuse
  * @property {Record<string, Record<string, { pass: number, fail: number, hole: number }>>} grid
  * @property {string[]} candidates
+ * @property {AttestedLine[]} attested  AT8: every record taken from .harness/attested.jsonl, counted or not, in one place
  * @property {string[]} notes
+ */
+
+/**
+ * AT8: one record of .harness/attested.jsonl as the report lists it.
+ * @typedef {{ id: string, kind: string, target: string, verdict: string, by: string, on: string, via: string, status: "counts" | "stale" | "retracted", why: string, committed: boolean | null }} AttestedLine
  */
 
 /**
@@ -105,7 +114,7 @@ export function judgeProof(o, p, config, ENGINES, waived, files) {
   if (o.proof && engine !== o.proof.engine) return fail(`proved with ${engine}, but the contract names ${o.proof.engine}`);
   if (p.statement_found !== true) return fail(`the proof files do not declare the contract's statement: nothing ties this checker run to the claim${typeof p.statement_why === "string" ? ` (${p.statement_why})` : ""}`);
   if (forbidden === null) return fail("the proof source was not scanned for unproven assumptions");
-  if (forbidden.length > 0) return fail(`the proof rests on ${forbidden.join(", ")}: that is a hole, not a proof. If a marker is a false alarm, a person can waive it (record --format waiver); a waiver is made by a person outside CI, and a ledger CI makes from its own run never holds it (references/09-ci-and-agents.md, What CI cannot record)`);
+  if (forbidden.length > 0) return fail(`the proof rests on ${forbidden.join(", ")}: that is a hole, not a proof. If a marker is a false alarm, a person can waive it (record --format waiver); the waiver is written to .harness/attested.jsonl, which goes into Git with the code, so CI's gate reads it too (references/09-ci-and-agents.md, Records that travel)`);
   if (p.scan_list_sha256 !== scanListHash(engine, config.proof?.forbid?.[engine] ?? [], ENGINES)) return fail("scanned with another marker list than the one in force now (the built-in list or proof.forbid in config.json changed since): run the checker and record again");
   if (def?.one_check === true && p.checks !== 1) return fail(`the proof files hold ${typeof p.checks === "number" ? p.checks : "no counted"} (check-sat) command(s): exactly one is needed, so that the solver's one line of output is its verdict on the statement`);
   if (def && !def.exit_means_proved && p.output_checked !== true) return fail(`for ${engine}, exit 0 does not mean proved, and this record did not read the checker's output: record it with --output-file and --expect or --expect-all`);
@@ -198,16 +207,38 @@ export function hasFlakeEvidence(ledger, target) {
  * @returns {string[]}
  */
 export function flakyCases(ledger, target) {
+  return flakeEvidence(ledger, target).cases;
+}
+
+/**
+ * The cases of this target seen both passing and not passing at one revision, and the runs that show it: every
+ * record of each revision at which some case disagrees (AT6: what `quarantine add` writes to .harness/attested.jsonl).
+ * @param {ChainRecord[]} ledger
+ * @param {string} target
+ * @returns {{ cases: string[], runs: ChainRecord[] }}
+ */
+export function flakeEvidence(ledger, target) {
   /** @type {Map<string, ChainRecord[]>} */
   const byRev = new Map();
-  for (const r of live(ledger)) {
+  const seen = new Set();
+  // AT6: a flake record of .harness/attested.jsonl carries the runs a person's quarantine rested on; they are read here
+  // and nowhere else, so they can justify a quarantine and never count as a pass
+  for (const r of live(ledger).flatMap((x) => (x.kind === "flake" && x.target === target && Array.isArray(x.runs) ? /** @type {unknown[]} */ (x.runs).filter((y) => y !== null && typeof y === "object") : [x]))) {
+    const run = /** @type {ChainRecord} */ (r);
     // a record made with an explicit --rev does not count: anyone can invent a revision and disagree with themselves there
-    if (r.kind !== "result" || r.target !== target || typeof r.rev !== "string" || r.rev_override === true) continue;
-    byRev.set(r.rev, [...(byRev.get(r.rev) ?? []), r]);
+    if (run.kind !== "result" || run.target !== target || typeof run.rev !== "string" || run.rev_override === true || seen.has(run.id)) continue;
+    seen.add(run.id);
+    byRev.set(run.rev, [...(byRev.get(run.rev) ?? []), run]);
   }
   const out = new Set(/** @type {string[]} */ ([]));
-  for (const rs of byRev.values()) for (const name of disagreeing(rs)) out.add(name);
-  return [...out].sort();
+  /** @type {ChainRecord[]} */
+  const runs = [];
+  for (const rs of byRev.values()) {
+    const names = disagreeing(rs);
+    for (const name of names) out.add(name);
+    if (names.length) runs.push(...rs);
+  }
+  return { cases: [...out].sort(), runs };
 }
 
 /**
@@ -282,10 +313,48 @@ function disagreeing(results) {
 }
 
 /**
- * G6 (W-2): what only a person or a reviewer records, outside CI. A ledger CI makes from its own run never holds it,
- * so when it is missing the report says where it would have come from.
+ * G6, AT9 (W-2): what only a person or a reviewer records. When it is missing the report says where it comes from: the
+ * harness command writes it to .harness/attested.jsonl, which is committed, so it reaches CI's gate too.
  */
-const LOCAL_ONLY = "That record is made by a person or a reviewer outside CI; a ledger CI makes from its own run never holds it (references/09-ci-and-agents.md, What CI cannot record)";
+const LOCAL_ONLY = "That record is made by a person or a reviewer: the harness command writes it to .harness/attested.jsonl, which goes into Git with the code and is read by every gate, CI's included (references/09-ci-and-agents.md, Records that travel)";
+
+/**
+ * AT4, AT5, AT8: the ledger as the gate reads it, with the records of .harness/attested.jsonl that count here added
+ * after it (in the order orderAttested gives, never the file's), and a line per attested record for the report.
+ * A record counts only for this contract (judgement, review, retraction, waiver: the very contract; fail-first and
+ * flake evidence: an obligation or kept case of it, as FF1 and Q2 hold in the ledger) and, for a judgement or a
+ * review, only for this code. A ledger record that `harness attest --from-ledger` copied is read once, from the file.
+ * @param {GateInput} input
+ * @param {string} hashNow
+ * @param {Set<string>} known obligation ids and kept keys
+ * @returns {{ all: ChainRecord[], lines: (gone: Set<string>) => AttestedLine[] }}
+ */
+function withAttested(input, hashNow, known) {
+  // AT3: a set: the same record twice is one record, whoever passed it in
+  const attested = [...new Map((input.attested ?? []).map((r) => [r.id, r])).values()];
+  const copied = new Set(attested.map((r) => r.from_ledger).filter((x) => typeof x === "string"));
+  /** @type {Map<string, string>} */
+  const stale = new Map();
+  for (const r of attested) {
+    const bound = r.kind === "judgement" || r.kind === "review" || r.kind === "retract" || r.kind === "waiver";
+    if (bound && r.contract_sha256 !== hashNow) stale.set(r.id, `made for another version of the contract (${String(r.contract_sha256).slice(0, 12)}; now ${hashNow.slice(0, 12)}): the contract changed since, so the person makes it again`);
+    else if ((r.kind === "judgement" || r.kind === "review") && r.rev !== input.rev) stale.set(r.id, `made for other code (${String(r.rev).slice(0, 17)}; ${whatChanged(/** @type {ChainRecord} */ ({ ...r, prev: "" }), input.tops ?? null).split(". A report")[0]}): the person makes it again at this code`);
+    else if (r.kind !== "retract" && r.kind !== "review" && !known.has(String(r.target ?? ""))) stale.set(r.id, `names ${String(r.target)}, which is not an obligation or a kept case of this contract`);
+  }
+  const current = orderAttested(attested.filter((r) => !stale.has(r.id))).map((r) => /** @type {ChainRecord} */ ({ ...r, prev: "" }));
+  const all = [...input.ledger.filter((r) => !copied.has(r.id)), ...current];
+  const committed = input.attestedCommitted === undefined || input.attestedCommitted === null ? null : new Set(input.attestedCommitted);
+  return {
+    all,
+    lines: (gone) => attested.map((r) => {
+      const takenBy = all.find((x) => x.kind === "retract" && x.retracts === r.id && !gone.has(x.id));
+      /** @type {AttestedLine["status"]} */
+      const status = stale.has(r.id) ? "stale" : gone.has(r.id) ? "retracted" : "counts";
+      const verdict = r.kind === "judgement" || r.kind === "failfirst" ? String(r.verdict) : r.kind === "review" ? `${String(r.lens)} ${String(r.score)} @ ${String(r.confidence)}` : r.kind === "waiver" ? `"${String(r.marker)}" in ${String(r.path)}` : r.kind === "flake" ? `flaky: ${(/** @type {unknown[]} */ (Array.isArray(r.cases) ? r.cases : [])).map((c) => caseLabel(String(c))).join(", ")}` : r.kind === "retract" ? `takes back ${String(r.retracts).slice(0, 12)}` : "";
+      return { id: r.id.slice(0, 12), kind: String(r.kind), target: String(r.target ?? (r.kind === "review" ? "(review)" : "")), verdict, by: String(r.by ?? "?"), on: String(r.on ?? ""), via: String(r.via ?? ""), status, why: stale.get(r.id) ?? (status === "retracted" ? `taken back by ${String(takenBy?.by ?? "?")} (record ${String(takenBy?.id ?? "").slice(0, 12)})` : ""), committed: committed === null ? null : committed.has(r.id) };
+    }).sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.target < b.target ? -1 : a.target > b.target ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+  };
+}
 
 /** @param {string} name */
 const caseLabel = (name) => (name === "" ? "(the whole check)" : name);
@@ -369,24 +438,31 @@ export function decide(input) {
   const { contract, config, kept, quarantine, rev, asOf } = input;
   const ENGINES = enginesOf(config); // CF3: built-in engines and those the settings declare
   const refusals = [...input.refusals];
+  const hashNow = contractHash(contract);
+  // AT5: a record of .harness/attested.jsonl counts exactly as the same record in the ledger would: from here on the
+  // gate reads one list, so every law below (PJ1 veto, RT2, PF5 waivers, FF1, Q2) holds for it unchanged
+  const knownEarly = new Set([...obligationsOf(contract).map((o) => o.id), ...kept.filter((k) => k.kind === "kept").map((k) => String(k.key))]);
+  const merged = withAttested(input, hashNow, knownEarly);
+  const inLedger = merged.all;
   // RT2: a failing result or judgement of a hard-stop obligation at this revision is not taken back by a retraction: a
   // person re-signs the contract instead (VA-6: judgements too). Only this revision counts (VA-5): a retraction made at
   // another revision, legal before RT2 existed, judges nothing now and does not strand the ledger.
   const hardStopIds = new Set(obligationsOf(contract).filter((o) => o.hard_stop).map((o) => o.id));
-  const gone = retracted(input.ledger);
-  for (const r of input.ledger) {
+  const gone = retracted(inLedger);
+  for (const r of inLedger) {
     if (!gone.has(r.id) || r.rev !== rev || (r.kind !== "result" && r.kind !== "judgement") || r.verdict === "pass" || !hardStopIds.has(String(r.target ?? ""))) continue;
-    const by = input.ledger.filter((x) => x.kind === "retract" && x.retracts === r.id && gone.has(x.id) === false).map((x) => x.id.slice(0, 12));
+    const by = inLedger.filter((x) => x.kind === "retract" && x.retracts === r.id && gone.has(x.id) === false).map((x) => x.id.slice(0, 12));
     refusals.push(`the ledger retracts a failing ${r.kind} of ${String(r.target)}, a hard-stop obligation (record ${r.id.slice(0, 12)}): that is not undone by a retraction. A person changes and re-signs the contract instead, or takes the retraction back: ${by.map((id) => `harness record --format retract --id ${id} --reason ... --by ...`).join("; ")}`);
   }
-  const ledger = live(input.ledger);
-  const retractions = input.ledger.filter((r) => r.kind === "retract" && !gone.has(r.id) && input.ledger.some((x) => x.id === r.retracts && x.rev === rev));
+  const ledger = live(inLedger);
+  const lines = merged.lines(gone);
+  const atRev = new Set(inLedger.filter((x) => x.rev === rev).map((x) => x.id));
+  const retractions = inLedger.filter((r) => r.kind === "retract" && !gone.has(r.id) && atRev.has(String(r.retracts ?? "")));
   /** @type {string[]} */
   const failures = [];
   /** @type {string[]} */
   const notes = ["This gate read recorded results. It ran no test and called no model.", ...(input.notes ?? [])];
   const unversioned = rev === "unversioned";
-  const hashNow = contractHash(contract);
 
   const sig = checkSignature(contract);
   if (!sig.ok) refusals.push(sig.message);
@@ -462,7 +538,9 @@ export function decide(input) {
         continue;
       }
       const ok = last !== undefined && last.verdict === "pass" && typeof last.by === "string" && last.by.trim() !== "";
-      if (!ok) { put({ ...base, status: "fail", detail: `no judgement recorded at this revision (judge: ${o.judge}). ${LOCAL_ONLY}` }); continue; }
+      // AT4: a judgement made for other code is listed as stale, and the failure says so
+      const staleHere = lines.filter((l) => l.kind === "judgement" && l.target === o.id && l.status === "stale");
+      if (!ok) { put({ ...base, status: "fail", detail: `no judgement recorded at this revision (judge: ${o.judge}).${staleHere.length ? ` ${staleHere.length} judgement(s) in .harness/attested.jsonl do not count here: ${staleHere.map((l) => `by ${l.by} on ${l.on}, ${l.why}`).join("; ")}.` : ""} ${LOCAL_ONLY}` }); continue; }
       // PJ1: who judged is shown against the judge the contract names, every time
       const someoneElse = String(last.by).trim() !== String(o.judge ?? "").trim();
       if (someoneElse) notes.push(`${o.id} was judged by ${String(last.by)}, who is not the judge the contract names (${o.judge}).`);
@@ -481,12 +559,14 @@ export function decide(input) {
       const setAside = [...latest.entries()].filter(([n, st]) => st !== "pass" && q.cases.includes(n)).map(([n]) => caseLabel(n)).sort();
       // Q2 (VA-3): a quarantine is not a run. With nothing recorded at this code, the obligation has no evidence; and
       // when the ledger shows cases of it that are not set aside, at least one of them must have run at this code
-      const others = [...new Set(ledger.filter((r) => r.kind === "result" && String(r.target ?? "") === o.id).flatMap((r) => casesOf(r).map((c) => c.name)))].filter((n) => !q.cases.includes(n));
+      // AT6: the runs a flake record carries show cases of the obligation too
+      const seenRuns = ledger.flatMap((r) => (r.kind === "flake" && Array.isArray(r.runs) ? /** @type {ChainRecord[]} */ (r.runs).filter((x) => x !== null && typeof x === "object") : [r]));
+      const others = [...new Set(seenRuns.filter((r) => r.kind === "result" && String(r.target ?? "") === o.id).flatMap((r) => casesOf(r).map((c) => c.name)))].filter((n) => !q.cases.includes(n));
       const ranOthers = here.some((r) => casesOf(r).some((c) => !q.cases.includes(c.name)));
       if (o.hard_stop) put({ ...base, status: "fail", detail: "a hard-stop obligation cannot be quarantined" });
       else if (here.length === 0) put({ ...base, status: "fail", detail: `no evidence for this code: a quarantine sets aside failing cases, it does not stand in for a run. Rerun the tests and record again (the cases not set aside must run)` });
       else if (others.length > 0 && !ranOthers) put({ ...base, status: "fail", detail: `no evidence for this code: a quarantine sets aside failing cases, it does not stand in for a run. Only the set-aside case(s) were recorded; did not run at this revision: ${others.map(caseLabel).sort().slice(0, 5).join(", ")}${others.length > 5 ? ` and ${others.length - 5} more` : ""}` });
-      else if (unproven.length) put({ ...base, status: "fail", detail: `quarantined without evidence: the ledger never shows ${unproven.map(caseLabel).join(", ")} both passing and failing at one revision. Flake evidence is two runs recorded in this ledger. ${LOCAL_ONLY}` });
+      else if (unproven.length) put({ ...base, status: "fail", detail: `quarantined without evidence: neither the ledger nor .harness/attested.jsonl shows ${unproven.map(caseLabel).join(", ")} both passing and failing at one revision. \`harness quarantine add\` writes the runs it rested on to .harness/attested.jsonl, which goes into Git with the code; a quarantine added by an older version did not: a person runs \`harness attest --from-ledger\` where those runs are recorded, or lifts the quarantine and adds it again (references/09-ci-and-agents.md, Records that travel)` });
       else if (q.expires < asOf) put({ ...base, status: "fail", detail: `quarantine expired on ${q.expires} (owner: ${q.owner})` });
       else if (steady.length) put({ ...base, status: "fail", detail: `failed at this revision in case(s) the quarantine does not cover: ${steady.join(", ")}. The quarantine sets aside only ${q.cases.map(caseLabel).join(", ")}` });
       else put({ ...base, status: "quarantined", detail: `quarantined until ${q.expires} (owner: ${q.owner}): ${q.reason}. Set aside: ${q.cases.map(caseLabel).join(", ")}${setAside.length ? `; failing at this revision: ${setAside.join(", ")}` : ""}` });
@@ -663,7 +743,7 @@ export function decide(input) {
   if (quietQ.length) notes.push(`Quarantined without a terminal (test switch): ${quietQ.join(", ")}.`);
   // RT1 (VA-6): every report says what each retraction took back: kind, target, verdict and record
   for (const r of retractions) {
-    const x = input.ledger.find((y) => y.id === r.retracts);
+    const x = inLedger.find((y) => y.id === r.retracts);
     const what = x ? `${String(x.kind)} ${String(x.target ?? x.lens ?? x.retracts?.toString().slice(0, 12) ?? "")} ${String(x.verdict ?? (x.kind === "retract" ? "retraction" : ""))}`.replace(/\s+/g, " ").trim() : "a record";
     notes.push(`Retracted by ${String(r.by ?? "?")}${r.via === "no-terminal" ? " (without a terminal: test switch)" : ""}: ${what} (record ${String(r.retracts ?? "").slice(0, 12)}): ${String(r.reason ?? "")}`);
   }
@@ -697,6 +777,14 @@ export function decide(input) {
   }
   const engines = [...new Set(obligations.filter((o) => o.depth === "proven" && o.proof).map((o) => String(o.proof?.engine)))];
   for (const e of engines) if (ENGINES[e]) notes.push(`Proof engine ${e}: ${ENGINES[e].note}`);
+  // AT8, D5: what came from .harness/attested.jsonl is listed in one place (report.attested); the notes say how much,
+  // what does not count, and what was made through the test switch
+  if (lines.length) {
+    const n = (/** @type {AttestedLine["status"]} */ st) => lines.filter((l) => l.status === st).length;
+    const quiet = lines.filter((l) => l.via === "no-terminal");
+    const uncommitted = lines.filter((l) => l.committed === false);
+    notes.push(`From .harness/attested.jsonl (records made by a person or a reviewer, committed with the code): ${n("counts")} count here, ${n("stale")} stale, ${n("retracted")} retracted; each is listed under "Records that travel".${quiet.length ? ` Made without a terminal (for a judgement, retraction, waiver or quarantine: the test switch; outside demos and tests, treat it as not made by a person): ${quiet.map((l) => `${l.kind} ${l.target} by ${l.by}`).join("; ")}.` : ""}${uncommitted.length ? ` NOT COMMITTED yet (they will not reach CI until they are): ${uncommitted.map((l) => `${l.kind} ${l.target}`).join("; ")}.` : ""}`);
+  }
   const candidates = contract.claims.filter((c) => c.status === "candidate").map((c) => c.id);
   if (candidates.length) notes.push(`${candidates.length} candidate claim(s) are not gated and not signed: ${candidates.join(", ")}.`);
 
@@ -720,6 +808,7 @@ export function decide(input) {
     reuse: { uses: reuseObs.filter((o) => o.uses !== undefined).length, novel: reuseObs.filter((o) => o.novel !== undefined).length, undeclared },
     grid,
     candidates,
+    attested: lines,
     notes,
   };
 }

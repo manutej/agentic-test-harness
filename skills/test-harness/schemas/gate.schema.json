@@ -10,7 +10,7 @@
     { "properties": { "decision": { "const": "invalid" }, "exit": { "const": 3 } } },
     { "properties": { "decision": { "const": "halt" }, "exit": { "const": 5 } } }
   ],
-  "required": ["format", "decision", "exit", "rev", "as_of", "contract_sha256", "refusals", "failures", "obligations", "kept", "calibration", "soft", "reuse", "grid", "notes"],
+  "required": ["format", "decision", "exit", "rev", "as_of", "contract_sha256", "refusals", "failures", "obligations", "kept", "calibration", "soft", "reuse", "grid", "attested", "notes"],
   "properties": {
     "format": { "const": "ath-gate/v1" },
     "decision": { "enum": ["commit", "reject", "invalid", "halt"] },
@@ -36,6 +36,19 @@
       }
     },
     "kept": { "type": "array", "items": { "type": "object", "required": ["key", "title", "status", "detail"], "properties": { "key": { "type": "string" }, "title": { "type": "string" }, "status": { "enum": ["pass", "fail"] }, "detail": { "type": "string" } } } },
+    "attested": {
+      "type": "array",
+      "description": "AT8: every record read from .harness/attested.jsonl (made by a person or a reviewer, committed with the code), counted or not.",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "target", "verdict", "by", "on", "via", "status", "why", "committed"],
+        "properties": {
+          "id": { "type": "string" }, "kind": { "enum": ["judgement", "review", "retract", "waiver", "failfirst", "flake"] }, "target": { "type": "string" },
+          "verdict": { "type": "string" }, "by": { "type": "string" }, "on": { "type": "string" }, "via": { "type": "string" },
+          "status": { "enum": ["counts", "stale", "retracted"] }, "why": { "type": "string" }, "committed": { "type": ["boolean", "null"] }
+        }
+      }
+    },
     "kept_retired": { "type": "array", "description": "Every retired kept case: it no longer has to pass.", "items": { "type": "object", "required": ["key", "title", "by", "reason"], "properties": { "key": { "type": "string" }, "title": { "type": "string" }, "by": { "type": "string" }, "reason": { "type": "string" } } } },
     "calibration": { "type": "object", "properties": { "mutation": { "type": ["object", "null"] }, "fail_first_missing": { "type": "array", "items": { "type": "string" } } } },
     "soft": { "type": "object", "properties": { "reviews": { "type": "integer" }, "reviewers": { "type": "array", "items": { "type": "string" } }, "score": { "type": ["number", "null"] }, "tau": { "type": "number" }, "required": { "type": "boolean" } } },

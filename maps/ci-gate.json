@@ -22,7 +22,7 @@
     }
   ],
   "seen": {
-    "digest": "44859ebb37391e7f",
+    "digest": "7fa43781c55a244e",
     "by": "Claude Opus builder (not yet read by a person)"
   },
   "start": "checkout",
@@ -61,13 +61,13 @@
       "name": "lock",
       "label": "Check the lock",
       "who": "cli",
-      "does": "Did the contract, the settings, the kept cases or the packs drift since the lock was made?"
+      "does": "Did the contract, settings, kept cases, quarantine, attested.jsonl or packs drift since the lock was made?"
     },
     {
       "name": "gate",
       "label": "Gate",
       "who": "cli",
-      "does": "One process and one exit code. Never pass --rev or --as-of to this command."
+      "does": "One exit code, from CI's own ledger and the committed attested.jsonl, each record listed. Never pass --rev or --as-of here."
     },
     {
       "name": "publish",
