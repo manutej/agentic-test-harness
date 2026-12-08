@@ -770,7 +770,13 @@ function proofOf(root, contract, target, engine, files, via, check) {
   const near = found ? null : nearestLine(o.proof.statement, files);
   if (near) say(`Nearest line: ${near.path}:${near.line}: ${near.text}`);
   if (!found) say(`Note: the contract's statement is not a declaration the checker elaborates in these files: ${tie.why}.`, "The gate will not accept this record: the proof must declare exactly what the contract says, in code (not a comment, a string or dead code), followed by its proof.");
-  if (forbidden.length) say(`Note: the proof source contains ${forbidden.join(", ")}: that is an unproven assumption. The gate will fail this obligation.`, "If it is a false alarm (the scan could not tell a word from the construct), a person can waive that marker in that exact file: harness record --format waiver --target <id> --marker <m> --proof-file <f> --reason R --by WHO. Every gate report lists the waiver.");
+  // PF8, D8: markers that only change what the text means count only when Lean is not asked what the theorem means
+  const meaning = new Set(ENGINES[engine]?.meaning ?? []);
+  const asked = engine === "lean4" && via === "run" && config.proof?.require_run !== false;
+  const textOnly = forbidden.filter((m) => meaning.has(m));
+  const binding = forbidden.filter((m) => !(asked && meaning.has(m)));
+  if (asked && textOnly.length) say(`Note: the proof source contains ${textOnly.join(", ")}, which can change what the statement's text means. Lean is asked what the theorem means, so these do not count by themselves.`);
+  if (binding.length) say(`Note: the proof source contains ${binding.join(", ")}: ${binding.every((m) => meaning.has(m)) ? "that can change what the statement's text means, and Lean is not asked (proof.require_run is false)" : "that is an unproven assumption"}. The gate will fail this obligation.`, "If it is a false alarm (the scan could not tell a word from the construct), a person can waive that marker in that exact file: harness record --format waiver --target <id> --marker <m> --proof-file <f> --reason R --by WHO. Every gate report lists the waiver.");
   if (engine !== o.proof.engine) say(`Note: the contract names ${o.proof.engine} for ${target}, not ${engine}. The gate will fail this obligation.`);
   // PF6: Lean's own list of what the theorem rests on, when the output holds it: imported axioms and sorryAx show here
   // PF6: read only for a Lean proof Lean is not asked about (record; run when Lean's own check cannot run and proof.require_run is false)
@@ -1193,7 +1199,8 @@ function cmdRun(root, flags, rest) {
         say(pin.ok ? `Lean checked the meaning: ${o.proof.theorem} in ${o.proof.module} has the type of the contract's statement read with ${o.proof.context.length ? o.proof.context.join(", ") : "Lean's own library only"}; ${pin.replayed} constant(s) checked again by the kernel; axioms ${pin.axioms.join(", ") || "none"}.` : `Note: Lean's own check refused it: ${pin.why}`, ...(pin.statement_type ? [`  statement: ${pin.statement_type}`, `  theorem:   ${pin.theorem_type}`] : []));
       }
     }
-    if (ties.some((t) => t.named !== "argument")) say(`Note: ${ties.filter((t) => t.named !== "argument").map((t) => t.path).join(", ")} ${ties.filter((t) => t.named !== "argument").length === 1 ? "is" : "are"} only inside the package the command builds; a file the build does not import is not checked. Name it in the command to be sure.`);
+    // PF8: for Lean 4, Lean's own check builds the module itself, so a file outside what the build imports is still checked
+    if (ties.some((t) => t.named !== "argument") && !(engine === "lean4" && loadConfig(root).proof?.require_run !== false)) say(`Note: ${ties.filter((t) => t.named !== "argument").map((t) => t.path).join(", ")} ${ties.filter((t) => t.named !== "argument").length === 1 ? "is" : "are"} only inside the package the command builds; a file the build does not import is not checked. Name it in the command to be sure.`);
   }
   const rec = put(root, { kind: "result", rev: runRev.rev, rev_tops: runRev.tops ?? undefined, target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: verdict === "error" ? 1 : 0, skipped: 0 }, format: proof ? "proof" : "exit", proof, tool: { name: rest[0], version: "", command: rest.join(" ") }, exit_code: r.status ?? -1, output_sha256: sha256(out), duration_ms: Date.now() - started, seed: opt(flags, "seed") ?? "", author: opt(flags, "author") ?? "" });
   // X12: a failing check's own output (its counterexample, its seed) is the most useful thing it printed: show its end

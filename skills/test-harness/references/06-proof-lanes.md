@@ -254,9 +254,10 @@ Run for real with Lean 4.15.0 and its Lake, from an empty folder, on a project w
 Mathlib. It assumes the harness is set up (`harness init`, `02-the-run.md`) and the claim has a bridge
 (`01-layers.md`).
 
-1. Make the Lake package and keep `lean-toolchain`, `lakefile.toml` (or `lakefile.lean`) and `lake-manifest.json`
-   tracked in Git. They are then part of the revision: changing the Lean version or a dependency makes old evidence
-   stale. Keep `.lake/` ignored.
+1. Make the Lake package (`lakefile.toml` or `lakefile.lean`, `lean-toolchain`), keep `.lake/` ignored, and run
+   `lake build` once: it writes `lake-manifest.json`. Commit all three. They are then part of the revision:
+   changing the Lean version or a dependency makes old evidence stale. (A manifest that appears after you
+   recorded your other checks changes the revision, and those records go stale.)
 2. Put the words of the statement in their own module, for example `Proofs/Schedule.lean`, and the proof in another,
    `Proofs/NoOverlap.lean`, which imports the first.
 3. In the contract, name the theorem, its module and the context (above), and sign. Read the context modules

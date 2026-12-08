@@ -156,6 +156,8 @@ test("PF8 with real Lean 4: a real proof counts; every file of the verification 
   const good = realLean(vp("W03_real_instance_variable.lean"), { statement: GOOD });
   assert.equal(good.status, "pass", good.detail + good.run.out + good.run.err);
   assert.match(good.detail, /Lean checked the meaning/);
+  assert.doesNotMatch(good.run.out, /gate will fail/, "a text marker made moot by Lean's check is not announced as failing");
+  assert.match(good.run.out, /variable \[instance\], which can change what the statement's text means\. Lean is asked/);
   const inst = realLean(vp("N07c_real_instance_binder.lean"), { statement: "theorem beq_or {α : Type} [BEq α] (a : α) : (a == a) = true ∨ True", theorem: "beq_or" });
   assert.equal(inst.status, "pass", `a real proof with an anonymous instance binder: ${inst.detail}`);
   const priv = realLean("private theorem bad (n : Nat) : n + 0 = n := rfl\n", { statement: GOOD });

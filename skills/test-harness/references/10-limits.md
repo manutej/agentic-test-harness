@@ -117,7 +117,7 @@ them apart. It then reads the case as not passed, or says plainly that it cannot
 4. **"Inside the package the command builds" is not "imported by it".** `run --engine` accepts a proof file that is
    only inside the Lake package or Cargo crate that `lake build`, `cargo verus` or `cargo kani` builds. A file the
    build does not import is then not checked. The record marks such files `package`; name files in the command when
-   you can.
+   you can. (For Lean 4 with its own check this does not apply: the harness builds the proof module itself.)
 5. **Relaxed, the Lean axioms check is only as good as its output.** With `proof.require_run` false and no Lean
    check, the `#print axioms` line is read from the checker's output, which the proof file can also print: two such
    lines fail the proof, one forged line printed instead of Lean's cannot be told apart. Without the line a pass says
