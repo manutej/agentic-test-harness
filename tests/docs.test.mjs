@@ -79,6 +79,17 @@ test("X4 (C11): the contract schema carries the rules the validator holds: no bl
   assert.ok(JSON.stringify(c.$defs.obligation.properties.proof.allOf).includes('"required":["bridge"]'), "V13");
 });
 
+test("X4 (VA-12): the contract schema asks bounded engines for real bounds, as V12 does", () => {
+  const c = json("skills", "test-harness", "schemas", "contract.schema.json");
+  const rule = c.$defs.obligation.properties.proof.allOf.find((/** @type {any} */ r) => JSON.stringify(r.then ?? {}).includes('"bounds"'));
+  assert.ok(rule, "a rule for bounds");
+  assert.deepEqual([...rule.if.properties.engine.enum].sort(), Object.entries(ENGINES).filter(([, e]) => /** @type {any} */ (e).bounded).map(([k]) => k).sort(), "the engines the code calls bounded");
+  assert.deepEqual(rule.then.required, ["bounds"]);
+  const ok = new RegExp(rule.then.properties.bounds.pattern), bad = new RegExp(rule.then.properties.bounds.not.pattern);
+  for (const v of ["none", "None", "N/A", "n/a", " - ", "  "]) assert.ok(!ok.test(v) || bad.test(v), `${JSON.stringify(v)} is refused`);
+  for (const v of ["unwind 3", "N = 3, 2 processes", "a in 0..255"]) assert.ok(ok.test(v) && !bad.test(v), `${v} is accepted`);
+});
+
 test("X4 (X-6): the documentation says a skipped case fails its obligation, not only an all-skipped one", () => {
   for (const f of [["skills", "test-harness", "references", "04-python.md"], ["README.md"]]) {
     const t = read(...f);

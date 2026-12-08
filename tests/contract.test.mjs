@@ -188,6 +188,13 @@ test("V15: a contract with only candidate claims gates nothing and is refused; a
   assert.ok(laws(mutated((x) => { x.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "toString", subject: "code", statement: "s" } }); })).includes("V12"));
 });
 
+test("V10 (VA-12): an approved_by that is given names someone, whatever the oracle, as the schema says", () => {
+  for (const oracle of ["specified", "reference", "relational", "implicit"]) {
+    assert.ok(laws(mutated((c) => { c.claims[0].obligations[0].oracle = oracle; c.claims[0].obligations[0].approved_by = " "; })).includes("V10"), oracle);
+    assert.ok(!laws(mutated((c) => { c.claims[0].obligations[0].oracle = oracle; c.claims[0].obligations[0].approved_by = "Ana"; })).includes("V10"), `${oracle} with a name`);
+  }
+});
+
 test("V16, V11 (C11): a field that means nothing at its depth is refused, and uses/novel are checked at every depth", () => {
   /** @type {Array<[string, (c: any) => void, string]>} */
   const table = [

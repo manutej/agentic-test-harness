@@ -414,6 +414,38 @@
                   "bridge"
                 ]
               }
+            },
+            {
+              "description": "V12 (VA-12): an engine that checks within a bound states it: not empty, not none, n/a or -.",
+              "if": {
+                "properties": {
+                  "engine": {
+                    "enum": [
+                      "kani",
+                      "tla",
+                      "bend"
+                    ]
+                  }
+                },
+                "required": [
+                  "engine"
+                ]
+              },
+              "then": {
+                "required": [
+                  "bounds"
+                ],
+                "properties": {
+                  "bounds": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "not": {
+                      "pattern": "^\\s*([Nn][Oo][Nn][Ee]|[Nn]/[Aa]|-)\\s*$"
+                    }
+                  }
+                }
+              }
             }
           ]
         }
