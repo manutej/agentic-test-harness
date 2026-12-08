@@ -149,12 +149,10 @@ export function validateContract(doc, engines = ENGINES) {
         const home = FIELD_DEPTHS[k];
         if (home && !home.includes(depth)) out.push({ law: "V16", where: `${oat}.${k}`, message: `${k} belongs to depth ${home.join(" or ")}, not ${depth}: remove it, or change the depth` });
       }
-      // V11 holds on every obligation that carries these fields, whatever its depth
-      if (depth === "hole" || depth === "policy") {
-        if (o.uses !== undefined && !(typeof o.uses === "string" && /^[a-z0-9-]+\/[a-z0-9-]+$/.test(o.uses))) out.push({ law: "V11", where: `${oat}.uses`, message: 'uses must be "<pack>/<item>"' });
-        if (o.uses !== undefined && o.novel !== undefined) out.push({ law: "V11", where: oat, message: "give either uses or novel, not both" });
-        if (o.novel !== undefined && !nonEmpty(o.novel)) out.push({ law: "V11", where: `${oat}.novel`, message: "novel is one line on why nothing existing fit" });
-      }
+      // V11 holds on every obligation that carries these fields, whatever its depth: one copy (VB-13.2)
+      if (o.uses !== undefined && !(typeof o.uses === "string" && /^[a-z0-9-]+\/[a-z0-9-]+$/.test(o.uses))) out.push({ law: "V11", where: `${oat}.uses`, message: 'uses must be "<pack>/<item>"' });
+      if (o.uses !== undefined && o.novel !== undefined) out.push({ law: "V11", where: oat, message: "give either uses or novel, not both" });
+      if (o.novel !== undefined && !nonEmpty(o.novel)) out.push({ law: "V11", where: `${oat}.novel`, message: "novel is one line on why nothing existing fit" });
 
       if (depth === "hole") {
         if (!nonEmpty(o.reason)) out.push({ law: "V9", where: `${oat}.reason`, message: "a hole needs a reason" });
@@ -173,9 +171,6 @@ export function validateContract(doc, engines = ENGINES) {
       if (o.oracle === "judged" && !nonEmpty(o.approved_by)) out.push({ law: "V10", where: `${oat}.approved_by`, message: "a judged oracle is a person's judgement: approved_by names that person (a judgement recorded per revision is depth policy)" });
       // VA-12: an approver that is given names someone, whatever the oracle (the schema says so too)
       else if (o.oracle !== "recorded" && o.approved_by !== undefined && !nonEmpty(o.approved_by)) out.push({ law: "V10", where: `${oat}.approved_by`, message: "approved_by, when given, names the person who approved: leave it out, or write their name" });
-      if (o.uses !== undefined && !(typeof o.uses === "string" && /^[a-z0-9-]+\/[a-z0-9-]+$/.test(o.uses))) out.push({ law: "V11", where: `${oat}.uses`, message: 'uses must be "<pack>/<item>"' });
-      if (o.uses !== undefined && o.novel !== undefined) out.push({ law: "V11", where: oat, message: "give either uses or novel, not both" });
-      if (o.novel !== undefined && !nonEmpty(o.novel)) out.push({ law: "V11", where: `${oat}.novel`, message: "novel is one line on why nothing existing fit" });
       if (depth === "proven") {
         if (!isObj(o.proof)) { out.push({ law: "V12", where: `${oat}.proof`, message: "a proven obligation needs proof: { engine, subject, statement }" }); return; }
         const p = o.proof;
