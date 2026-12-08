@@ -4,7 +4,7 @@ If it has steps, it has a map. If it changed, so did the map.
 
 A diagram is a claim about the code. Drawn by hand, it is true on the day it is drawn and nobody knows for how long
 after. So this repository treats a diagram the way the harness treats a test: it is written as data, generated from
-that data, bound to the exact text it describes, and checked on every commit.
+that data, bound to the exact text it describes, and checked in CI on every push (and by a commit hook, once installed).
 
 Walk the maps in [`maps.html`](maps.html). The drawings are in [`assets/maps/`](assets/maps/), the blocks to paste
 into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps/).
@@ -17,7 +17,7 @@ into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps
 2. **The drawing is made from the map, never by hand.** `npm run docs` draws each map three ways: an SVG for
    Markdown, a walkable block for a page, and a section of the README. A test fails while any of them is stale.
 3. **A map names the text it describes and carries its digest.** `covers` lists files, or one section of a file.
-4. **Nine laws are checked on every map.** They are listed below.
+4. **Nine laws are checked**: eight on every map, one (MP9) on the repository. They are listed below.
 5. **On every commit, the hook checks first.** It checks what is staged, and refuses the commit while a map
    disagrees with its source. The hooks are opt-in (`npm run hooks`, once per clone) and `--no-verify` skips them.
 6. **Re-read, then edit or confirm.** Whoever re-reads the map puts their name on it.
@@ -56,15 +56,15 @@ into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps
 
 | Law | What must hold |
 |---|---|
-| MP1 | Well formed: named steps, lines between real steps, a condition on every line, a stop reason on every line to END. |
+| MP1 | Well formed: a title and a question; named, labelled steps (none called END); lines between real steps, each with a condition, and a stop reason on every line to END; only the word `always` means always; `covers` names at least one file outside `maps/`; a gate lists the lines that pass. |
 | MP2 | Every step can be reached, and from every step the run can end. |
-| MP3 | The first line that holds wins: `always` comes last and alone; no condition is listed twice at one step. |
+| MP3 | The first line that holds wins: `always` comes last; no condition is listed twice at one step. |
 | MP4 | Every way back carries a condition that can turn false: no loop is made of `always` lines alone. |
-| MP5 | A step that asks a person has a line for `waiting`: nobody answered. |
-| MP6 | A step with a side effect cannot be reached without going through a gate on one of its `passes` lines (a map with no gate fails), and cannot run twice unless marked `repeatable`. |
-| MP7 | Every walk ends where it says and uses every answer. Together the walks take every line. |
-| MP8 | The map's digest equals the digest of the text it covers, and somebody is named as having confirmed it. |
-| MP9 | Every key file is covered by a map, or exempt with a reason. An exempt file must exist and be a key file. MP9 lists files with Git, so it fails outside a Git repository. |
+| MP5 | A step that asks a person has a line for `waiting` (nobody answered), and that line reaches END without coming back. |
+| MP6 | A step with a side effect cannot be reached without going through a gate on one of its `passes` lines, and cannot run twice unless marked `repeatable`. |
+| MP7 | Every walk ends where it says and uses every answer; together the walks take every line. |
+| MP8 | The map's digest equals the digest of the text it covers, and somebody is named as having confirmed it. A covered section is a heading found once, outside code blocks, and ends at the next heading of its level. |
+| MP9 | On the repository, not on one map: every key file is covered by a map, or exempt with a reason; an exempt file exists and is a key file. Files are listed by Git. |
 
 ## On every commit
 

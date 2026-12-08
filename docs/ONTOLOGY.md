@@ -41,8 +41,9 @@ Harness                                   global laws G1-G7
 │   └── quarantine                        Q1-Q3
 ├── Reuse                                 PK1-PK9
 ├── Export (to tnh)                       TN1-TN4
-└── Command line                          X1-X16, LK1-LK2, and the interface laws I1-I5
-    └── settings (config.json)            CF1-CF3
+├── Command line                          X1-X16, LK1-LK2, and the interface laws I1-I5
+│   └── settings (config.json)            CF1-CF3
+└── Maps (this repository's own tooling)  MP1-MP9: each map alone (MP1-MP8), the repository (MP9)
 ```
 
 ## Global laws

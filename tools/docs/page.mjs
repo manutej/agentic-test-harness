@@ -3,6 +3,8 @@
 // reference and the vocabulary of the drawings are read from the repository by tools/build-docs.mjs, so the
 // guide cannot quietly disagree with the skill.
 import { PAGE_FONTS, TOKENS, VERDICTS, drawingCss, esc, iconHtml, markSvg, stampHtml } from "./draw.mjs";
+import { NOT_RUN, Words, words } from "./facts.mjs";
+import { DEPTHS, SCOPES } from "../../skills/test-harness/scripts/lib/taxonomy.mjs";
 
 /**
  * @typedef {object} Guide
@@ -12,6 +14,8 @@ import { PAGE_FONTS, TOKENS, VERDICTS, drawingCss, esc, iconHtml, markSvg, stamp
  * @property {Record<string, number>} kinds pack items by kind
  * @property {number} items pack items in all
  * @property {number} references number of reference files
+ * @property {string} verdictSample two gate outputs, as the recorder stored them
+ * @property {{ copilotAgents: string[], prompts: string[], roleAgents: string[] }} packaging counted from .github/ and agents/
  * @property {string} css page.css
  * @property {string} js page.js
  * @property {{ flow: string, grid: string, loop: string, zero: string }} drawings inline SVG
@@ -32,7 +36,7 @@ const FLOW = [
   ["A person signs", "One person reads the contract and signs it at a terminal. Any later edit to a claim, an obligation or a hole date voids the signature."],
   ["Your tools run", "pytest, Maven, PIT, a proof checker: the team's own commands, unchanged."],
   ["The CLI records", "It stores what each report says, tied to the exact content of the code, in a hash-chained ledger."],
-  ["The gate decides", "A pure function of the contract, the ledger and the settings. Four verdicts, four exit codes."],
+  ["The gate decides", `A pure function of the contract, the ledger and the settings. ${Words(VERDICTS.length)} verdicts, ${words(VERDICTS.length)} exit codes.`],
   ["CI repeats it", "On a clean checkout, from its own test run. That is the gate to trust."],
 ];
 
@@ -49,7 +53,7 @@ const DEPTH_TEXT = {
   policy: "A named person judged it: exploratory testing, review.",
   example: "One input, one expected result.",
   generated: "A rule checked on many generated inputs, with the seed recorded: property-based, metamorphic, fuzz.",
-  proven: "A checker verified the rule for all inputs of a named subject: Lean 4, Verus, Bend.",
+  proven: "A checker verified the rule for all inputs of a named subject (Lean 4, Verus and others), or, bounded, for every input of a finite domain (Bend, Kani, TLC).",
 };
 
 /** What each of the nine steps asks for. Titles come from SKILL.md. @type {{ who: string, label: string, text: string, code: string }[]} */
@@ -67,14 +71,19 @@ export const LOOP = [
 
 const REFUSALS = [
   ["Zero tests ran, a test an obligation cites was skipped, or the report could not be read completely", "refused or rejected", "in"],
+  ["A signed contract whose obligations are all holes: nothing was checked", "rejected", "no"],
   ["Green results recorded for different code", "rejected", "no"],
   ["Yesterday's report file recorded again after the code changed", "refused", "in"],
   ["Editing the contract after it was signed: dropping a claim, lowering a depth, extending a hole", "invalid", "in"],
   ["Editing a line of the ledger, or deleting a kept case once the lock exists", "invalid", "in"],
   ["Calling a failing test flaky, without the same test passing and failing on the same code on record", "refused", "in"],
+  ["Another test of an obligation whose flaky test was set aside fails: only the flaky test is set aside", "rejected", "no"],
+  ["A quarantine edited by hand once a lock exists, or longer than 90 days", "invalid", "in"],
+  ["A test the report shows passing only after a retry", "not a pass", "no"],
   ["A proof with <code>sorry</code>, <code>assume</code> or a new axiom, or a proof of some other statement", "rejected", "no"],
-  ["A review by whoever wrote the checks", "rejected", "no"],
+  ["A review by whoever wrote the checks: refused when recorded, rejected by the gate", "refused", "in"],
   ["A snapshot or golden file nobody approved", "contract refused", "in"],
+  ["A misspelt or unknown key in <code>config.json</code>, named in the refusal", "refused", "in"],
 ];
 
 /**
@@ -93,8 +102,8 @@ export function page(g) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agentic Test Harness Field Guide</title>
-<meta name="claude:search" content="A field guide to the Agentic Test Harness, an open-source skill and command-line gate that lets AI agents write tests without deciding that they passed. It explains the idea, how to install it for GitHub Copilot or Claude, the nine-step loop, how to start in a codebase with no tests, Python and Java commands, and how to read the verdict. Drawn as blueprint plates with numbered steps that light up the matching part of each diagram.">
-<meta name="description" content="How to use the Agentic Test Harness: install it for GitHub Copilot or Claude, run the nine-step loop, start from zero tests, and read the verdict.">
+<meta name="claude:search" content="A field guide to the Agentic Test Harness, an open-source skill and command-line gate that lets AI agents write tests without deciding that they passed. It explains the idea, how to install it for GitHub Copilot or Claude, the ${words(g.stepTitles.length)}-step loop, how to start in a codebase with no tests, Python and Java commands, and how to read the verdict. Drawn as blueprint plates with numbered steps that light up the matching part of each diagram.">
+<meta name="description" content="How to use the Agentic Test Harness: install it for GitHub Copilot or Claude, run the ${words(g.stepTitles.length)}-step loop, start from zero tests, and read the verdict.">
 <link rel="icon" href="${fav}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -126,7 +135,7 @@ ${drawingCss(TOKENS, PAGE_FONTS)}
     <div><dt>Runs on</dt><dd>Node 18 or later, nothing to install</dd></div>
     <div><dt>Built for</dt><dd>Java and Python; any runner that writes JUnit XML</dd></div>
     <div><dt>The loop</dt><dd><b>${g.stepTitles.length}</b>steps, one signature</dd></div>
-    <div><dt>The grid</dt><dd><b>4 × 5</b>scopes by depths, two rails</dd></div>
+    <div><dt>The grid</dt><dd><b>${SCOPES.length} × ${DEPTHS.length}</b>scopes by depths, two rails</dd></div>
     <div><dt>Reuse</dt><dd><b>${g.items}</b>pack items to cite before you write</dd></div>
     <div><dt>Held by</dt><dd>a test for every law, strict types</dd></div>
   </dl>
@@ -171,7 +180,7 @@ ${depths.map((d) => `      <li data-k="d-${d}" tabindex="0"><div><h3><code>${d}<
       <h3 class="ptitle">GitHub Copilot</h3>
       <ol class="steps">
         <li><div><h3>Clone this repository beside yours</h3>${cmd("git clone https://github.com/manutej/agentic-test-harness")}</div></li>
-        <li><div><h3>Install into your repository</h3>${cmd("node agentic-test-harness/tools/install.mjs --target copilot --dest /path/to/your/repo")}<p>It writes <code>.github/skills/test-harness/</code> (the skill), <code>.github/agents/</code> (two custom agents) and <code>.github/prompts/</code> (three prompt files).</p></div></li>
+        <li><div><h3>Install into your repository</h3>${cmd("node agentic-test-harness/tools/install.mjs --target copilot --dest /path/to/your/repo")}<p>It writes <code>.github/skills/test-harness/</code> (the skill), <code>.github/agents/</code> (${words(g.packaging.copilotAgents.length)} custom agents) and <code>.github/prompts/</code> (${words(g.packaging.prompts.length)} prompt files).</p></div></li>
         <li><div><h3>Commit those folders</h3><p>Teammates and the Copilot cloud agent get the skill from the repository.</p></div></li>
         <li><div><h3>Ask</h3><p>“Start the test harness for this story: …” In VS Code, Visual Studio or a JetBrains IDE, <code>/harness-start</code> does the same.</p></div></li>
       </ol>
@@ -181,7 +190,7 @@ ${depths.map((d) => `      <li data-k="d-${d}" tabindex="0"><div><h3><code>${d}<
       <h3 class="ptitle">Claude</h3>
       <ol class="steps">
         <li><div><h3>Add the marketplace</h3>${cmd("/plugin marketplace add manutej/agentic-test-harness")}</div></li>
-        <li><div><h3>Install the plugin</h3>${cmd("/plugin install agentic-test-harness@agentic-test-harness")}<p>The plugin carries the same skill and five role agents: planner, author, prover, breaker and reviewer.</p></div></li>
+        <li><div><h3>Install the plugin</h3>${cmd("/plugin install agentic-test-harness@agentic-test-harness")}<p>The plugin carries the same skill and ${words(g.packaging.roleAgents.length)} role agents: ${g.packaging.roleAgents.slice(0, -1).join(", ")} and ${g.packaging.roleAgents.at(-1)}.</p></div></li>
       </ol>
       <p class="note">Without the plugin: <code>node tools/install.mjs --target claude --dest /path/to/your/repo</code> writes <code>.claude/skills/test-harness/</code> and the role agents to <code>.claude/agents/</code>.</p>
     </div>
@@ -210,7 +219,7 @@ harness init      # creates .harness/ at the top of the repository and says whet
 </section>
 
 <section class="plate linked" id="loop" aria-labelledby="loop-h">
-  ${head(4, "loop", "The loop", ["SKILL.md"], "Nine steps for one story. Two of them belong to someone other than the agent that writes the checks, and two belong to the CLI.")}
+  ${head(4, "loop", "The loop", ["SKILL.md"], `${Words(g.stepTitles.length)} steps for one story. ${Words(LOOP.filter((x) => x.who === "other").length)} of them belong to someone other than the agent that writes the checks, and ${words(LOOP.filter((x) => x.who === "cli").length)} belong to the CLI.`)}
   <div class="beside">
     <ol class="steps">
 ${g.stepTitles.map((t, i) => `      <li data-k="s${i + 1}" tabindex="0"><div><h3>${esc(t)}<span class="who ${LOOP[i].who}">${LOOP[i].label}</span></h3><p>${LOOP[i].text}</p>${cmd(LOOP[i].code)}</div></li>`).join("\n")}
@@ -300,19 +309,8 @@ ${VERDICTS.map((v) => `    <div class="card verdict">${stampHtml(v)}<p><b>Exit $
   </div>
   <div class="two">
     <div class="plate">
-      <div class="ph"><h3>What it looks like</h3><p>From <code>npm run example</code>: signed and recorded, then again after a bug is planted (<code>&lt;</code> becomes <code>&lt;=</code>) and before any test is rerun.</p></div>
-      ${out(`$ harness gate
-GATE: COMMIT (exit 0) for code state tree.ef3fbeb795cf
-  4 of 6 obligation(s) pass; 2 open; kept 1/1.
-  Report: .harness/GATE.md
-
-$ harness gate
-GATE: REJECT (exit 2) for code state tree.a54ea77ad11e
-  failed:  C1.a: no evidence for this code (last recorded
-           for tree.ef3fbeb795cf; a file changed, appeared
-           or disappeared since: rerun the tests and record again)
-  ...
-  0 of 6 obligation(s) pass; 2 open; kept 0/1.`)}
+      <div class="ph"><h3>What it looks like</h3><p>Recorded by <code>npm run demo</code> in the case “A bug slips in”: signed and recorded, then again after a bug is planted (<code>&lt;</code> becomes <code>&lt;=</code>) and before any test is rerun. Lines are cut only where marked “…”.</p></div>
+      ${out(g.verdictSample)}
       <p class="note">Report in this order: the decision; what failed and why; what is open, with owner and date; what the gate did not establish. If you did not run something, say that you did not run it.</p>
     </div>
     <div class="plate">
@@ -353,13 +351,13 @@ core/intervals  (generator)  Generating intervals and schedules
 </section>
 
 <section class="plate" id="copilot" aria-labelledby="copilot-h">
-  ${head(9, "copilot", "With GitHub Copilot", ["references/09-ci-and-agents.md", ".github/"], "Three kinds of file, read in different places. This table follows GitHub's documentation as of 7 December 2026.")}
+  ${head(9, "copilot", "With GitHub Copilot", ["references/09-ci-and-agents.md", ".github/"], `${Words(4)} kinds of file, read in different places. This table follows GitHub's documentation as of 7 December 2026.`)}
   <div class="scroll"><table>
     <thead><tr><th>Piece</th><th>Where it lives</th><th>Where Copilot reads it</th></tr></thead>
     <tbody>
       <tr><td>The skill</td><td><code>.github/skills/test-harness/</code><br>personal: <code>~/.copilot/skills/</code></td><td>Cloud agent, Copilot code review, Copilot CLI, the Copilot app, agent mode in VS Code</td></tr>
-      <tr><td>Two custom agents</td><td><code>.github/agents/test-harness.agent.md</code><br><code>.github/agents/test-reviewer.agent.md</code></td><td>GitHub.com, Copilot CLI, VS Code. In preview for JetBrains IDEs, Eclipse and Xcode</td></tr>
-      <tr><td>Three prompt files</td><td><code>.github/prompts/harness-start.prompt.md</code><br><code>harness-gate</code>, <code>harness-capture</code></td><td>VS Code, Visual Studio and JetBrains IDEs only</td></tr>
+      <tr><td>${Words(g.packaging.copilotAgents.length)} custom agents</td><td>${g.packaging.copilotAgents.map((f) => `<code>.github/agents/${esc(f)}</code>`).join("<br>")}</td><td>GitHub.com, Copilot CLI, VS Code. In preview for JetBrains IDEs, Eclipse and Xcode</td></tr>
+      <tr><td>${Words(g.packaging.prompts.length)} prompt files</td><td>${g.packaging.prompts.map((f) => `<code>.github/prompts/${esc(f)}</code>`).join("<br>")}</td><td>VS Code, Visual Studio and JetBrains IDEs only</td></tr>
       <tr><td>The rules in brief</td><td><code>AGENTS.md</code> or <code>.github/copilot-instructions.md</code></td><td>Paste the block from <code>assets/AGENTS.block.md</code></td></tr>
     </tbody>
   </table></div>
@@ -400,7 +398,7 @@ core/intervals  (generator)  Generating intervals and schedules
     <li><div><h3>The settings are not signed</h3><p>Anyone can relax <code>.harness/config.json</code>. Every gate report prints what the settings let through.</p></div></li>
     <li><div><h3>Commit means “nothing recorded contradicts the signed claims”</h3><p>It does not mean the claims are the right ones.</p></div></li>
     <li><div><h3>No law of the gate is machine-proven</h3><p>The laws are held by example and by seeded generated tests.</p></div></li>
-    <li><div><h3>Not yet run</h3><p>Java against a real Maven build, anything on Windows or macOS, and the packaging inside a live Copilot or Claude session.</p></div></li>
+    <li><div><h3>Not yet run</h3>${NOT_RUN.map((x) => `<p>${esc(x)}</p>`).join("")}</div></li>
   </ol>
 </section>
 

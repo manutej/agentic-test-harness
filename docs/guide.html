@@ -265,7 +265,7 @@ td.v.no{color:var(--red)}td.v.in{color:var(--brass)}
       <li data-k="d-policy" tabindex="0"><div><h3><code>policy</code></h3><p>A named person judged it: exploratory testing, review.</p></div></li>
       <li data-k="d-example" tabindex="0"><div><h3><code>example</code></h3><p>One input, one expected result.</p></div></li>
       <li data-k="d-generated" tabindex="0"><div><h3><code>generated</code></h3><p>A rule checked on many generated inputs, with the seed recorded: property-based, metamorphic, fuzz.</p></div></li>
-      <li data-k="d-proven" tabindex="0"><div><h3><code>proven</code></h3><p>A checker verified the rule for all inputs of a named subject: Lean 4, Verus, Bend.</p></div></li>
+      <li data-k="d-proven" tabindex="0"><div><h3><code>proven</code></h3><p>A checker verified the rule for all inputs of a named subject (Lean 4, Verus and others), or, bounded, for every input of a finite domain (Bend, Kani, TLC).</p></div></li>
     </ol></div>
     <div><p class="group">Beside every cell: rails</p><ol class="steps" start="10" style="counter-reset:s 9">
       <li data-k="r-kept" tabindex="0"><div><h3>Kept</h3><p>Every confirmed failure becomes a kept case <code>K1</code>, <code>K2</code> … and must pass on every later change. This is regression testing.</p></div></li>
@@ -296,7 +296,7 @@ td.v.no{color:var(--red)}td.v.in{color:var(--brass)}
       <h3 class="ptitle">Claude</h3>
       <ol class="steps">
         <li><div><h3>Add the marketplace</h3><pre class="cmd"><code>/plugin marketplace add manutej/agentic-test-harness</code></pre></div></li>
-        <li><div><h3>Install the plugin</h3><pre class="cmd"><code>/plugin install agentic-test-harness@agentic-test-harness</code></pre><p>The plugin carries the same skill and five role agents: planner, author, prover, breaker and reviewer.</p></div></li>
+        <li><div><h3>Install the plugin</h3><pre class="cmd"><code>/plugin install agentic-test-harness@agentic-test-harness</code></pre><p>The plugin carries the same skill and five role agents: author, breaker, planner, prover and reviewer.</p></div></li>
       </ol>
       <p class="note">Without the plugin: <code>node tools/install.mjs --target claude --dest /path/to/your/repo</code> writes <code>.claude/skills/test-harness/</code> and the role agents to <code>.claude/agents/</code>.</p>
     </div>
@@ -436,19 +436,18 @@ harness record --format mutation-pit --file target/pit-reports/mutations.xml --t
   </div>
   <div class="two">
     <div class="plate">
-      <div class="ph"><h3>What it looks like</h3><p>From <code>npm run example</code>: signed and recorded, then again after a bug is planted (<code>&lt;</code> becomes <code>&lt;=</code>) and before any test is rerun.</p></div>
+      <div class="ph"><h3>What it looks like</h3><p>Recorded by <code>npm run demo</code> in the case “A bug slips in”: signed and recorded, then again after a bug is planted (<code>&lt;</code> becomes <code>&lt;=</code>) and before any test is rerun. Lines are cut only where marked “…”.</p></div>
       <pre class="out"><code>$ harness gate
-GATE: COMMIT (exit 0) for code state tree.ef3fbeb795cf
+GATE: COMMIT (exit 0) for code state tree.d4de632a363f
   4 of 6 obligation(s) pass; 2 open; kept 1/1.
   Report: .harness/GATE.md
 
 $ harness gate
-GATE: REJECT (exit 2) for code state tree.a54ea77ad11e
-  failed:  C1.a: no evidence for this code (last recorded
-           for tree.ef3fbeb795cf; a file changed, appeared
-           or disappeared since: rerun the tests and record again)
-  ...
-  0 of 6 obligation(s) pass; 2 open; kept 0/1.</code></pre>
+GATE: REJECT (exit 2) for code state tree.0d9bd2211996
+  failed:  C1.a: no evidence for this code (last recorded for tree.d4de632a363f; changed,  …
+  … 4 more failed line(s) like it
+  0 of 6 obligation(s) pass; 2 open; kept 0/1.
+  Report: .harness/GATE.md</code></pre>
       <p class="note">Report in this order: the decision; what failed and why; what is open, with owner and date; what the gate did not establish. If you did not run something, say that you did not run it.</p>
     </div>
     <div class="plate">
@@ -457,14 +456,19 @@ GATE: REJECT (exit 2) for code state tree.a54ea77ad11e
         <thead><tr><th>Attempt</th><th>Result</th></tr></thead>
         <tbody>
           <tr><td>Zero tests ran, a test an obligation cites was skipped, or the report could not be read completely</td><td class="v in">refused or rejected</td></tr>
+          <tr><td>A signed contract whose obligations are all holes: nothing was checked</td><td class="v no">rejected</td></tr>
           <tr><td>Green results recorded for different code</td><td class="v no">rejected</td></tr>
           <tr><td>Yesterday's report file recorded again after the code changed</td><td class="v in">refused</td></tr>
           <tr><td>Editing the contract after it was signed: dropping a claim, lowering a depth, extending a hole</td><td class="v in">invalid</td></tr>
           <tr><td>Editing a line of the ledger, or deleting a kept case once the lock exists</td><td class="v in">invalid</td></tr>
           <tr><td>Calling a failing test flaky, without the same test passing and failing on the same code on record</td><td class="v in">refused</td></tr>
+          <tr><td>Another test of an obligation whose flaky test was set aside fails: only the flaky test is set aside</td><td class="v no">rejected</td></tr>
+          <tr><td>A quarantine edited by hand once a lock exists, or longer than 90 days</td><td class="v in">invalid</td></tr>
+          <tr><td>A test the report shows passing only after a retry</td><td class="v no">not a pass</td></tr>
           <tr><td>A proof with <code>sorry</code>, <code>assume</code> or a new axiom, or a proof of some other statement</td><td class="v no">rejected</td></tr>
-          <tr><td>A review by whoever wrote the checks</td><td class="v no">rejected</td></tr>
+          <tr><td>A review by whoever wrote the checks: refused when recorded, rejected by the gate</td><td class="v in">refused</td></tr>
           <tr><td>A snapshot or golden file nobody approved</td><td class="v in">contract refused</td></tr>
+          <tr><td>A misspelt or unknown key in <code>config.json</code>, named in the refusal</td><td class="v in">refused</td></tr>
         </tbody>
       </table></div>
     </div>
@@ -498,13 +502,13 @@ core/intervals  (generator)  Generating intervals and schedules
 </section>
 
 <section class="plate" id="copilot" aria-labelledby="copilot-h">
-  <div class="ph"><p class="eyebrow">Plate IX <span class="src"><code>references/09-ci-and-agents.md</code><code>.github/</code></span></p><h2 id="copilot-h">With GitHub Copilot</h2><p>Three kinds of file, read in different places. This table follows GitHub's documentation as of 7 December 2026.</p></div>
+  <div class="ph"><p class="eyebrow">Plate IX <span class="src"><code>references/09-ci-and-agents.md</code><code>.github/</code></span></p><h2 id="copilot-h">With GitHub Copilot</h2><p>Four kinds of file, read in different places. This table follows GitHub's documentation as of 7 December 2026.</p></div>
   <div class="scroll"><table>
     <thead><tr><th>Piece</th><th>Where it lives</th><th>Where Copilot reads it</th></tr></thead>
     <tbody>
       <tr><td>The skill</td><td><code>.github/skills/test-harness/</code><br>personal: <code>~/.copilot/skills/</code></td><td>Cloud agent, Copilot code review, Copilot CLI, the Copilot app, agent mode in VS Code</td></tr>
       <tr><td>Two custom agents</td><td><code>.github/agents/test-harness.agent.md</code><br><code>.github/agents/test-reviewer.agent.md</code></td><td>GitHub.com, Copilot CLI, VS Code. In preview for JetBrains IDEs, Eclipse and Xcode</td></tr>
-      <tr><td>Three prompt files</td><td><code>.github/prompts/harness-start.prompt.md</code><br><code>harness-gate</code>, <code>harness-capture</code></td><td>VS Code, Visual Studio and JetBrains IDEs only</td></tr>
+      <tr><td>Three prompt files</td><td><code>.github/prompts/harness-capture.prompt.md</code><br><code>.github/prompts/harness-gate.prompt.md</code><br><code>.github/prompts/harness-start.prompt.md</code></td><td>VS Code, Visual Studio and JetBrains IDEs only</td></tr>
       <tr><td>The rules in brief</td><td><code>AGENTS.md</code> or <code>.github/copilot-instructions.md</code></td><td>Paste the block from <code>assets/AGENTS.block.md</code></td></tr>
     </tbody>
   </table></div>
@@ -547,7 +551,7 @@ harness gate</code></pre></div></li>
     <li><div><h3>The settings are not signed</h3><p>Anyone can relax <code>.harness/config.json</code>. Every gate report prints what the settings let through.</p></div></li>
     <li><div><h3>Commit means “nothing recorded contradicts the signed claims”</h3><p>It does not mean the claims are the right ones.</p></div></li>
     <li><div><h3>No law of the gate is machine-proven</h3><p>The laws are held by example and by seeded generated tests.</p></div></li>
-    <li><div><h3>Not yet run</h3><p>Java against a real Maven build, anything on Windows or macOS, and the packaging inside a live Copilot or Claude session.</p></div></li>
+    <li><div><h3>Not yet run</h3><p>The CI templates for GitLab, Jenkins, Azure Pipelines and CircleCI were written from each host's documentation and not run. The GitHub Actions workflow is the one in use.</p><p>Proof checkers run for real: Lean 4, z3 and Bend. Verus, Kani, Dafny, TLA+ and the rest follow rules written from their documentation and tested on source files only. Bend is a bounded check over a finite domain, not a proof.</p><p>Nothing was run on Windows or macOS. The Windows command line is checked by a unit test that builds it, not by running it.</p><p>Java against a real Maven build, and the packaging inside a live Copilot or Claude session.</p></div></li>
   </ol>
 </section>
 
@@ -559,6 +563,7 @@ First run
   init [--strict] [--here]    create .harness/ with a starter contract at the top of the repository (--here: in this folder)
   check                       validate the contract; every problem is named
   map                         lay the claims on the grid: where each is checked, and how strongly
+  rev [--rev R]               print the code state evidence is tied to (--rev unversioned: outside Git only)
   guide [term]                plain-language definitions: generated, service, kept ...
   help                        this text
 
@@ -593,7 +598,8 @@ Reuse (search before you write; capture after you learn)
   capture --kind K --id ID --title T --summary S --from FILE [--pack NAME] [--tags a,b] [--origin WHERE] [--by WHO]
   index                       write .harness/INDEX.md, the file an agent reads first
 
-Every command accepts --root &lt;dir&gt; (default: current directory).</code></pre>
+Every command accepts --root &lt;dir&gt;. Without it: the nearest folder at or above this one that holds .harness/,
+looking no higher than the top of the Git repository (outside Git, up to /). init without --here uses the top of the repository.</code></pre>
 </section>
 
 <footer class="imprint">

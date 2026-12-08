@@ -1398,6 +1398,7 @@ First run
   init [--strict] [--here]    create .harness/ with a starter contract at the top of the repository (--here: in this folder)
   check                       validate the contract; every problem is named
   map                         lay the claims on the grid: where each is checked, and how strongly
+  rev [--rev R]               print the code state evidence is tied to (--rev unversioned: outside Git only)
   guide [term]                plain-language definitions: generated, service, kept ...
   help                        this text
 
@@ -1432,7 +1433,8 @@ Reuse (search before you write; capture after you learn)
   capture --kind K --id ID --title T --summary S --from FILE [--pack NAME] [--tags a,b] [--origin WHERE] [--by WHO]
   index                       write .harness/INDEX.md, the file an agent reads first
 
-Every command accepts --root <dir> (default: current directory).`;
+Every command accepts --root <dir>. Without it: the nearest folder at or above this one that holds .harness/,
+looking no higher than the top of the Git repository (outside Git, up to /). init without --here uses the top of the repository.`;
 
 /**
  * @param {string[]} argv

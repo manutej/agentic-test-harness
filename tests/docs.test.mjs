@@ -14,6 +14,8 @@ import { install } from "../tools/install.mjs";
 import { CONFIG_SHAPE } from "../skills/test-harness/scripts/harness.mjs";
 import { REPO, cli, tmp } from "./helpers.mjs";
 import { findChrome, open as openPage } from "./browser.mjs";
+import { LAWS } from "../tools/docs/maps-page.mjs";
+import { loadMaps } from "../tools/maps.mjs";
 
 const SKILL = join(REPO, "skills", "test-harness");
 /** @param {...string} p */
@@ -455,4 +457,88 @@ test("X4 (R-16): a drawing or block left behind by a renamed map is named by the
   writeFileSync(join(root, "docs/assets/maps/repo-ci-old.svg"), "x");
   writeFileSync(join(root, "docs/blocks/repo-ci-old.html"), "x");
   assert.deepEqual(leftovers({ "docs/assets/maps/the-loop.svg": "x" }, root), ["docs/assets/maps/repo-ci-old.svg", "docs/blocks/repo-ci-old.html"]);
+});
+
+test("X5 (W-10, R-15): help names only what exists: every command it lists is dispatched, every option it shows is read, the engines are the code's, and every dispatched command is listed", () => {
+  const src = read("skills", "test-harness", "scripts", "harness.mjs");
+  const help = cli(tmp(), ["help"]).out;
+  const sw = src.slice(src.indexOf("export async function main("), src.indexOf("default: throw new Refusal(`unknown command"));
+  const dispatched = [...sw.matchAll(/case "([a-z-]+)":/g)].map((m) => m[1]);
+  const listed = [...new Set([...help.matchAll(/^  ([a-z][a-z-]*)\b/gm), ...help.matchAll(/·   ([a-z][a-z-]*) /g)].map((m) => m[1]))];
+  assert.deepEqual(listed.filter((c) => !dispatched.includes(c)), [], "listed but not a command");
+  assert.deepEqual(dispatched.filter((c) => !listed.includes(c)), [], "a command help does not list");
+  const readFlags = new Set([...src.matchAll(/(?:opt|req|many|num)\(flags, "([a-z-]+)"\)|flags\["([a-z-]+)"\]|flags\.([a-z]+)\b/g)].map((m) => m[1] ?? m[2] ?? m[3]));
+  const shown = [...new Set([...help.matchAll(/--([a-z][a-z-]*)/g)].map((m) => m[1]))];
+  assert.deepEqual(shown.filter((f) => !readFlags.has(f)), [], "an option help shows that no command reads");
+  const engines = /--engine <([a-z0-9|]+)>/.exec(help);
+  assert.ok(engines);
+  assert.deepEqual(engines[1].split("|"), Object.keys(ENGINES));
+  // harness guide, every entry: the commands and options it names exist
+  const guide = cli(tmp(), ["guide"]).out;
+  assert.deepEqual([...new Set([...guide.matchAll(/--([a-z][a-z-]*)/g)].map((m) => m[1]))].filter((f) => !shown.includes(f)), [], "an option the guide names that help does not show");
+  assert.deepEqual([...new Set([...guide.matchAll(/harness ([a-z-]+)/g)].map((m) => m[1]))].filter((c) => !dispatched.includes(c)), [], "a command the guide names that does not exist");
+});
+
+test("X4 (R-15): every count the pages and the README state is computed from the repository or checked here, and nothing typed in stays", () => {
+  const files = build();
+  const readme = read("README.md"), maps = read("docs", "MAPS.md"), guide = files["docs/guide.html"], index = files["docs/index.html"], mapsPage = files["docs/maps.html"];
+  const W = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
+  const w = (/** @type {number} */ n) => W[n] ?? String(n), Wd = (/** @type {number} */ n) => w(n)[0].toUpperCase() + w(n).slice(1);
+  const cases = json("tools", "docs", "scenarios.json").scenarios;
+  const skill = read("skills", "test-harness", "SKILL.md");
+  const count = (/** @type {string} */ text, /** @type {string} */ from, /** @type {string} */ to) => { const a = text.indexOf(from), b = text.indexOf(to, a + 1); return text.slice(a, b).split("\n").filter((l) => /^\d+\. /.test(l)).length; };
+  const loop = count(skill, "## The loop", "\n## "), rules = count(skill, "## Rules that are easy to break", "\n## What to read");
+  const ls = (/** @type {string} */ d, /** @type {RegExp} */ re) => readdirSync(join(REPO, d)).filter((f) => re.test(f)).length;
+  const pack = json("skills", "test-harness", "packs", "core", "pack.json").items.length;
+  // the planted-bug run, as recorded: how many tests passed, and how many obligations other than the kept case
+  const bug = cases.find((/** @type {any} */ c) => c.id === "bug").steps.filter((/** @type {any} */ s) => s.cmd.startsWith("harness record")).at(-1).out;
+  const lines = [...bug.matchAll(/^(\S+)\s+(PASS|FAIL)\s+\((\d+) case/gm)];
+  const tests = lines.reduce((n, m) => n + Number(m[3]), 0), passed = lines.filter((m) => m[2] === "PASS").reduce((n, m) => n + Number(m[3]), 0);
+  const obligations = lines.filter((m) => !/^K\d/.test(m[1]));
+  assert.ok(obligations.every((m) => m[2] === "PASS"));
+  const ship = cases.find((/** @type {any} */ c) => c.id === "ship").steps.find((/** @type {any} */ s) => s.verdict === "COMMIT").out;
+  const open = Number(/(\d+) open/.exec(ship)?.[1]);
+  /** each phrase must appear exactly as written: [file text, phrase] */
+  const checked = [
+    [readme, `showcase: ${w(cases.length)} example`],
+    [readme, `${w(SCOPES.length)} scopes`], [readme, `${w(DEPTHS.length)} depths`],
+    [readme, `${Wd(passed)} of ${w(tests)} tests pass, and all ${w(obligations.length)} checked obligations still hold`],
+    [readme, `lists ${w(open)} open holes`],
+    [readme, `The loop, ${w(loop)} steps`], [readme, `What step ${w(loop)} captures`],
+    [readme, `${w(ls(".github/agents", /\.agent\.md$/))} custom agents`], [readme, `${w(ls(".github/prompts", /\.prompt\.md$/))} prompt files`],
+    [readme, `adds ${w(ls("agents", /\.md$/))} role agents`], [readme, `plugin with ${w(ls("agents", /\.md$/))} role agents`],
+    [readme, `The starter pack has ${pack} items`], [readme, `${w(loop)} numbered steps and ${w(rules)} rules`],
+    [readme, `set of ${ls("docs/assets/icons", /\.svg$/)} icons`], [readme, `${w(ls("examples/samples-handwritten", /\.xml$/))} hand-written sample reports`],
+    [readme, `The ${w(4)} verdicts`],
+    [readme, `${w(json("examples", "day-one-python", ".harness", "contract.json").claims.flatMap((/** @type {any} */ c) => c.obligations).filter((/** @type {any} */ o) => o.depth === "hole").length)} signed holes`],
+    [maps, `${Wd(LAWS.length)} laws are checked**: ${w(LAWS.length - 1)} on every map`], [maps, `## The ${w(LAWS.length)} laws`],
+    [maps, `The ${w(loadMaps().length)} maps here`],
+    [maps, `"title": "${loadMaps().find((m) => m.name === "the-loop")?.title}"`], [maps, `one story, ${w(loop)} steps`], [JSON.stringify(loadMaps()), `one story, ${w(loop)} steps`],
+  ];
+  for (const [text, phrase] of checked) assert.ok(text.includes(phrase), `not found, or the count changed: "${phrase}"`);
+  // a guard for new typed counts in the hand-written files: each must be one of the phrases above
+  // phrases that name a condition or a choice, not a count of something in the repository
+  const notCounts = ["zero tests"];
+  const NOUNS = "cases|steps|commands|items|laws|maps|walks|tests|references|rules|icons|agents|prompt files|reviewers|sample reports|obligations|verdicts|scopes|depths|runners|holes|drawings|hooks";
+  for (const [name, text] of [["README.md", readme.replace(/<!-- maps:start -->[\s\S]*<!-- maps:end -->/, "")], ["docs/MAPS.md", maps]]) {
+    for (const m of text.matchAll(new RegExp(`\\b(${W.join("|")}|\\d+)( [a-z-]+)? (${NOUNS})\\b`, "gi"))) {
+      if (notCounts.includes(m[0].toLowerCase())) continue;
+      assert.ok(checked.some(([t, p]) => (t === read(name) || (name === "README.md" && t === readme)) && p.toLowerCase().includes(m[0].toLowerCase())), `${name}: "${m[0]}" is a count nobody checks: compute it, or add it to this test`);
+    }
+  }
+  // the generated pages: counts are computed, and the statements the reviewer found false are gone
+  assert.ok(index.includes(`decides ${w(cases.length)} real cases`));
+  const runs = cases.reduce((n, /** @type {any} */ c) => n + c.steps.filter((/** @type {any} */ s) => s.code !== null).length, 0), steps = cases.reduce((n, /** @type {any} */ c) => n + c.steps.length, 0);
+  assert.ok(index.includes(`${Wd(runs)} of the ${steps} steps are real commands`), "Plate I says how many steps the CLI ran");
+  const start = /id="start-h">Start<\/h2>\s*<p>(\w+) commands put the skill[\s\S]*?<pre class="cmd"><code>([\s\S]*?)<\/code><\/pre>/.exec(index);
+  assert.ok(start && start[1] === Wd(start[2].split("\n").filter((l) => l.trim() && !l.includes('class="c"')).length), "Plate IV counts its own commands");
+  for (const stale of ["Each step is a real command with the output", "A test that cannot fail is not counted", "Three commands put"]) assert.ok(!index.includes(stale), stale);
+  assert.ok(guide.includes(`${Wd(loop)} steps for one story`) && guide.includes(`<b>${SCOPES.length} × ${DEPTHS.length}</b>`) && guide.includes(`and ${w(ls("agents", /\.md$/))} role agents`));
+  for (const id of guide.match(/tree\.[0-9a-f]{12}/g) ?? []) assert.ok(JSON.stringify(cases).includes(id), `guide shows ${id}, which no recorded run printed`);
+  assert.ok(!mapsPage.includes("Laws per map") && mapsPage.includes(`${Wd(LAWS.length)} laws are checked`));
+  // what was not run is said wherever the pages say what is supported
+  for (const [name, text] of [["README.md", readme], ["index.html", index], ["guide.html", guide], ["10-limits.md", read("skills", "test-harness", "references", "10-limits.md")]]) {
+    for (const s of ["GitLab", "Jenkins", "Azure", "CircleCI", "Windows"]) assert.ok(text.includes(s), `${name} names ${s} among what was not run`);
+  }
+  for (const [name, text] of [["README.md", readme], ["index.html", index], ["guide.html", guide]]) assert.match(text, /Lean 4[^.]*z3[^.]*Bend/, `${name} says which proof checkers were run`);
 });

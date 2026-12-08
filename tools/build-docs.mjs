@@ -58,13 +58,22 @@ export function build() {
   /** @type {{ scenarios: import("./docs/showcase.mjs").Case[] }} */
   const demo = JSON.parse(read(REPO, "tools", "docs", "scenarios.json"));
   out["docs/index.html"] = showcase({
-    version, cases: demo.scenarios, items: pack.items.length,
+    version, cases: demo.scenarios, items: pack.items.length, loopSteps: stepTitles.length,
     data: JSON.stringify(demo.scenarios).replace(/</g, "\\u003c"),
     css: read(REPO, "tools", "docs", "page.css") + "\n" + read(REPO, "tools", "docs", "showcase.css"),
     js: read(REPO, "tools", "docs", "page.js") + "\n" + read(REPO, "tools", "docs", "showcase.js"),
   });
+  // Plate VII shows two gate outputs exactly as the recorder stored them, cut only where marked
+  const bug = demo.scenarios.find((c) => c.id === "bug"), gates = (bug?.steps ?? []).filter((x) => x.verdict);
+  if (gates.length < 2) throw new Error('tools/docs/scenarios.json has no case "bug" with two gate steps: the guide shows them in Plate VII');
+  /** @param {string} o */
+  const cut = (o) => { const ls = o.split("\n"), f = ls.filter((l) => /^\s+failed:/.test(l)); return f.length <= 1 ? o : [...ls.slice(0, ls.indexOf(f[0]) + 1), `  … ${f.length - 1} more failed line(s) like it`, ...ls.slice(ls.indexOf(f[f.length - 1]) + 1)].join("\n"); };
+  const narrow = (/** @type {string} */ o) => o.split("\n").map((l) => (l.length > 92 ? `${l.slice(0, 90)} …` : l)).join("\n");
+  const verdictSample = gates.slice(0, 2).map((x) => `$ ${x.cmd}\n${narrow(cut(x.out))}`).join("\n\n");
+  const listDir = (/** @type {string} */ d, /** @type {string} */ suffix) => readdirSync(join(REPO, d)).filter((f) => f.endsWith(suffix)).sort();
+  const packaging = { copilotAgents: listDir(".github/agents", ".agent.md"), prompts: listDir(".github/prompts", ".prompt.md"), roleAgents: listDir("agents", ".md").map((f) => f.replace(/^test-/, "").replace(/\.md$/, "")) };
   out["docs/guide.html"] = page({
-    version, stepTitles, help: help.stdout.replace(/\r\n/g, "\n"), kinds, items: pack.items.length,
+    version, stepTitles, verdictSample, packaging, help: help.stdout.replace(/\r\n/g, "\n"), kinds, items: pack.items.length,
     references: readdirSync(join(SKILL, "references")).length,
     css: read(REPO, "tools", "docs", "page.css"), js: read(REPO, "tools", "docs", "page.js"),
     drawings: { flow: flowSvg(), grid: gridSvg(SCOPES, DEPTHS), loop: loopSvg(stations), zero: zeroSvg(SCOPES, DEPTHS) },

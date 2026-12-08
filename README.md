@@ -68,7 +68,8 @@ The example runs the loop on a ten-line booking service and prints each command.
 2. Signed, it **commits**, and lists two open holes and everything it did not establish.
 3. A classic bug is planted (`<` becomes `<=`). The gate **rejects** before any test is rerun: the evidence was for
    different code.
-4. The tests are rerun. Three of four checks still pass. Only the kept case catches the bug.
+4. The tests are rerun. Five of six tests pass, and all four checked obligations still hold. Only the kept case
+   catches the bug.
 
 ## Use it in your repository
 
@@ -126,7 +127,7 @@ The full walk-through, with every command, is [`references/02-the-run.md`](skill
 ### No tests yet?
 
 That is a fine place to start. The harness needs one claim, not a test suite, and its first product is an honest
-map of what is not checked. `harness init` tells you when it finds no tests and names the next two commands.
+map of what is not checked. `harness init` tells you when it finds no test files and points you to the first hour, below.
 The first hour, step by step: [`references/11-starting-from-zero.md`](skills/test-harness/references/11-starting-from-zero.md).
 
 <p align="center"><img src="docs/assets/day-one.svg" width="66%" alt="Day one in a codebase with no tests: one claim checked by an example and a generated rule, three signed holes, a person's signature, and a gate that commits while listing what it did not establish."></p>
@@ -165,9 +166,10 @@ an agent tells you where you stand; the report says which kind it was.
 | Editing the contract after it was signed (drop a claim, lower a depth, extend a hole) | invalid |
 | Editing a line of the ledger, or deleting a kept regression case once the lock exists | invalid |
 | Calling a failing test "flaky" | refused unless the same test both passed and failed on the same code, on record; only a person may set it aside, and only that test: another test of the same obligation that fails still fails |
-| A quarantine written into `quarantine.json` by hand, or longer than 90 days | invalid |
+| A quarantine edited into `quarantine.json` by hand once a lock exists, one without `added`, `via` and `cases`, or one longer than 90 days | invalid |
+| A test the report shows passing only after a retry (pytest-rerunfailures, JUnit `flakyFailure`) | not a pass: listed as passed after retry, and never counted as flake evidence |
 | A proof with `sorry`, `assume` or a new axiom; a proof of some other statement | rejected |
-| A review by whoever wrote the checks (when results say who wrote them, with `--author`) | rejected |
+| A review by whoever wrote the checks (when results say who wrote them, with `--author`) | refused when recorded; rejected by the gate |
 | Review required, and results that do not say who wrote the checks | rejected |
 | A snapshot or golden nobody approved | the contract is refused |
 | A typo in an option, or a test command that could not start | refused: nothing is recorded |
@@ -204,7 +206,7 @@ step in [`docs/maps.html`](docs/maps.html); the protocol is [`docs/MAPS.md`](doc
 1. Every key skill, workflow and pipeline has a map.
 2. The drawing is made from the map, never by hand.
 3. A map names the text it describes, and carries its digest.
-4. Nine laws are checked on every map.
+4. Nine laws are checked.
 5. On every commit, the hook checks first.
 6. Re-read, then edit or confirm.
 7. CI repeats it, and shows the reviewer the drawings.
@@ -251,16 +253,19 @@ step in [`docs/maps.html`](docs/maps.html); the protocol is [`docs/MAPS.md`](doc
 | [`docs/index.html`](docs/index.html), [`docs/guide.html`](docs/guide.html), `docs/assets/` | The showcase, the illustrated field guide, and their drawings as SVG: banner, mark, diagrams, verdict stamps and a [set of 24 icons](docs/assets/icons.svg). `npm run demo` records the cases; `npm run docs` builds the pages. |
 | `examples/day-one-python/`, `examples/samples-handwritten/` | A module on the day it gets its first tests; and three hand-written sample reports, labelled as such. |
 | [`docs/ONTOLOGY.md`](docs/ONTOLOGY.md) | Every law of the harness, as a tree, with its test. |
-| [`docs/REVIEW.md`](docs/REVIEW.md) | What four independent reviewers found, and what was done about each finding. |
+| [`docs/REVIEW.md`](docs/REVIEW.md) | What independent reviewers found, round by round, and what was done about each finding. |
 | [`docs/DESIGN.md`](docs/DESIGN.md) | Why it is built this way. |
 
 ## Honest status (v0.1.0)
 
 1. **Tested here:** the library and CLI (`npm test`), types (`npm run typecheck`), the Python example end to end
-   with real pytest and Hypothesis output (`npm run example`), and the Triple Noether Harness export against the
-   tnh binary (by hand).
+   with real pytest and Hypothesis output (`npm run example`), the Triple Noether Harness export against the tnh
+   binary (by hand), and the proof lane against real Lean 4 (with Lake), z3 and Bend.
 2. **Not run here:** the Java example and the Java report readers (tested on hand-written Surefire, Gradle and PIT
-   fixtures; the CI job `java-example` is their first real run), anything on Windows or macOS, and the packaging
+   fixtures; the CI job `java-example` is their first real run); the CI templates for GitLab, Jenkins, Azure
+   Pipelines and CircleCI (written from each host's documentation); Verus, Kani, Dafny, TLA+ and the other proof
+   checkers (rules written from their documentation, tested on source files only); anything on Windows or macOS
+   (the Windows command line is checked by a unit test that builds it, not by running it); and the packaging
    inside a live Copilot or Claude session. The Copilot files were checked against GitHub's documentation and the
    Agent Skills specification on 7 December 2026, and a test holds those rules.
 3. **By design:** the CLI records what a report says and cannot prove who signed. Record in CI, commit the lock,
