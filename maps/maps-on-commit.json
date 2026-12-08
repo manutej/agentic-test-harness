@@ -16,7 +16,7 @@
     }
   ],
   "seen": {
-    "digest": "6f11670f0c35046a",
+    "digest": "c5e381acccdff8fc",
     "by": "Claude Opus builder (not yet read by a person)"
   },
   "start": "edit",
@@ -31,7 +31,7 @@
       "name": "check",
       "label": "Check the maps",
       "who": "tools",
-      "does": "The pre-commit hook runs maps check: the nine laws, and each map's digest against the text it covers.",
+      "does": "The pre-commit hook runs maps check on a copy of what is staged: the nine laws, and each map's digest against its text.",
       "gate": true,
       "passes": [
         "maps_hold"

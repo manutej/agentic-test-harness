@@ -1,5 +1,25 @@
 #!/bin/sh
-# Maps protocol: a commit does not go in while a map disagrees with what it describes,
-# or while a drawing is older than its map. Install once per clone: npm run hooks
+# Maps protocol: a commit does not go in while a map disagrees with what it describes, or while a drawing is
+# older than its map. The checks read what is being committed (the index), not the working tree: the staged
+# files are copied into a scratch folder and checked there. Install once per clone: npm run hooks
+# (git config core.hooksPath tools/hooks). CI repeats the check on a clean checkout; that is the one that counts.
+if ! command -v node >/dev/null 2>&1; then
+  echo "maps hook: node is not on the PATH this Git client gives its hooks. Commit from a terminal where node runs, or add Node to that PATH." >&2
+  exit 1
+fi
+gitdir=$(git rev-parse --absolute-git-dir) || exit 1
+# Git may hand the hook a relative index path; it must survive the change of folder below
+case "${GIT_INDEX_FILE:-}" in
+  "" | /* | [A-Za-z]:*) ;;
+  *) GIT_INDEX_FILE="$(pwd)/$GIT_INDEX_FILE"; export GIT_INDEX_FILE ;;
+esac
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/maps-commit.XXXXXX") || exit 1
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' INT TERM
+git checkout-index -a --prefix="$tmp/" || { echo "maps hook: could not copy the staged files to $tmp" >&2; exit 1; }
+cd "$tmp" || exit 1
+GIT_DIR="$gitdir"; GIT_WORK_TREE="$tmp"; export GIT_DIR GIT_WORK_TREE
 node tools/maps.mjs check || exit 1
-node tools/build-docs.mjs --check || exit 1
+# the drawings are checked by this repository's docs build; a repository that copied only the protocol has none
+if [ -f tools/build-docs.mjs ]; then node tools/build-docs.mjs --check || exit 1; fi
+exit 0

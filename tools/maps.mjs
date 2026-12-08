@@ -6,6 +6,7 @@
  *   node tools/maps.mjs check                       every law below, for every map; exit 1 names what is wrong
  *   node tools/maps.mjs list                        the maps, and what each one covers
  *   node tools/maps.mjs confirm <name> --by <who>   "I re-read this map against its source": stamp the digest
+ *   node tools/maps.mjs draw [--out <folder>]      an SVG per map (default docs/assets/maps), for another repository
  *   node tools/maps.mjs touched [--staged | --base <rev>] [--summary]   the maps a change touches
  *
  * A map is data: maps/<name>.json (steps, lines, the condition on each line, a few walks). The drawings are
@@ -15,7 +16,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { walkMap } from "./docs/map-walk.mjs";
@@ -23,6 +24,15 @@ import { walkMap } from "./docs/map-walk.mjs";
 /** @typedef {import("./docs/map-walk.mjs").FlowMap} FlowMap */
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+/**
+ * What another repository copies to use the protocol (R-10). `protocol`: check, confirm, touched and both hooks; no
+ * package and nothing from the harness. `drawing`: also `node tools/maps.mjs draw`. A test copies exactly these into
+ * a fresh repository and commits through the hooks; MAPS.md and maps.html name them.
+ */
+export const PORTABLE = {
+  protocol: ["tools/maps.mjs", "tools/docs/map-walk.mjs", "tools/hooks/"],
+  drawing: ["tools/docs/map-draw.mjs", "tools/docs/draw.mjs", "tools/docs/wordmark.mjs"],
+};
 export const WHO = ["agent", "person", "tools", "cli", "ci"];
 export const KINDS = ["skill", "workflow", "pipeline"];
 /** MP1: words a reader takes for "always". Only the exact word `always` means it; these are refused, so MP3 and MP4 cannot be dodged by spelling. */
@@ -293,8 +303,20 @@ function main() {
       if (own.length) refuse(`fix the map first:\n  ${own.join("\n  ")}`);
       m.seen = { digest: digestOf(m), by };
       writeFileSync(join(REPO, "maps", `${m.name}.json`), JSON.stringify(m, null, 2) + "\n");
-      process.stdout.write(`${m.name}: confirmed by ${by} against ${m.seen.digest}. Now run: npm run docs\n`);
+      process.stdout.write(`${m.name}: confirmed by ${by} against ${m.seen.digest}. Now redraw: npm run docs in agentic-test-harness, or node tools/maps.mjs draw elsewhere\n`);
     }
+  } else if (cmd === "draw") {
+    // the drawing alone, for a repository that has only the PORTABLE files; this repository draws with npm run docs
+    const outDir = resolve(REPO, value("--out") ?? join("docs", "assets", "maps"));
+    const maps = loadMaps();
+    const bad = maps.flatMap((m) => mapProblems(m).map((x) => `${m.name}: ${x}`));
+    if (bad.length) refuse(`fix the maps first:\n  ${bad.join("\n  ")}`);
+    return import("./docs/map-draw.mjs").then(async ({ mapSvg }) => {
+      const { standalone } = await import("./docs/draw.mjs");
+      mkdirSync(outDir, { recursive: true });
+      for (const m of maps) { const d = mapSvg(m, true); writeFileSync(join(outDir, `${m.name}.svg`), standalone(d.markup, d.w, d.h)); }
+      process.stdout.write(`drew ${maps.length} map(s) into ${outDir}\n`);
+    }).catch((e) => { process.stderr.write(`${e.message}\n`); process.exit(3); });
   } else if (cmd === "touched") {
     const base = value("--base");
     const args = rest.includes("--staged") ? ["diff", "--cached", "--name-only"] : ["diff", "--name-only", `${base ?? "HEAD~1"}`, "HEAD"];
@@ -304,5 +326,5 @@ function main() {
       const raw = process.env.GITHUB_REPOSITORY && process.env.GITHUB_SHA ? `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY}/${process.env.GITHUB_SHA}/` : "";
       process.stdout.write(maps.length ? `## Maps this change touches\n\n${maps.map((m) => `### ${m.title}\n\n\`maps/${m.name}.json\` · ${m.kind} · confirmed by ${m.seen.by}\n\n![${m.title}](${raw}docs/assets/maps/${m.name}.svg)\n`).join("\n")}` : "## Maps\n\nThis change touches no mapped skill, workflow or pipeline.\n");
     } else process.stdout.write(maps.map((m) => m.name).join(", ") + (maps.length ? "\n" : ""));
-  } else refuse("Usage: node tools/maps.mjs check | list | confirm <name> --by <who> | touched [--staged | --base <rev>] [--summary]");
+  } else refuse("Usage: node tools/maps.mjs check | list | confirm <name> --by <who> | draw [--out <folder>] | touched [--staged | --base <rev>] [--summary]");
 }

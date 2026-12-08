@@ -18,9 +18,11 @@ into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps
    Markdown, a walkable block for a page, and a section of the README. A test fails while any of them is stale.
 3. **A map names the text it describes and carries its digest.** `covers` lists files, or one section of a file.
 4. **Nine laws are checked on every map.** They are listed below.
-5. **On every commit, the hook checks first.** The commit is refused while a map disagrees with its source.
+5. **On every commit, the hook checks first.** It checks what is staged, and refuses the commit while a map
+   disagrees with its source. The hooks are opt-in (`npm run hooks`, once per clone) and `--no-verify` skips them.
 6. **Re-read, then edit or confirm.** Whoever re-reads the map puts their name on it.
-7. **CI repeats it** on a clean checkout, and shows the reviewer the drawing of every map the change touches.
+7. **CI repeats it** on a clean checkout. That is the check that counts. The job summary shows the drawing of every
+   map the change touches, lists any exemption added or removed, and says so when it cannot tell what changed.
 
 ## A map, field by field
 
@@ -72,7 +74,10 @@ Install the hooks once per clone:
 npm run hooks        # git config core.hooksPath tools/hooks
 ```
 
-1. `pre-commit` runs `node tools/maps.mjs check` and `node tools/build-docs.mjs --check`.
+1. `pre-commit` copies what is staged into a scratch folder and runs `node tools/maps.mjs check` there, then
+   `node tools/build-docs.mjs --check` when that file exists. So a change that is staged but not saved in the working
+   tree, or saved but not staged, is judged by what will be committed. It needs `node` on the `PATH`; some graphical
+   Git clients do not have it, and the hook then says so.
 2. `prepare-commit-msg` adds a line such as `Maps: the-loop, ci-gate` naming every map the commit touches.
 
 When the first hook refuses, the message says which of three things happened:
@@ -89,9 +94,33 @@ After any of them: `npm run docs`, then commit again.
 
 1. Write `maps/<name>.json`: the steps first, then the lines, then one walk for each way the run can end.
 2. Point `covers` at the narrowest text that defines the steps. One section is better than a whole file.
-3. `node tools/maps.mjs check` and fix what it names. A label that does not fit the drawing is named too.
+3. `node tools/maps.mjs check` and fix what it names. A condition or stop reason too long to fit the drawing is
+   named by `npm run docs` (or `node tools/maps.mjs draw`), not by `check`.
 4. `node tools/maps.mjs confirm <name> --by "your name"`, then `npm run docs`.
 5. Open `docs/maps.html`, walk every walk, and read the drawing as a stranger would.
+
+## Use it in another repository
+
+The protocol does not depend on the harness. A test copies exactly these files into a fresh repository, makes one
+map pass there and commits through both hooks.
+
+1. Copy `tools/maps.mjs`, `tools/docs/map-walk.mjs` and `tools/hooks/` (keep the hooks executable).
+2. To draw, copy `tools/docs/map-draw.mjs`, `tools/docs/draw.mjs` and `tools/docs/wordmark.mjs` too.
+3. Write `maps/index.json`:
+   ```json
+   { "format": "ath-maps/v1",
+     "key": ["RELEASE.md", ".github/workflows/*.yml"],
+     "exempt": [{ "file": ".github/workflows/lint.yml", "reason": "One step, no branch: nothing to walk." }] }
+   ```
+   `key` lists patterns (`*` stays inside one folder); every file Git lists that matches one needs a map or an
+   exemption. An exemption names a file that exists and matches a key pattern, with a reason of 12 characters or more.
+4. Write one `maps/<name>.json`, as above.
+5. `git config core.hooksPath tools/hooks`.
+6. `node tools/maps.mjs confirm <name> --by "your name"`, then `node tools/maps.mjs draw` writes
+   `docs/assets/maps/<name>.svg`.
+
+Not carried over: the walkable blocks, `maps.html` and the stale-drawing check, which come from this repository's
+docs build. There, `pre-commit` checks the maps only.
 
 ## Use a drawing
 

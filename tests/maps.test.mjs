@@ -3,13 +3,20 @@
 // Laws MP1 to MP9 (docs/ONTOLOGY.md). The same five questions a person asks of a map before running it.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { mapSvg } from "../tools/docs/map-draw.mjs";
 import { walkMap } from "../tools/docs/map-walk.mjs";
-import { digestOf, loadMaps, mapProblems, problems, touched } from "../tools/maps.mjs";
+import { PORTABLE, digestOf, loadMaps, mapProblems, problems, touched } from "../tools/maps.mjs";
+
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
+/** @param {string} f */
+const read = (f) => readFileSync(join(REPO, f), "utf8");
+/** @param {string} root @param {string} f */
+const read2 = (root, f) => readFileSync(join(root, f), "utf8");
 
 /** A small sound map: ask, decide, write. @returns {any} */
 const sound = () => ({ format: "ath-map/v1", name: "tiny", kind: "workflow", title: "Tiny", question: "?", covers: [{ file: "src.md" }], seen: { digest: "", by: "" }, start: "work",
@@ -224,6 +231,54 @@ test("MP7 (R-14, R-17): a walk is not cut at a fixed length: 31 times round a lo
   m.walks.push({ name: "long", takes: [...Array(31).fill("rejected"), "approved"], ends: "done_written" });
   assert.deepEqual(mapProblems(m), []);
   assert.equal(walkMap(m, m.walks[3].takes).reason, "done_written");
+});
+
+test("MP8 on commit (R-3, R-10, W-6): the files the recipe names run the protocol in a fresh repository, hooks included, and the hook checks what is staged, not the working tree", { skip: process.platform === "win32" ? "the hooks are POSIX sh" : false }, () => {
+  // no Git variable of an outer hook may steer the scratch repository
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+  const root = mkdtempSync(join(tmpdir(), "ath-port-"));
+  /** @param {string[]} a */
+  const git = (a) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd: root, encoding: "utf8", env });
+  /** @param {string[]} a */
+  const maps = (a) => spawnSync(process.execPath, [join(root, "tools", "maps.mjs"), ...a], { cwd: root, encoding: "utf8", env });
+  git(["init", "-q", "-b", "main"]);
+  // the recipe, as the documentation states it
+  const recipe = read("docs/MAPS.md"), page = read("docs/maps.html");
+  for (const f of [...PORTABLE.protocol, ...PORTABLE.drawing]) {
+    assert.ok(recipe.includes(`\`${f}\``) && page.includes(`<code>${f}</code>`), `MAPS.md and maps.html name ${f}`);
+    if (f.endsWith("/")) for (const x of readdirSync(join(REPO, f))) copyFileSync(join(REPO, f, x), (mkdirSync(join(root, f), { recursive: true }), join(root, f, x)));
+    else { mkdirSync(dirname(join(root, f)), { recursive: true }); copyFileSync(join(REPO, f), join(root, f)); }
+  }
+  for (const h of readdirSync(join(root, "tools", "hooks"))) chmodSync(join(root, "tools", "hooks", h), 0o755);
+  mkdirSync(join(root, "maps"));
+  writeFileSync(join(root, "RELEASE.md"), "# Release\n\n## Steps\n\n1. work\n2. ask\n\n## Notes\n");
+  writeFileSync(join(root, "maps", "index.json"), JSON.stringify({ format: "ath-maps/v1", key: ["RELEASE.md"], exempt: [] }));
+  const m = sound(); m.name = "release"; m.covers = [{ file: "RELEASE.md", section: "## Steps" }];
+  writeFileSync(join(root, "maps", "release.json"), JSON.stringify(m));
+  assert.equal(maps(["confirm", "release", "--by", "a reader"]).status, 0);
+  assert.equal(maps(["check"]).status, 0, maps(["check"]).stderr);
+  const draw = maps(["draw"]);
+  assert.equal(draw.status, 0, draw.stderr);
+  assert.match(readFileSync(join(root, "docs", "assets", "maps", "release.svg"), "utf8"), /^<svg[^>]*viewBox/);
+  git(["config", "core.hooksPath", "tools/hooks"]);
+  git(["add", "-A"]);
+  const first = git(["commit", "-q", "-m", "release map"]);
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(git(["log", "-1", "--format=%B"]).stdout, /^Maps: release$/m, "the second hook names the map");
+  // R-3: a breaking edit is staged, then the working file is put back; the commit must still be refused
+  writeFileSync(join(root, "RELEASE.md"), read2(root, "RELEASE.md").replace("2. ask", "2. sign it yourself"));
+  git(["add", "RELEASE.md"]);
+  git(["show", "HEAD:RELEASE.md"]).stdout && writeFileSync(join(root, "RELEASE.md"), git(["show", "HEAD:RELEASE.md"]).stdout);
+  const staged = git(["commit", "-q", "-m", "sneak"]);
+  assert.notEqual(staged.status, 0, "the staged edit is what is committed, so it is what is checked");
+  assert.match(staged.stderr, /release: MP8 RELEASE\.md changed/);
+  // the other way round: a broken working file that is not staged does not block a good commit
+  git(["reset", "-q", "RELEASE.md"]);
+  writeFileSync(join(root, "NOTES.md"), "unrelated\n");
+  git(["add", "NOTES.md"]);
+  writeFileSync(join(root, "RELEASE.md"), read2(root, "RELEASE.md").replace("2. ask", "2. sign it yourself"));
+  const clean = git(["commit", "-q", "-m", "notes"]);
+  assert.equal(clean.status, 0, clean.stderr);
 });
 
 test("MP7, MP8: the drawing shows every step and every line of its map, and a commit that changes a covered file touches that map", () => {

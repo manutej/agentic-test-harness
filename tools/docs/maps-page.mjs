@@ -3,6 +3,7 @@
 // block per map, to paste into any other page, and the section of the README that shows the same drawings.
 import { LIGHT, DARK, PAGE_FONTS, TOKENS, drawingCss, esc, markSvg } from "./draw.mjs";
 import { mapAlt, mapBlock } from "./map-draw.mjs";
+import { PORTABLE } from "../maps.mjs";
 
 /** @typedef {import("./map-walk.mjs").FlowMap} FlowMap */
 
@@ -12,9 +13,9 @@ export const PROTOCOL = [
   ["The drawing is made from the map, never by hand", "<code>npm run docs</code> draws every map as an SVG for the README, as a walkable block for a page, and rewrites the README section. A test fails while any of them is older than its map."],
   ["A map names the text it describes, and carries its digest", "<code>covers</code> lists files, or one section of a file. When that text changes, the digest no longer matches and the check fails until somebody re-reads the map."],
   ["Nine laws are checked on every map", "Every step has a way out. Every way back carries a condition. A person step has a line for nobody answering. Nothing with a side effect comes before the gate. The walks take every line."],
-  ["On every commit, the hook checks first", "<code>npm run hooks</code> installs two hooks. The first refuses a commit while a map disagrees with its source or a drawing is stale. The second adds a <code>Maps:</code> line naming the maps the commit touches."],
+  ["On every commit, the hook checks first", "<code>npm run hooks</code> installs two hooks, once per clone; until then, and with <code>--no-verify</code>, nothing runs. The first checks what is staged and refuses the commit while a map disagrees with its source or a drawing is stale. The second adds a <code>Maps:</code> line naming the maps the commit touches."],
   ["Re-read, then edit or confirm", "If the source still does what the map says: <code>node tools/maps.mjs confirm &lt;name&gt; --by \"you\"</code>. If a step or a line changed: edit the map, then confirm. Either way your name goes on it."],
-  ["CI repeats it, and shows the reviewer the drawings", "The same check runs on a clean checkout. The job summary shows the drawing of every map the change touches."],
+  ["CI repeats it, and shows the reviewer the drawings", "The same check runs on a clean checkout, and that is the check that counts. The job summary shows the drawing of every map the change touches, lists any exemption added or removed, and says so when it cannot tell what the change touches."],
 ];
 
 export const LAWS = [
@@ -103,7 +104,7 @@ ${g.maps.map((m, i) => `<section class="plate" id="${m.name}" aria-labelledby="$
   <ol class="steps">
     <li><div><h3>In Markdown: the drawing as a file</h3><p>GitHub runs no script in a README, so a README gets the SVG. It follows the reader's light or dark setting.</p><pre class="cmd"><code>&lt;img src="docs/assets/maps/the-loop.svg" width="100%" alt="The loop: one story, nine steps"&gt;</code></pre></div></li>
     <li><div><h3>In a page or a slide: the walkable block</h3><p><code>docs/blocks/&lt;name&gt;.html</code> is one self-contained block: its own styles, the drawing, the data, and the script that walks it. Paste it into any HTML page. Without JavaScript the drawing is still complete.</p></div></li>
-    <li><div><h3>In another repository: the protocol itself</h3><p>Copy <code>tools/maps.mjs</code>, <code>tools/docs/map-*.mjs</code>, <code>tools/hooks/</code> and a <code>maps/</code> folder. Nothing depends on the harness, and there are no packages to install.</p></div></li>
+    <li><div><h3>In another repository: the protocol itself</h3><p>Copy ${PORTABLE.protocol.map((f) => `<code>${f}</code>`).join(", ")}. To draw too, add ${PORTABLE.drawing.map((f) => `<code>${f}</code>`).join(", ")}. Write <code>maps/index.json</code> and one map, run <code>git config core.hooksPath tools/hooks</code>, confirm the map, and <code>node tools/maps.mjs draw</code> writes its SVG. No package and nothing else from the harness is needed; a test does exactly this in a fresh repository. There the hook checks the maps only: the walkable blocks and the stale-drawing check come from this repository's own docs build.</p></div></li>
   </ol>
 </section>
 
@@ -147,7 +148,8 @@ export function readmeSection(maps) {
   return `## Maps: every key workflow has a diagram
 
 If it has steps, it has a map. Each drawing below is generated from a JSON file in [\`maps/\`](maps/), names the text
-it describes, and fails a check the moment that text changes without the map being read again. Walk them step by
+it describes, and fails \`node tools/maps.mjs check\` once that text changes until somebody reads the map again: in the
+commit hook if you installed it, and in CI on every push. Walk them step by
 step in [\`docs/maps.html\`](docs/maps.html); the protocol is [\`docs/MAPS.md\`](docs/MAPS.md).
 
 ${PROTOCOL.map(([t], i) => `${i + 1}. ${t}.`).join("\n")}
