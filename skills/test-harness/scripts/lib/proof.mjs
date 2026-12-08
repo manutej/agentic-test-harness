@@ -14,7 +14,7 @@ export const CODE = 0, COMMENT = 1, STRING = 2, QUOTE = 3, DEAD = 4;
  * nothing is treated as a comment, so a marker anywhere is found, and the statement tie only checks token boundaries.
  * @type {Record<string, string>}
  */
-export const SYNTAX_OF = { lean4: "lean", verus: "rust", kani: "rust", dafny: "dafny", tla: "tla" };
+export const SYNTAX_OF = { lean4: "lean", verus: "rust", kani: "rust", dafny: "dafny", tla: "tla", smt: "smt" };
 
 /** Identifier characters: a statement or a marker must not start or end in the middle of a name. */
 const IDENT = /[\p{L}\p{N}_']/u;
@@ -23,7 +23,7 @@ const IDENT = /[\p{L}\p{N}_']/u;
  * PF1: classify every character of a source as code, comment, string, quotation (Lean syntax quotation) or dead
  * (after Lean's `#exit`, outside a TLA+ module). Block comments nest where the language nests them (Lean, Rust,
  * Dafny, TLA+). An unterminated comment, string or quotation makes the whole reading untrustworthy: `ok` is false.
- * @param {string} syntax "lean" | "rust" | "dafny" | "tla" | "tlacfg" | "" (raw)
+ * @param {string} syntax "lean" | "rust" | "dafny" | "tla" | "tlacfg" | "smt" | "" (raw)
  * @param {string} text
  * @returns {{ kinds: Uint8Array, ok: boolean, why: string }}
  */
@@ -31,9 +31,10 @@ export function classify(syntax, text) {
   const n = text.length;
   const kinds = new Uint8Array(n);
   if (syntax === "") return { kinds, ok: true, why: "" };
-  const line = syntax === "lean" ? "--" : syntax === "tla" || syntax === "tlacfg" ? "\\*" : "//";
-  const open = syntax === "lean" ? "/-" : syntax === "tla" || syntax === "tlacfg" ? "(*" : "/*";
-  const close = syntax === "lean" ? "-/" : syntax === "tla" || syntax === "tlacfg" ? "*)" : "*/";
+  // SMT-LIB (PF11): ; to the end of the line; no block comments
+  const line = syntax === "lean" ? "--" : syntax === "tla" || syntax === "tlacfg" ? "\\*" : syntax === "smt" ? ";" : "//";
+  const open = syntax === "lean" ? "/-" : syntax === "tla" || syntax === "tlacfg" ? "(*" : syntax === "smt" ? "\u0000\u0000" : "/*";
+  const close = syntax === "lean" ? "-/" : syntax === "tla" || syntax === "tlacfg" ? "*)" : syntax === "smt" ? "\u0000\u0000" : "*/";
   const identBefore = (/** @type {number} */ i) => i > 0 && IDENT.test(text[i - 1]);
   const mark = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ k) => { kinds.fill(k, a, Math.min(b, n)); };
   let i = 0;
@@ -74,6 +75,16 @@ export function classify(syntax, text) {
       let j = i + 2;
       while (j < n && !(text[j] === '"' && text[j + 1] !== '"')) j += text[j] === '"' ? 2 : 1;
       if (j >= n) return { kinds, ok: false, why: `an unterminated verbatim string at offset ${i}` };
+      mark(i, j + 1, STRING);
+      i = j + 1;
+      continue;
+    }
+    // SMT-LIB: "..." where "" is a quote; |quoted symbol| may hold any text but |
+    if (syntax === "smt" && (c === '"' || c === "|")) {
+      let j = i + 1;
+      if (c === "|") { while (j < n && text[j] !== "|") j++; }
+      else while (j < n && !(text[j] === '"' && text[j + 1] !== '"')) j += text[j] === '"' ? 2 : 1;
+      if (j >= n) return { kinds, ok: false, why: `an unterminated ${c === "|" ? "quoted symbol" : "string"} at offset ${i}` };
       mark(i, j + 1, STRING);
       i = j + 1;
       continue;
@@ -300,6 +311,22 @@ export function tlcChecks(statement, files) {
     }
   }
   return `${cfgs.map((f) => f.path).join(", ")} does not list ${name} under INVARIANT or PROPERTY (outside a comment), so TLC does not check it`;
+}
+
+/**
+ * PF11 (VP-5): how many `(check-sat)` commands the SMT-LIB files hold, in code (not in a comment, a string or a quoted
+ * symbol); null when a file cannot be read that way.
+ * @param {Array<{ text: string }>} files
+ * @returns {number | null}
+ */
+export function smtChecks(files) {
+  let n = 0;
+  for (const f of files) {
+    const r = classify("smt", f.text);
+    if (!r.ok) return null;
+    n += [...blanked(f.text, r.kinds, [COMMENT, STRING]).matchAll(/\(\s*check-sat\s*\)/g)].length;
+  }
+  return n;
 }
 
 /** The axioms every Lean 4 proof may rest on: the standard three. */

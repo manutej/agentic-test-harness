@@ -17,7 +17,7 @@ import { KEPT_KEY, checkSignature, citationHint, contractHash, isDate, needsEvid
 import { decide, flakyCases, judgeProof } from "./lib/gate.mjs";
 import { pinLean } from "./lib/leanpin.mjs";
 import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanListHash, scanProof, verdictOf } from "./lib/ledger.mjs";
-import { leanAxioms, nearestLine, tieStatement } from "./lib/proof.mjs";
+import { leanAxioms, nearestLine, smtChecks, tieStatement } from "./lib/proof.mjs";
 import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib/packs.mjs";
 import { proofSummary, renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
 import { BINS, EXIT, ORACLES, PACK_KINDS, checkEngineDefs, checkerListIssues, checkerOf, enginesOf, isOneOf } from "./lib/taxonomy.mjs";
@@ -777,8 +777,11 @@ function proofOf(root, contract, target, engine, files, via, check) {
   const axioms = engine === "lean4" ? leanAxioms(o.proof.statement, [check.axioms ?? "", check.out ?? ""].join("\n"), o.proof.theorem) : null;
   if (axioms && axioms.count > 1) say(`Note: Lean's axioms line for ${axioms.theorem} appears ${axioms.count} times in the output. A proof can print such a line itself, so nobody can tell which one Lean printed: the gate will fail this obligation.`);
   if (axioms && axioms.extra.length) say(`Note: the output says the theorem depends on ${axioms.extra.join(", ")}, beyond the standard three.`);
+  // PF11 (VP-5): an SMT file holds exactly one (check-sat): the one line of output is then its verdict
+  const checks = ENGINES[engine]?.one_check ? smtChecks(files) : undefined;
+  if (checks !== undefined && checks !== 1) say(`Note: the proof files hold ${checks === null ? "an unreadable" : checks} (check-sat) command(s); exactly one is needed, so that the one line the solver prints is the verdict on the statement. The gate will fail this obligation.`);
   if (via === "typed") say(`Note: the exit code was typed in, not observed. ${config.proof?.require_run === false ? "proof.require_run is false, so it can count; every gate report lists it as typed in." : "proof.require_run is true (the default): the gate will not count it. `harness run --engine` runs the checker and records what it did."}`);
-  return { engine, via, statement_sha256: claimed, statement_found: found, ...(found ? {} : { statement_why: tie.why }), scanned, scan_list_sha256: scanListHash(engine, extra, ENGINES), forbidden, files: files.map((f, i) => ({ path: f.path, sha256: f.sha256, found: perFile[i] })), output_checked, ...(axioms ? { axioms } : {}), ...(output_checked ? { expect: { line: check.expect, all: check.expectAll }, output_sha256: sha256(check.out ?? "") } : {}) };
+  return { engine, via, statement_sha256: claimed, statement_found: found, ...(found ? {} : { statement_why: tie.why }), scanned, scan_list_sha256: scanListHash(engine, extra, ENGINES), forbidden, files: files.map((f, i) => ({ path: f.path, sha256: f.sha256, found: perFile[i] })), output_checked, ...(checks !== undefined ? { checks } : {}), ...(axioms ? { axioms } : {}), ...(output_checked ? { expect: { line: check.expect, all: check.expectAll }, output_sha256: sha256(check.out ?? "") } : {}) };
 }
 
 /**
@@ -831,15 +834,30 @@ function successLine(root, engine, given, key) {
 }
 
 /**
+ * PF11 (VP-5, VP-9): whether the output must be exactly one line: SMT always; engine other when its success line is
+ * given with --expect (one line among many would let the file print the line itself, or a second verdict go unseen).
+ * @param {string} root @param {string} engine @param {string | undefined} expect @param {string | undefined} expectAll
+ * @returns {boolean}
+ */
+function onlyLine(root, engine, expect, expectAll) {
+  if (engine === "") return false;
+  const def = enginesOf(loadConfig(root))[engine];
+  return def?.one_check === true || (engine === "other" && expect !== undefined && expectAll === undefined);
+}
+
+/**
  * PF3: --expect is a whole line of the output (white space at its ends aside), never a piece of one; --expect-all
- * needs every non-blank line to be that line, and at least one.
+ * needs every non-blank line to be that line, and at least one. `only` (PF11, VP-9): the output is exactly one
+ * non-blank line (SMT, and engine other with --expect: nothing else may be printed).
  * @param {string} text
  * @param {string | undefined} line
  * @param {string | undefined} all
+ * @param {boolean} [only]
  * @returns {boolean}
  */
-export function outputProves(text, line, all) {
+export function outputProves(text, line, all, only = false) {
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "");
+  if (only && lines.length !== 1) return false;
   if (line !== undefined && !lines.includes(line.trim())) return false;
   if (all !== undefined && (lines.length === 0 || lines.some((l) => l !== all.trim()))) return false;
   return true;
@@ -931,7 +949,7 @@ function cmdRecord(root, flags) {
     /** @type {string} */
     let verdict = flags["timed-out"] === true ? "unknown" : code === 0 ? "pass" : "fail";
     // PF3: for a proof, --expect is a whole line of the output, never a piece of one
-    if (verdict === "pass" && format === "proof" && (expect !== undefined || expectAll !== undefined)) verdict = out && outputProves(out.text, expect, expectAll) ? "pass" : "fail";
+    if (verdict === "pass" && format === "proof" && (expect !== undefined || expectAll !== undefined)) verdict = out && outputProves(out.text, expect, expectAll, onlyLine(root, proofEngine, expect, expectAll)) ? "pass" : "fail";
     else if (verdict === "pass" && expect !== undefined && !(out && out.text.includes(expect))) verdict = "fail";
     /** @type {Record<string, unknown>} */
     const body = { kind: "result", rev, rev_override, rev_tops, target, verdict, counts: { total: 1, pass: verdict === "pass" ? 1 : 0, fail: verdict === "fail" ? 1 : 0, error: 0, skipped: 0 }, format, tool, seed, author, exit_code: code };
@@ -1156,7 +1174,7 @@ function cmdRun(root, flags, rest) {
   const expect = engine === undefined ? opt(flags, "expect") : successLine(root, engine, opt(flags, "expect"), "expect");
   /** @type {string} */
   let verdict = timedOut ? "unknown" : r.error ? "error" : r.status === 0 ? "pass" : "fail";
-  if (verdict === "pass" && proofFiles && (expect !== undefined || expectAll !== undefined)) verdict = outputProves(out, expect, expectAll) ? "pass" : "fail";
+  if (verdict === "pass" && proofFiles && (expect !== undefined || expectAll !== undefined)) verdict = outputProves(out, expect, expectAll, onlyLine(root, engine ?? "", expect, expectAll)) ? "pass" : "fail";
   else if (verdict === "pass" && expect !== undefined && !out.includes(expect)) verdict = "fail";
   const runRev = revDetailOf(root, flags);
   /** @type {Record<string, unknown> | undefined} */
@@ -1470,7 +1488,7 @@ First run
 Evidence (nothing is run unless you use \`run\`)
   record --format junit --file <xml or directory of xml> [--seed S] [--author A] [--target <id>]   (--file may repeat)
   record --format exit --target <id> --exit-code N [--output-file F] [--expect TEXT] [--timed-out]
-  record --format proof --target <id> --engine <lean4|verus|bend|dafny|kani|tla|other> --exit-code N --proof-file F [--proof-file F ...] [--output-file F --expect LINE | --expect-all LINE] [--axioms-file F]   (F may be a folder: its files of that engine)
+  record --format proof --target <id> --engine <lean4|verus|bend|dafny|kani|tla|smt|other> --exit-code N --proof-file F [--proof-file F ...] [--output-file F --expect LINE | --expect-all LINE] [--axioms-file F]   (F may be a folder: its files of that engine)
   record --format mutation-pit --file mutations.xml [--scope S]          (Java: PIT)
   record --format mutation-elements --file <json> [--scope S]            (Stryker family)
   record --format mutation-summary --killed N --survived N [--timeout N] [--no-coverage N] [--killing C1.a,C2.a] [--scope S]   (any other tool, e.g. mutmut)

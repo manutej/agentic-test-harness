@@ -1,0 +1,6 @@
+(set-option :timeout 1)
+(declare-fun x () Int)
+(declare-fun y () Int)
+(assert (not (>= (* x x) 0)))
+(assert (= (* x y x y y) 12345678901))
+(check-sat)

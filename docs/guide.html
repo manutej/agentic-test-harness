@@ -570,7 +570,7 @@ First run
 Evidence (nothing is run unless you use `run`)
   record --format junit --file &lt;xml or directory of xml&gt; [--seed S] [--author A] [--target &lt;id&gt;]   (--file may repeat)
   record --format exit --target &lt;id&gt; --exit-code N [--output-file F] [--expect TEXT] [--timed-out]
-  record --format proof --target &lt;id&gt; --engine &lt;lean4|verus|bend|dafny|kani|tla|other&gt; --exit-code N --proof-file F [--proof-file F ...] [--output-file F --expect LINE | --expect-all LINE] [--axioms-file F]   (F may be a folder: its files of that engine)
+  record --format proof --target &lt;id&gt; --engine &lt;lean4|verus|bend|dafny|kani|tla|smt|other&gt; --exit-code N --proof-file F [--proof-file F ...] [--output-file F --expect LINE | --expect-all LINE] [--axioms-file F]   (F may be a folder: its files of that engine)
   record --format mutation-pit --file mutations.xml [--scope S]          (Java: PIT)
   record --format mutation-elements --file &lt;json&gt; [--scope S]            (Stryker family)
   record --format mutation-summary --killed N --survived N [--timeout N] [--no-coverage N] [--killing C1.a,C2.a] [--scope S]   (any other tool, e.g. mutmut)

@@ -25,7 +25,7 @@ export const SCOPE_ALIASES = /** @type {Record<string, string>} */ ({ unit: "log
 export const DEPTH_ALIASES = /** @type {Record<string, string>} */ ({ property: "generated", pbt: "generated", metamorphic: "generated", fuzz: "generated", proof: "proven", formal: "proven", fixture: "example", unit: "example" });
 
 /**
- * @typedef {{ forbid: string[], patterns: Array<[string, string]>, note: string, exit_means_proved: boolean, bounded: boolean, extensions: string[], checkers: string[], refused_options?: string[], meaning?: string[], subjects?: string[], expect?: string, expect_all?: string, configured?: boolean }} EngineDef
+ * @typedef {{ forbid: string[], patterns: Array<[string, string]>, note: string, exit_means_proved: boolean, bounded: boolean, extensions: string[], checkers: string[], refused_options?: string[], meaning?: string[], one_check?: boolean, subjects?: string[], expect?: string, expect_all?: string, configured?: boolean }} EngineDef
  */
 
 /**
@@ -39,6 +39,7 @@ export const DEPTH_ALIASES = /** @type {Record<string, string>} */ ({ property: 
  * `checkers` (PF9): the programs `run --engine` accepts as this engine's checker, as words a command must begin with
  * (the program compared by its file name; `…` stands for exactly one word of any kind). `other` takes its list from
  * proof.other_checkers in config.json. `refused_options` are options that make the checker run something else.
+ * `one_check` (PF11): SMT-LIB: exactly one (check-sat) in the proof files, and the output is exactly the one success line.
  * `meaning` (PF8, D8): markers that change only what the statement's text means. Lean 4 is asked the meaning itself,
  * so these count only for a proof whose meaning Lean did not check (proof.require_run false); they are waivable.
  * @type {Record<string, EngineDef>}
@@ -50,6 +51,7 @@ export const ENGINES = {
   dafny: { checkers: ["dafny verify"], extensions: [".dfy"], bounded: false, exit_means_proved: true, forbid: ["{:axiom}"], patterns: [["assume", "\\bassume\\b"], ["{:verify false}", "\\{:verify\\s+false\\}"], ["{:extern}", "\\{:\\s*extern"], ["{:only}", "\\{:\\s*only\\b"], ["{:axiom}", "\\{:\\s*axiom\\b"], ["expect", "\\bexpect\\b"], ["body-less declaration", "\\b(?:lemma|method|function|predicate)\\b[^{]*?(?=\\b(?:lemma|method|function|predicate|datatype|codatatype|class|module|trait|newtype|const|iterator|import)\\b|(?![\\s\\S]))"]], note: "SMT-backed. `expect` is an assumption for the verifier; a body-less lemma, method or function is accepted silently by `dafny verify`." },
   kani: { checkers: ["kani", "cargo kani"], extensions: [".rs"], bounded: true, exit_means_proved: true, forbid: [], patterns: [["assume(", "\\bassume\\s*\\("], ["cfg", "#!?\\[\\s*cfg(?:_attr)?\\s*\\((?!\\s*kani\\s*\\))"], ["any_where", "\\bany_where\\b"], ["kani::stub", "kani\\s*::\\s*stub"], ["should_panic", "\\bshould_panic\\b"]], note: "Bounded model checking: state the unwind bound in `bounds`." },
   tla: { checkers: ["tlc", "java -cp … tlc2.TLC", "apalache-mc check"], extensions: [".tla", ".cfg"], bounded: true, exit_means_proved: true, forbid: [], patterns: [], note: "Model checking is exhaustive only within the stated bounds. `subject` is always `model`. The invariant must be listed in the TLC configuration (.cfg) passed with --proof-file." },
+  smt: { checkers: ["z3", "cvc5"], extensions: [".smt2"], bounded: false, exit_means_proved: false, expect_all: "unsat", one_check: true, subjects: ["model"], forbid: [], patterns: [["(echo", "\\(\\s*echo\\b"], ["(set-option that changes output", "\\(\\s*set-option\\s+:(?:print-success|regular-output-channel|diagnostic-output-channel|verbosity)\\b"], ["(push", "\\(\\s*push\\b"], ["(pop", "\\(\\s*pop\\b"], ["(reset", "\\(\\s*reset(?:-assertions)?\\b"], ["(exit", "\\(\\s*exit\\b"], ["(assert false)", "\\(\\s*assert\\s+false\\s*\\)"], ["(get-...)", "\\(\\s*get-[a-z-]+"], ["(check-sat-assuming", "\\(\\s*check-sat-assuming\\b"], ["(include", "\\(\\s*include\\b"]], note: "SMT-LIB (z3, cvc5): the file must hold exactly one (check-sat), and the solver's whole output must be the one line unsat. Commands that print or that drop assertions are markers. No scan can tell that the file's other assertions contradict each other or do not model the claim: an SMT file is a model a person must read." },
   other: { checkers: [], extensions: [], bounded: false, exit_means_proved: false, forbid: [], patterns: [], note: "Unknown engine: no trusted-base scan is possible, and the report says so. Its exit code does not mean proved: its output is read with --expect or --expect-all." },
 };
 

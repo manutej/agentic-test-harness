@@ -394,8 +394,9 @@ test("CF3 (P-11): a declaration cannot redefine a built-in engine, scan nothing,
   /** @param {any} engines */
   const refused = (engines) => { writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { engines } })); const r = cli(root, ["check"]); return r.code === 3 ? r.err : ""; };
   assert.match(refused({ lean4: { ...ROCQ, forbid: [] } }), /built-in engine and cannot be redefined/);
-  assert.match(refused({ smt: { ...ROCQ, forbid: [], exit_means_proved: false, expect_all: "unsat" } }), /looks for no marker/);
-  assert.match(refused({ smt: { ...ROCQ, forbid: ["(assume"], exit_means_proved: false } }), /name the line that does/);
+  assert.match(refused({ smt: { ...ROCQ, forbid: ["(push"], exit_means_proved: false, expect_all: "unsat" } }), /built-in engine and cannot be redefined/, "PF11: smt is built in now");
+  assert.match(refused({ yices: { ...ROCQ, forbid: [], exit_means_proved: false, expect_all: "unsat" } }), /looks for no marker/);
+  assert.match(refused({ yices: { ...ROCQ, forbid: ["(assume"], exit_means_proved: false } }), /name the line that does/);
   assert.match(refused({ cbmc: { ...ROCQ, patterns: [["bad", "("]] } }), /not a regular expression/);
   assert.match(refused({ isabelle: { forbid: ["sorry"] } }), /exit_means_proved must be true or false/);
   assert.match(refused({ isabelle: { ...ROCQ, trusted: true } }), /trusted is not a field/);
@@ -405,14 +406,14 @@ test("CF3 (P-11): a declaration cannot redefine a built-in engine, scan nothing,
 
 test("CF3 (P-11): a declared engine's success line is used by run and record, and a different one on the command line is refused", () => {
   const c = baseContract();
-  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "smt", subject: "model", statement: "(assert (not (>= (* x x) 0)))", bridge: "C1.b" } });
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "solver", subject: "model", statement: "(assert (not (>= (* x x) 0)))", bridge: "C1.b" } });
   const root = tmp();
   writeContract(root, signed(c));
-  writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { engines: { smt: { forbid: ["(push)"], exit_means_proved: false, expect_all: "unsat", bounded: false, subjects: ["model"], extensions: [".smt2"], checkers: ["solver"] } } } }));
+  writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { engines: { solver: { forbid: ["(push)"], exit_means_proved: false, expect_all: "unsat", bounded: false, subjects: ["model"], extensions: [".smt2"], checkers: ["solver"] } } } }));
   const src = putFile(root, "proofs/popped.smt2", proofFixture("smt/popped.smt2"));
   const z3 = fakeChecker(root, "solver", `process.stdout.write(${JSON.stringify(proofFixture("smt/good.out"))})`);
-  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "smt", "--proof-file", src, "--expect-all", "sat", "--", z3, "proofs/popped.smt2"]).code, 3, "the settings fix the success line");
-  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "smt", "--proof-file", src, "--", z3, "proofs/popped.smt2"]).code, 0);
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "solver", "--proof-file", src, "--expect-all", "sat", "--", z3, "proofs/popped.smt2"]).code, 3, "the settings fix the success line");
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "solver", "--proof-file", src, "--", z3, "proofs/popped.smt2"]).code, 0);
   assert.match(gateOn(root).detail, /rests on \(push\)/, "the team's marker caught the pushed scope");
 });
 

@@ -16,6 +16,9 @@ Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **form
   not count, for any engine, nor a Lean 4 proof without Lean's own check. A person may set it to false; every report
   and every `gate` run then says so, and `lock --check` shows it. Projects that relied on `record --format proof`
   must either run the checker with `harness run --engine` or relax this setting.
+- **format** engines (VP-5, VP-9): `smt` is built in (z3, cvc5; PF11). A `config.json` that declares an engine named
+  `smt` is refused: remove the declaration (the built-in rules are stricter). `other` may not run `z3` or `cvc5`; use
+  `smt`. Engine `other` with `--expect` needs the whole output to be that line.
 - **format** `config.json` (D4): new setting `proof.unpinned`, `list` (default) or `refuse`. A proof no checker was
   asked about passes only as "accepted by the checker, NOT PINNED" and is named, with its files, in every report (PF10).
 - Lean 4 scan (D8): `macro_rules`, `macro`, `syntax`, `notation`, `infix`/`prefix`/`postfix`, `elab`, `run_cmd`,

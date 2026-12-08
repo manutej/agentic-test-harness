@@ -97,7 +97,10 @@ them apart. It then reads the case as not passed, or says plainly that it cannot
       promise: that the context modules define the statement's words as the claim needs. A person reads them, and
       the package modules they import, in full; every gate report names them. Lean, Lake and code that runs while
       Lake configures the package (`lakefile.lean`, plugins and options it sets) are trusted. Not run with Mathlib.
-   2. Every other engine (Verus, Kani, Dafny, TLA+, Bend, SMT, declared engines, `other`) and Lean 4 with
+   2. For SMT, contradictory assertions (`(assert (> x 0))` with `(assert (< x 0))`) make the solver say `unsat`
+      for any claim; no scan can see that (only the literal `(assert false)` is caught). An SMT file is a model a
+      person reads in full.
+   3. Every other engine (Verus, Kani, Dafny, TLA+, Bend, SMT, declared engines, `other`) and Lean 4 with
       `proof.require_run` false: the checker's own program ran (or, when relaxed, an exit code was typed in) and its
       output said proved; the statement's text is a declaration in the proof files; the scan found no marker. The
       scan and the tie read text: they catch the honest mistake and the lazy shortcut, not a determined attempt (a

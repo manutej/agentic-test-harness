@@ -107,6 +107,7 @@ export function judgeProof(o, p, config, ENGINES, waived, files) {
   if (forbidden === null) return fail("the proof source was not scanned for unproven assumptions");
   if (forbidden.length > 0) return fail(`the proof rests on ${forbidden.join(", ")}: that is a hole, not a proof`);
   if (p.scan_list_sha256 !== scanListHash(engine, config.proof?.forbid?.[engine] ?? [], ENGINES)) return fail("scanned with another marker list than the one in force now (the built-in list or proof.forbid in config.json changed since): run the checker and record again");
+  if (def?.one_check === true && p.checks !== 1) return fail(`the proof files hold ${typeof p.checks === "number" ? p.checks : "no counted"} (check-sat) command(s): exactly one is needed, so that the solver's one line of output is its verdict on the statement`);
   if (def && !def.exit_means_proved && p.output_checked !== true) return fail(`for ${engine}, exit 0 does not mean proved, and this record did not read the checker's output: record it with --output-file and --expect or --expect-all`);
   const changed = changedProofFile(p, files);
   if (changed) return fail(`the proof file ${changed} changed or is gone since it was scanned: run the checker and record again`);

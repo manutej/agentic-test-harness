@@ -130,13 +130,13 @@ engines (`other` and `bend`, and any engine your settings declare so) a pass nee
 line that says proved:
 
 1. `--expect LINE`: one line of the output, white space at its ends aside, is exactly `LINE`. A line that only
-   contains it (`not unsat`) does not count.
+   contains it (`not unsat`) does not count. For engine `other`, the whole output must be that one line.
 2. `--expect-all LINE`: every non-blank line is exactly `LINE`, and there is at least one. Use this for SMT, where
    each `(check-sat)` prints one line: `--expect-all unsat`.
 
 ```bash
-z3 proofs/square.smt2 > z3.out; harness record --format proof --target C5.p --engine other --exit-code $? --output-file z3.out --expect-all unsat --proof-file proofs/square.smt2
-harness run --target C5.p --engine other --proof-file proofs/square.smt2 --expect-all unsat -- z3 proofs/square.smt2   # needs "other_checkers": ["z3"] in the settings
+harness run --target C5.p --engine smt --proof-file proofs/square.smt2 -- z3 proofs/square.smt2
+harness run --target C7.p --engine other --proof-file proofs/c.v --expect "Closed under the global context" -- coqc proofs/c.v   # needs "other_checkers": ["coqc"]
 ```
 
 Without them `record` and `run` refuse, and the gate fails an older record that did not read the output.
@@ -172,7 +172,8 @@ changed since it was scanned. The harness:
 | Dafny | code or model | `assume`, `expect`, `{:axiom}`, `{:verify false}`, `{:extern}`, `{:only}`, a lemma, method, function or predicate with no body | SMT-backed. `expect` is an assumption for the verifier; `dafny verify` accepts a body-less lemma silently. |
 | Kani | code (Rust), bounded | `assume(...)`, `any_where`, `kani::stub`, `should_panic`, `#[cfg(...)]` other than `cfg(kani)` | State the unwind bound. |
 | TLA+ / TLC | model, bounded | none scanned; the definition must be listed under `INVARIANT` or `PROPERTY` in the `.cfg` passed with `--proof-file` | Always `subject: model`; exhaustive only within the model size. |
-| other | unknown | nothing can be scanned | The report says so. |
+| SMT (z3, cvc5) | model | `(echo`, output options, `(push`, `(pop`, `(reset`, `(exit`, `(get-...)`, `(check-sat-assuming`, `(include`, `(assert false)`; exactly one `(check-sat)` | See "SMT-LIB" below. |
+| other | unknown | nothing can be scanned | The report says so. With `--expect`, the whole output must be that one line. |
 
 A team can add markers per engine in `.harness/config.json`; the built-in list can be extended, never shortened:
 
@@ -281,7 +282,29 @@ source. Try it on a branch first.
 4. The record marks a file reached only through the crate as `package`: a module the crate does not declare is not
    checked. Prefer naming files.
 
-## Adding an engine (Coq/Rocq, Isabelle, CBMC, an SMT solver)
+## SMT-LIB (z3, cvc5)
+
+`smt` is a built-in engine (run for real with z3; cvc5 not run). An SMT file proves the contract's claim when the
+solver says the claim's negation, asserted with the model's other assertions, has no solution. The harness:
+
+1. reads the file with SMT-LIB's comment rules (`;`), strings and `|quoted symbols|`;
+2. requires exactly one `(check-sat)` in the proof files, and the solver's whole output to be the one line `unsat`
+   (`run` and `record` refuse another success line; the line is fixed);
+3. reports as markers the commands that print or drop assertions: `(echo`, `(set-option :print-success` and the
+   other output options, `(push`, `(pop`, `(reset`, `(exit`, `(get-...)`, `(check-sat-assuming`, `(include`, and the
+   literal `(assert false)`;
+4. ties the statement as text: the contract's `(assert ...)` must be in the file, outside comments.
+
+```bash
+harness run --target C5.p --engine smt --proof-file proofs/square.smt2 -- z3 proofs/square.smt2
+```
+
+**What no scan can see:** the file's other assertions can contradict each other (`(assert (> x 0))` and
+`(assert (< x 0))`), or say something the claim does not need, and the solver then says `unsat` for any claim. The
+literal `(assert false)` is caught; nothing else of that kind is. An SMT file is a model a person must read in full,
+and every gate report says so (it is not pinned).
+
+## Adding an engine (Coq/Rocq, Isabelle, CBMC, another solver)
 
 Declare it in `.harness/config.json`. No code changes. The harness refuses a declaration that would weaken the lane:
 
@@ -301,15 +324,13 @@ Declare it in `.harness/config.json`. No code changes. The harness refuses a dec
     "engines": {
       "rocq": { "forbid": ["Admitted", "admit", "Axiom", "Parameter", "Conjecture", "Abort"], "exit_means_proved": true, "bounded": false, "subjects": ["model"], "extensions": [".v"], "checkers": ["coqc"] },
       "isabelle": { "forbid": ["sorry", "oops", "axiomatization", "quick_and_dirty"], "exit_means_proved": true, "bounded": false, "subjects": ["model"], "extensions": [".thy"], "checkers": ["isabelle build"] },
-      "cbmc": { "forbid": ["__CPROVER_assume"], "exit_means_proved": true, "bounded": true, "subjects": ["code"], "extensions": [".c", ".h"], "checkers": ["cbmc"] },
-      "smt": { "forbid": ["(push)"], "exit_means_proved": false, "expect_all": "unsat", "bounded": false, "subjects": ["model"], "extensions": [".smt2"], "checkers": ["z3", "cvc5"] }
+      "cbmc": { "forbid": ["__CPROVER_assume"], "exit_means_proved": true, "bounded": true, "subjects": ["code"], "extensions": [".c", ".h"], "checkers": ["cbmc"] }
     }
   }
 }
 ```
 
-These starter lists were written from each tool's documentation and **not run against the real checkers** (z3
-apart, for `smt`). For Coq/Rocq, also record `Print Assumptions <theorem>.` and expect
+These starter lists were written from each tool's documentation and **not run against the real checkers**. For Coq/Rocq, also record `Print Assumptions <theorem>.` and expect
 `Closed under the global context`. For CBMC, run with `--unwinding-assertions` whenever you pass `--unwind`.
 
 The scan of a declared engine searches the whole text, comments included (the harness does not know its comment
