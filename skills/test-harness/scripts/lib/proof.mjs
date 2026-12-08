@@ -281,10 +281,41 @@ export function tieStatement(engine, statement, files) {
         const cfg = tlcChecks(statement, files);
         if (cfg !== "") return { found: false, why: cfg };
       }
+      if (engine === "bend") {
+        const reach = bendReaches(statement, files);
+        if (reach !== "") return { found: false, why: reach };
+      }
       return { found: true, why: "", file: f.path };
     }
   }
   return { found: false, why: why.length ? [...new Set(why)].join("; ") : "none of the proof files contains the contract's statement" };
+}
+
+/**
+ * PF1 (VP-13): a Bend statement is the definition of the function that tests the property, and `main` must reach it
+ * through calls (Bend has no theorem syntax, so this is the only tie there is). `main` itself is not a property.
+ * Text after `#` on a line is a comment. Every `def` runs to the next `def` at the start of a line.
+ * @param {string} statement
+ * @param {Array<{ path: string, text: string }>} files
+ * @returns {string} "" when main reaches it, else why not
+ */
+export function bendReaches(statement, files) {
+  const name = (/^\s*def\s+([A-Za-z_][A-Za-z0-9_./-]*)\s*\(/.exec(statement) ?? ["", ""])[1];
+  if (name === "") return "a Bend statement is the definition of the function that tests the property: def <name>(...): ...";
+  if (name === "main") return "a Bend statement is the property's function, not main: main only runs it over the domain";
+  const text = files.map((f) => f.text.split(/\r?\n/).map((l) => l.replace(/#.*$/, "")).join("\n")).join("\n");
+  /** @type {Map<string, string>} */
+  const bodies = new Map();
+  const defs = [...text.matchAll(/^def\s+([A-Za-z_][A-Za-z0-9_./-]*)\s*\(/gm)];
+  defs.forEach((m, i) => bodies.set(m[1], text.slice((m.index ?? 0) + m[0].length, i + 1 < defs.length ? defs[i + 1].index : text.length)));
+  if (!bodies.has("main")) return "the Bend files have no main";
+  const seen = new Set(["main"]);
+  const todo = ["main"];
+  while (todo.length) {
+    const body = bodies.get(/** @type {string} */ (todo.pop())) ?? "";
+    for (const callee of bodies.keys()) if (!seen.has(callee) && new RegExp(`(?<![A-Za-z0-9_./-])${callee.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}\\s*\\(`).test(body)) { seen.add(callee); todo.push(callee); }
+  }
+  return seen.has(name) ? "" : `main never calls ${name}, directly or through other functions, so the run checks nothing about it`;
 }
 
 /** The keywords of a TLC configuration file. */

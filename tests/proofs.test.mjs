@@ -542,3 +542,11 @@ test("PF1 (VP-10): something other than an attribute or a modifier before the st
   assert.equal(statementInSources("fn check()", ["#[kani::proof] let x = 1; fn check() {}\n"], "kani"), false);
   assert.equal(statementInSources("theorem f_pos (n : Nat) : f n > 0", ["@[simp] private theorem f_pos (n : Nat) : f n > 0 := by decide\n"], "lean4"), true, "attributes and modifiers may stand before it");
 });
+
+test("PF1 (VP-13): a Bend statement is the property's function, which main reaches through calls; main itself, or a function main never calls, does not tie (real bend run-rs prints Result: 1 for the file that checks nothing)", () => {
+  const files = (/** @type {string} */ f) => [{ path: f, text: proofFixture(`bend/${f}`) }];
+  assert.match(tieStatement("bend", "def main():", files("escape-main-checks-nothing.bend")).why, /not main/);
+  assert.equal(tieStatement("bend", "def check(a, b):\n  return (a + b) == (b + a)", files("commutes.bend")).found, true, "main -> all_a -> all_b -> check");
+  const unreached = [{ path: "u.bend", text: "def check(a, b):\n  return 1\n\ndef main():\n  # check(1, 2) is only a comment\n  return 1\n" }];
+  assert.match(tieStatement("bend", "def check(a, b):", unreached).why, /main never calls check/);
+});

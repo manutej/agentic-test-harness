@@ -19,6 +19,8 @@ Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **form
 - **format** engines (VP-5, VP-9): `smt` is built in (z3, cvc5; PF11). A `config.json` that declares an engine named
   `smt` is refused: remove the declaration (the built-in rules are stricter). `other` may not run `z3` or `cvc5`; use
   `smt`. Engine `other` with `--expect` needs the whole output to be that line.
+- Bend (VP-13): the statement must be the property's `def`, not `main`, and `main` must reach it through calls.
+  A contract whose Bend statement is `def main():` no longer ties: sign the property's definition instead.
 - Verus and Kani scan (VP-7): the markers `assume(` and `admit(` became the whole words `assume` and `admit`, so an
   alias (`use kani::assume as precondition`) is caught. Records scanned with the old list fail the gate until
   recorded again (PF4). Not run against Kani or Verus.
