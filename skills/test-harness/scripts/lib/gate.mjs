@@ -71,7 +71,7 @@ import { DEPTHS, EXIT, SCOPES, checkerOf, enginesOf } from "./taxonomy.mjs";
  * @returns {{ checked: boolean, list: string[], extra: string[], count: number }}
  */
 function axiomsOf(p) {
-  const a = /** @type {any} */ (p.axioms);
+  const a = /** @type {import("./types.mjs").AxiomsView | undefined} */ (p.axioms);
   if (!a || !Array.isArray(a.list) || !Array.isArray(a.extra)) return { checked: false, list: [], extra: [], count: 0 };
   return { checked: true, list: a.list.map(String), extra: a.extra.map(String), count: Number(a.count ?? 1) };
 }
@@ -97,7 +97,7 @@ export function judgeProof(o, p, config, ENGINES, waived, files) {
   const pin = /** @type {Record<string, any> | null} */ (p.pin !== null && typeof p.pin === "object" ? p.pin : null);
   // once Lean was asked, it says what the text means better than any marker can, whatever it answered
   const moot = new Set(engine === "lean4" && pin !== null ? def?.meaning ?? [] : []);
-  const perFile = Array.isArray(p.files) && p.files.every((/** @type {any} */ f) => Array.isArray(f?.found)) ? /** @type {Array<{ found: string[], sha256: unknown }>} */ (p.files) : null;
+  const perFile = Array.isArray(p.files) && p.files.every((/** @type {unknown} */ f) => f !== null && typeof f === "object" && Array.isArray(/** @type {Record<string, unknown>} */ (f).found)) ? /** @type {Array<{ found: string[], sha256: unknown }>} */ (p.files) : null;
   const forbidden = !Array.isArray(p.forbidden) ? null : (perFile ? [...new Set(perFile.flatMap((f) => f.found.filter((m) => !waived(m, f.sha256))))].sort() : /** @type {string[]} */ (p.forbidden)).filter((m) => !moot.has(m));
   const waivedCount = perFile ? perFile.reduce((n, f) => n + f.found.filter((m) => waived(m, f.sha256) && !moot.has(m)).length, 0) : 0;
   const mootFound = perFile ? [...new Set(perFile.flatMap((f) => f.found.filter((m) => moot.has(m))))].sort() : [];
@@ -682,16 +682,16 @@ export function decide(input) {
   if (config.proof?.require_run === false) notes.push("proof.require_run is FALSE (relaxed by a person in config.json): a proof exit code typed in counts, and a Lean 4 proof counts without Lean's own check of what it means (text markers are then the only guard against a file that changes what the statement says).");
   // PF10 (D4): every proof no checker was asked about is named, in every report, with what a person must read
   for (const o of obligations.filter((x) => x.depth === "proven" && x.proof)) {
-    const rec = /** @type {any} */ (results.filter((r) => r.target === o.id && r.format === "proof").pop()?.proof);
+    const rec = /** @type {import("./types.mjs").ProofView | undefined} */ (results.filter((r) => r.target === o.id && r.format === "proof").pop()?.proof);
     if (o.proof?.engine === "lean4" && (config.proof?.require_run !== false || rec?.pin?.ok === true)) continue;
-    const files = Array.isArray(rec?.files) ? rec.files.map((/** @type {any} */ f) => String(f.path)).join(", ") : "";
+    const files = Array.isArray(rec?.files) ? rec.files.map((f) => String(f.path)).join(", ") : "";
     notes.push(`${o.id} (${o.proof?.engine}): NOT PINNED. Its checker is not asked what the proof means, so a pass is "accepted by the checker" and rests on a person reading ${files ? `the proof file(s) ${files}` : "the proof files"} in full${o.proof?.engine === "lean4" ? " (proof.require_run is false)" : ""}.${config.proof?.unpinned === "refuse" ? " proof.unpinned is \"refuse\": the gate fails it." : ""}`);
   }
   // PF8: what a Lean 4 statement means rests on its context modules; and every axiom a person accepted, in every report
   for (const o of obligations.filter((x) => x.depth === "proven" && x.proof?.engine === "lean4")) {
     const ctx = o.proof?.context ?? [];
-    const rec = /** @type {any} */ (results.filter((r) => r.target === o.id && r.format === "proof").pop()?.proof);
-    const files = Array.isArray(rec?.pin?.context_files) ? rec.pin.context_files.map((/** @type {any} */ f) => String(f.path)) : [];
+    const rec = /** @type {import("./types.mjs").ProofView | undefined} */ (results.filter((r) => r.target === o.id && r.format === "proof").pop()?.proof);
+    const files = Array.isArray(rec?.pin?.context_files) ? rec.pin.context_files.map((f) => String(f.path)) : [];
     notes.push(`${o.id} (lean4): the statement means what ${ctx.length ? `its context modules (${ctx.join(", ")}${files.length ? `; files a person must read in full: ${files.join(", ")}` : ""})` : "Lean's own library"} say${ctx.length ? "" : "s"}. Lean checks that the theorem has exactly that meaning; it cannot check that the words mean what the claim needs.`);
     if (Array.isArray(o.proof?.axioms) && o.proof.axioms.length) notes.push(`${o.id} (lean4): axioms ACCEPTED by the signed contract, beyond the standard three: ${o.proof.axioms.join(", ")}.`);
   }

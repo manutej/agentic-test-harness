@@ -135,4 +135,13 @@
  * @property {string} detail
  */
 
+/**
+ * VB-13: what the CLI and the gate read of a ledger record's fields, typed, so no reader needs a cast to any.
+ * A ledger record is checked JSON (ChainRecord, Record<string, unknown>); these views name the parts read.
+ * @typedef {{ path: string, sha256: string }} FileRef
+ * @typedef {{ path?: string, sha256?: string, files?: FileRef[] }} SourceView  a result's report file(s)
+ * @typedef {{ list?: unknown[], extra?: unknown[], count?: number }} AxiomsView  Lean's #print axioms, as recorded
+ * @typedef {{ files?: Array<FileRef & { found?: string[] }>, pin?: { ok?: boolean, context_files?: FileRef[] }, axioms?: AxiomsView }} ProofView  a proof record's proof
+ */
+
 export {};

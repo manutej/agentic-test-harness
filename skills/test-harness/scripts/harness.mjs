@@ -692,6 +692,15 @@ function put(root, body) {
   return rec;
 }
 
+/** VB-13: a record's report file(s), typed. @param {Record<string, unknown>} r @returns {import("./lib/types.mjs").SourceView | undefined} */
+const sourceOf = (r) => /** @type {import("./lib/types.mjs").SourceView | undefined} */ (r.source);
+
+/** VB-13: every file a proof record names (proof files and Lean context files), typed. @param {Record<string, unknown>} r @returns {import("./lib/types.mjs").FileRef[]} */
+function proofFilesOf(r) {
+  const p = /** @type {import("./lib/types.mjs").ProofView | undefined} */ (r.proof);
+  return [...(Array.isArray(p?.files) ? p.files : []), ...(Array.isArray(p?.pin?.context_files) ? p.pin.context_files : [])];
+}
+
 /**
  * LK1, LK2: once a lock exists, each change made through the CLI moves its anchor, so the anchored head is always the
  * last record. A person still commits lock.json; what this adds is that removing records afterwards cannot go
@@ -908,7 +917,7 @@ function cmdRecord(root, flags) {
   const refuseStale = (files) => {
     const seen = readChain(paths(root).ledger).records;
     for (const f of files) {
-      const before = seen.find((r) => r.rev !== rev && (/** @type {any} */ (r.source)?.sha256 === f.sha256 || (Array.isArray(/** @type {any} */ (r.source)?.files) && /** @type {any} */ (r.source).files.some((/** @type {any} */ x) => x.sha256 === f.sha256))));
+      const before = seen.find((r) => r.rev !== rev && (sourceOf(r)?.sha256 === f.sha256 || (Array.isArray(sourceOf(r)?.files) && (sourceOf(r)?.files ?? []).some((x) => x.sha256 === f.sha256))));
       if (before) throw new Refusal([`${f.path} was already recorded for other code (revision ${String(before.rev).slice(0, 12)}), byte for byte.`, "The tests have not run since the code changed. Delete the old report, run the tests again, then record."]);
     }
   };
@@ -919,7 +928,7 @@ function cmdRecord(root, flags) {
   const sameRunNote = (files) => {
     const seen = readChain(paths(root).ledger).records;
     for (const f of files) {
-      if (seen.some((r) => r.kind === "result" && r.rev === rev && /** @type {any} */ (r.source)?.sha256 === f.sha256)) say(`note: ${f.path} was already recorded for this code. It is the same run, and the gate counts it once: a second agreeing run needs the tests run again.`);
+      if (seen.some((r) => r.kind === "result" && r.rev === rev && sourceOf(r)?.sha256 === f.sha256)) say(`note: ${f.path} was already recorded for this code. It is the same run, and the gate counts it once: a second agreeing run needs the tests run again.`);
     }
   };
   const obs = new Map(obligationsOf(contract).map((o) => [o.id, o]));
@@ -1338,7 +1347,7 @@ function cmdGate(root, flags) {
   // PF2: proof files are read again, so one that changed without the revision moving does not count
   /** @type {Record<string, string | null>} */
   const proofFiles = {};
-  for (const r of a.ledger) for (const f of [...(Array.isArray(/** @type {any} */ (r.proof)?.files) ? /** @type {any} */ (r.proof).files : []), ...(Array.isArray(/** @type {any} */ (r.proof)?.pin?.context_files) ? /** @type {any} */ (r.proof).pin.context_files : [])]) {
+  for (const r of a.ledger) for (const f of proofFilesOf(r)) {
     const path = String(f.path ?? "");
     if (path in proofFiles) continue;
     try { proofFiles[path] = sha256(readFileSync(resolve(root, path))); } catch { proofFiles[path] = null; }
@@ -1495,7 +1504,7 @@ function cmdExportTnh(root, flags) {
   // PF2: proof files are read again, so one that changed without the revision moving does not count
   /** @type {Record<string, string | null>} */
   const proofFiles = {};
-  for (const r of a.ledger) for (const f of [...(Array.isArray(/** @type {any} */ (r.proof)?.files) ? /** @type {any} */ (r.proof).files : []), ...(Array.isArray(/** @type {any} */ (r.proof)?.pin?.context_files) ? /** @type {any} */ (r.proof).pin.context_files : [])]) {
+  for (const r of a.ledger) for (const f of proofFilesOf(r)) {
     const path = String(f.path ?? "");
     if (path in proofFiles) continue;
     try { proofFiles[path] = sha256(readFileSync(resolve(root, path))); } catch { proofFiles[path] = null; }
