@@ -528,3 +528,32 @@ test("G3 (X-6): one skipped case among passing ones fails its obligation (decisi
   assert.equal(r.decision, "reject");
   assert.match(ob(r, "C2.a")?.detail ?? "", /skipped is not a pass \(0 failed, 0 errored, 1 skipped of 3\)/);
 });
+
+test("GD1, MU1, FF1, UC1, EC1 (C13): the rules that had no law, pinned", () => {
+  // GD1: refusal over halt over reject over commit
+  const c = baseContract();
+  c.claims[1].hard_stop = true;
+  const both = decide(gateInput({ contract: signed(c), refusals: ["ledger: broken"], bodies: [...greenLedger().slice(0, 2), result("C2.a", "fail")] }));
+  assert.equal(both.decision, "invalid", "a refusal outranks a halt");
+  assert.equal(decide(gateInput({ contract: signed(c), bodies: [...greenLedger().slice(0, 2), result("C2.a", "fail"), result("C1.a", "fail")] })).decision, "halt", "a halt outranks a reject");
+  // MU1: the latest mutation run at this revision is the one counted; its scope is shown, not read
+  const cfg = lenient();
+  cfg.calibration.mutation.required = true;
+  const full = { kind: "mutation", rev: REV, totals: { killed: 9, survived: 1, timeout: 0, no_coverage: 0 }, kills_by_target: {}, mutation_scope: "all" };
+  const partial = { kind: "mutation", rev: REV, totals: { killed: 1, survived: 3, timeout: 0, no_coverage: 0 }, kills_by_target: {}, mutation_scope: "src/a.py" };
+  assert.equal(decide(gateInput({ config: cfg, bodies: [...greenLedger(), partial, full] })).decision, "commit");
+  assert.equal(decide(gateInput({ config: cfg, bodies: [...greenLedger(), full, partial] })).decision, "reject", "a later partial run replaces a full one");
+  // FF1: a fail-first record counts from any revision: it is about the old code
+  const ff = strict();
+  ff.review.required = false; ff.calibration.mutation.required = false; ff.reuse.require = "off";
+  const ffs = ["C1.a", "C1.b", "C2.a"].map((target) => ({ kind: "failfirst", rev: "c".repeat(40), target, base_rev: "base", verdict: "fail" }));
+  assert.equal(decide(gateInput({ config: ff, bodies: [...greenLedger(), ...ffs] })).decision, "commit");
+  // UC1: the latest uncited count per report source replaces the earlier one
+  const req = lenient();
+  req.evidence = { uncited_failures: "require" };
+  const u = (/** @type {number} */ failed) => ({ kind: "uncited", rev: REV, source_key: "pytest:r.xml", total: 2, failed, names: [] });
+  assert.equal(decide(gateInput({ config: req, bodies: [...greenLedger(), u(1), u(0)] })).decision, "commit");
+  assert.equal(decide(gateInput({ config: req, bodies: [...greenLedger(), u(0), u(1)] })).decision, "reject");
+  // EC1: evidence for an obligation that still exists counts across contract versions
+  assert.equal(decide(gateInput({ bodies: greenLedger().map((b) => ({ ...b, contract_sha256: "f".repeat(64) })) })).decision, "commit");
+});

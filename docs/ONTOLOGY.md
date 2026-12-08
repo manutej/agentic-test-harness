@@ -34,12 +34,14 @@ Harness                                   global laws G1-G7
 │   ├── retraction                        RT1-RT3
 │   └── revision                          EV8
 ├── Gate                                  the pure decision (holds G1-G7)
+│   ├── precedence and evidence scope     GD1, EC1
+│   ├── calibration and uncited counts    MU1, FF1, UC1
 │   └── policy judgements                 PJ1
 ├── Rails                                 kept · calibration · quarantine (decided inside the gate: G5, G6)
 │   └── quarantine                        Q1-Q2
 ├── Reuse                                 PK1-PK9
 ├── Export (to tnh)                       TN1-TN4
-└── Command line                          X1-X10, LK1-LK2, and the interface laws I1-I5
+└── Command line                          X1-X11, LK1-LK2, and the interface laws I1-I5
     └── settings (config.json)            CF1
 ```
 
@@ -137,6 +139,11 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 
 | Id | Law | Tier | Test |
 |---|---|---|---|
+| GD1 | Precedence: any refusal makes the decision invalid, then a failed hard-stop obligation halts, then any failure rejects, else it commits. | example | `tests/gate.test.mjs` |
+| EC1 | Evidence is bound to the code, not to the contract version: a result for an obligation that still exists counts after a person re-signs a changed contract (G4 refuses only evidence for a removed one under the same contract). | example | `tests/gate.test.mjs` |
+| MU1 | The latest mutation run at this revision is the one counted. Its `mutation_scope` is recorded and not read: a later partial run replaces a full one. | example | `tests/gate.test.mjs` |
+| FF1 | A fail-first record counts from any revision and any contract version: it is evidence about the old code. | example | `tests/gate.test.mjs` |
+| UC1 | The latest count of uncited failures per report source replaces the earlier one. | example | `tests/gate.test.mjs` |
 | PJ1 | A recorded failing judgement is a veto: a later pass does not erase it, only a person's retraction does. A judgement by someone other than the judge the contract names is said in the obligation's detail and in the notes. | example | `tests/gate.test.mjs` |
 
 ## Rails
@@ -144,7 +151,7 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 | Id | Law | Tier | Test |
 |---|---|---|---|
 | Q1 | A quarantine names its cases, the day it was added and how (`via`); the gate refuses one without them, one longer than 90 days from `added`, or one added after the as-of date. | example | `tests/gate.test.mjs` |
-| Q2 | A quarantine sets aside the cases the ledger shows flaky, not the obligation: a failure of any other case at this revision fails the obligation, and a listed case never seen flaky cannot be set aside. | example | `tests/gate.test.mjs` |
+| Q2 | A quarantine sets aside the cases the ledger shows flaky (at any revision), not the obligation: a failure of any other case at this revision fails the obligation, and a listed case never seen flaky cannot be set aside. | example | `tests/gate.test.mjs` |
 
 ## Reuse
 
@@ -184,6 +191,7 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 | X9 | The same report file is refused for different code: JUnit, PIT, mutation-elements and fail-first reports alike. | example | `tests/cli.test.mjs` |
 | X10 | From any folder inside the project, a command finds it by walking up to the nearest `.harness/`, never past the top of the Git repository. `init` creates the harness at the top of the repository, wherever it is typed (`--here`: in this folder), and recognises the test files of the common runners, skipping virtualenvs and vendored code. | example | `tests/cli.test.mjs` |
 | LK2 | The lock covers `quarantine.json`: `quarantine add` and `lift` move it; any other edit is refused by the gate and is drift for `lock --check`. | example | `tests/cli.test.mjs` |
+| X11 | `--rev unversioned` is refused inside Git: it would switch the gate to judging the latest run only. | example | `tests/cli.test.mjs` |
 | CF1 | Settings are a closed tree: an unknown or misspelt key, a section that is not an object, or a `null` value is refused and named, never replaced by a default. The schema closes the same sections. | example | `tests/cli.test.mjs` |
 | LK1 | Once a lock exists, every append moves its anchor: removing records afterwards leaves the lock pointing at a record that is gone. | example | `tests/cli.test.mjs` |
 

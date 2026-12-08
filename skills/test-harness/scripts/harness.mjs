@@ -295,7 +295,10 @@ function revOf(root, flags) {
  */
 function revDetailOf(root, flags) {
   const given = opt(flags, "rev");
-  return given !== undefined ? { rev: given, tops: null } : refusing(() => revisionOf(root));
+  if (given === undefined) return refusing(() => revisionOf(root));
+  // X11: "unversioned" switches the gate to judging the latest run only; inside Git that would hide a flake
+  if (given === "unversioned" && revisionOf(root).rev !== "unversioned") throw new Refusal(["--rev unversioned is reserved for a folder outside Git: here it would judge only the latest run and hide a flake.", "Leave --rev out: the revision is read from the code."]);
+  return { rev: given, tops: null };
 }
 
 /** @param {string} root */

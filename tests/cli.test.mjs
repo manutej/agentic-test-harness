@@ -636,6 +636,16 @@ test("X10 (R-9): looking for .harness/ stops at the top of the Git repository", 
   assert.equal(outside.status, 0, "outside Git the walk still goes up to the nearest .harness/");
 });
 
+test("X11 (C13): --rev unversioned is refused inside Git, where it would judge only the latest run", () => {
+  const root = project();
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: root });
+  const r = cli(root, ["record", "--format", "exit", "--target", "C1.a", "--exit-code", "1", "--rev", "unversioned"]);
+  assert.equal(r.code, 3);
+  assert.match(r.err, /reserved for a folder outside Git/);
+  assert.equal(cli(root, ["gate", "--rev", "unversioned", "--as-of", "2026-12-07"]).code, 3);
+  assert.equal(cli(project(), ["gate", "--rev", "unversioned", "--as-of", "2026-12-07"]).code, 2, "outside Git it is the revision anyway");
+});
+
 test("W-8: init keeps the report and cache folders it suggests out of the revision, once", () => {
   const root = tmp();
   execFileSync("git", ["init", "-q", "-b", "main"], { cwd: root });
