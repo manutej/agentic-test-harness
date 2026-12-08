@@ -148,6 +148,20 @@ test("EV8 (X-9): another package's harness files do not move this package's revi
   assert.notEqual(currentRev(a), before, "a file that is not a harness file is code, wherever it hides");
 });
 
+test("EV8 (X-12): a file whose name holds a line break keeps its revision when it is staged", { skip: process.platform === "win32" }, () => {
+  const dir = tmp();
+  const git = (/** @type {string[]} */ a) => execFileSync("git", a, { cwd: dir, encoding: "utf8" });
+  git(["init", "-q", "-b", "main"]); git(["config", "user.email", "t@example.invalid"]); git(["config", "user.name", "t"]);
+  writeFileSync(join(dir, "a.txt"), "one\n");
+  git(["add", "."]); git(["commit", "-q", "-m", "init"]);
+  writeFileSync(join(dir, "a\nb.py"), "x = 1\n");
+  const before = currentRev(dir);
+  git(["add", "-A"]);
+  assert.equal(currentRev(dir), before, "staging changes nothing");
+  writeFileSync(join(dir, "a\nb.py"), "x = 2\n");
+  assert.notEqual(currentRev(dir), before, "an edit still moves it");
+});
+
 test("EV7: pytest parametrize ids in brackets are not citations; a retired kept key is dropped quietly", () => {
   const xml = '<testsuite><testcase classname="t" name="test_C1_a__request[HTTP1.1]"/><testcase classname="t" name="test_C1_b__x[V2.0-True]"/><testcase classname="t" name="[K9] old kept case"/><testcase classname="t" name="test_K9__old_kept_case"/></testsuite>';
   const g = groupJUnit(xml, { known, retired: new Set(["K9"]) });

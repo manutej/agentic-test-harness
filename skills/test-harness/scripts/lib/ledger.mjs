@@ -9,6 +9,7 @@
  *       EV8 the revision follows content, not the index · EV9 a proof record is tied to its statement's text.
  */
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readdirSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { sha256 } from "./canon.mjs";
@@ -280,7 +281,12 @@ export function revisionOf(cwd) {
     try { st = lstatSync(abs); } catch { state.delete(p); continue; } // deleted in the working tree
     if (st.isSymbolicLink()) state.set(p, `link:${sha256(readlinkSync(abs))}`);
     else if (st.isDirectory()) state.set(p, `dir:${digestDir(abs)}`); // an untracked nested repository shows up as one entry
-    else if (p.includes("\n")) state.set(p, `raw:${sha256(readFileSync(abs))}`);
+    else if (p.includes("\n")) {
+      // X-12: git hash-object cannot take this name on stdin; its blob id is computed the way git does, so staging changes nothing
+      const bytes = readFileSync(abs);
+      const format = git(["rev-parse", "--show-object-format"], top).stdout.trim() === "sha256" ? "sha256" : "sha1";
+      state.set(p, createHash(format).update(`blob ${bytes.length}\0`).update(bytes).digest("hex"));
+    }
     else plain.push(p);
   }
   if (plain.length) {
