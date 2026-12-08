@@ -249,3 +249,4 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | VA-1 | A jest `test.todo` committed when its file also held two tests with one title | P1 | fixed (JU9 counts testcase elements; real jest reports) |
 | VA-2 | Same-title tests (jest/vitest `each`, mocha loop) were read as "passed after retry" and failed | P2 | fixed (JU10: only a report that shows a rerun shape is merged; the tool is known by the report's root name; an unknown tool is read both ways) |
 | VA-13 | The Q3 guard for old-layout reruns had no test | P3 | fixed (test; the verifier's mutant is killed) |
+| VB-1 | A `#` line inside an HTML block (`<details>`, `<pre>`, `<div>`, `<script>`) ended a watched section | P1 | fixed (MP8 errs late: HTML blocks, open elements, raw elements, `<?`/`<!`/CDATA, front matter; tried through the hook in a scratch clone) |

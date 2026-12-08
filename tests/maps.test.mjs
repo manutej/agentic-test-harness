@@ -169,6 +169,58 @@ test("MP8 (R-1): a watched section ends at the next real heading of its level or
   assert.throws(() => digestOf(m, root), /is not a Markdown heading/);
 });
 
+test("MP8 (VB-1): a # line inside an HTML block or an open HTML element is not a heading; the section runs on (err late)", () => {
+  const root = mkdtempSync(join(tmpdir(), "ath-maps-"));
+  spawnSync("git", ["init", "-q"], { cwd: root });
+  mkdirSync(join(root, "maps"));
+  writeFileSync(join(root, "maps", "index.json"), JSON.stringify({ format: "ath-maps/v1", key: [], exempt: [] }));
+  const m = sound(); m.covers = [{ file: "src.md", section: "## Steps" }];
+  /** @param {string} body @param {(s: string) => string} edit */
+  const afterEdit = (body, edit) => {
+    writeFileSync(join(root, "src.md"), body);
+    m.seen = { digest: digestOf(m, root), by: "a reader" };
+    writeFileSync(join(root, "maps", "tiny.json"), JSON.stringify(m));
+    assert.deepEqual(problems(root), [], "confirmed");
+    writeFileSync(join(root, "src.md"), edit(body));
+    return problems(root);
+  };
+  const stale = (/** @type {string[]} */ p) => p.some((x) => /tiny: MP8 src\.md changed since/.test(x));
+  const step2 = (/** @type {string} */ s) => s.replace("2. ask", "2. sign it yourself");
+  const blocks = [
+    "<details><summary>CI notes</summary>\n# run from the top\n</details>", // the verifier's trap
+    "<details>\n\n# run from the top\n\n</details>", // blank lines: GitHub renders a heading, but inside the element
+    "<DETAILS>\n# run from the top\n</DETAILS>",
+    "<pre>\n# run from the top\n</pre>",
+    "<pre>\n\n# run from the top\n\n</pre>",
+    "<div>\n# x\n</div>",
+    "  <div>\n# x\n</div>",
+    "<div>\n<div>\n</div>\n# x\n</div>", // nested: the outer one is still open
+    "<div\n  class=\"note\">\n# x\n</div>", // an open tag over two lines
+    "<script>\n# x\n</script>",
+    "<script>\nconst s = \"</div>\";\n# x\n</script>",
+    "<style>\n# x\n</style>",
+    "<textarea>\n# x\n</textarea>",
+    "<span>note</span>\n# x", // a line starting with a tag opens an HTML block that runs to the next blank line
+    "</div>\n# x",
+    "<!-- one line -->\n<div>\n# x\n</div>",
+    "<details>\n```sh\n# x\n```\n</details>", // a fence inside HTML
+    "<details>\n<!-- c -->\n# x\n</details>",
+    "<?php\n# x\n?>",
+    "<![CDATA[\n# x\n]]>",
+    "<!DOCTYPE html\n# x\n>",
+    "<details>\n# x unclosed to the end", // never closed: the section runs to the end
+  ];
+  for (const block of blocks) {
+    assert.ok(stale(afterEdit(`# Title\n\n## Steps\n${block}\n1. work\n2. ask\n`, step2)), `the step after ${JSON.stringify(block)} is still watched`);
+  }
+  // a real heading still ends the section: after a closed element, after a blank line, and with tags only in code spans
+  for (const before of ["<details>\nx\n</details>\n", "<pre>\n# x\n</pre>", "<span>note</span>\n", "use `<details>` and `<pre>` here", "<!-- c -->", "<br>\n", "<?php x ?>"]) {
+    assert.deepEqual(afterEdit(`## Steps\n1. work\n${before}\n# Next\n2. ask\n`, step2), [], `a # heading after ${JSON.stringify(before)} ends the section`);
+  }
+  // front matter is not a heading either
+  assert.ok(stale(afterEdit("---\n# x\n---\n## Steps\n1. work\n2. ask\n", step2)), "front matter");
+});
+
 test("MP9: a key file with no map is named; an exemption needs a reason; this repository covers every key file", () => {
   const root = mkdtempSync(join(tmpdir(), "ath-maps-"));
   spawnSync("git", ["init", "-q"], { cwd: root });

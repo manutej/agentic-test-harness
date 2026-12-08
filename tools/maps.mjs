@@ -57,32 +57,92 @@ export function loadMaps(root = REPO) {
   return readMaps(root).map((r) => { if (!r.map) throw new Error(`MP1 ${r.error}`); return r.map; });
 }
 
+/** HTML elements that never have a closing tag. */
+const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+
 /**
- * Which lines of a Markdown text can be headings: not inside a fenced code block (``` or ~~~, closed by the same
- * character at least as long, CommonMark) and not inside an HTML comment. An unclosed fence or comment runs to the
- * end, so the section only grows (MP8 fails closed). @param {string[]} lines @returns {boolean[]}
+ * MP8 (R-1, VB-1): which lines of a Markdown text can be headings. The rule errs late: a line is a heading only when
+ * Markdown would surely render it as one outside any block. So no line counts that is inside
+ *   1. a fenced code block (\`\`\` or ~~~, closed by the same character at least as long, CommonMark);
+ *   2. an HTML comment, `<?...?>`, `<!X...>` or `<![CDATA[...]]>`;
+ *   3. a raw `<pre>`, `<script>`, `<style>` or `<textarea>`, up to its closing tag;
+ *   4. an HTML block: a line that starts with a tag opens one, and it runs to the next blank line (CommonMark 6 and 7);
+ *   5. an HTML element that was opened and not yet closed (`<details>`, `<div>` ...), even across blank lines, where
+ *      Markdown may render a heading, but inside the element. Tags inside code spans do not count;
+ *   6. front matter at the top of the file.
+ * Anything unclosed runs to the end. Every doubt makes the section longer, which only makes a map go stale more often.
+ * @param {string[]} lines @returns {boolean[]}
  */
 function headingLines(lines) {
   /** @type {boolean[]} */
   const can = [];
   /** @type {{ ch: string, n: number } | null} */
   let fence = null;
-  let comment = false;
-  for (const line of lines) {
+  /** @type {string | null} the text that ends the construct we are in (a comment, a raw element, <?, <!, CDATA) */
+  let until = null;
+  let block = false; // inside an HTML block that ends at a blank line
+  /** @type {Map<string, number>} elements open across lines */
+  const open = new Map();
+  const inside = () => [...open.values()].some((n) => n > 0);
+  /** count the tags of a line that is not raw text; returns the end marker of a construct left open, if any @param {string} line */
+  const tags = (line) => {
+    let rest = line.replace(/(`+)[^`]*?\1/g, ""); // code spans are text
+    for (;;) {
+      const m = /<!--|<\?|<!\[CDATA\[|<![A-Za-z]|<(\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\s/>]|$)/.exec(rest);
+      if (!m) return null;
+      const after = rest.slice(m.index + m[0].length);
+      const ender = m[0] === "<!--" ? "-->" : m[0] === "<?" ? "?>" : m[0] === "<![CDATA[" ? "]]>" : m[0].startsWith("<!") ? ">" : null;
+      if (ender) {
+        const k = after.indexOf(ender);
+        if (k < 0) return ender;
+        rest = after.slice(k + ender.length);
+        continue;
+      }
+      const name = m[2].toLowerCase();
+      const gt = after.indexOf(">");
+      const selfClosing = gt >= 0 && after[gt - 1] === "/";
+      if (m[1] === "/") open.set(name, Math.max(0, (open.get(name) ?? 0) - 1));
+      else if (!VOID.has(name) && !selfClosing) {
+        if (["pre", "script", "style", "textarea"].includes(name)) {
+          const close = after.toLowerCase().indexOf(`</${name}`);
+          if (close < 0) return `</${name}`;
+          rest = after.slice(close + name.length + 2);
+          continue;
+        }
+        open.set(name, (open.get(name) ?? 0) + 1);
+      }
+      rest = gt >= 0 ? after.slice(gt + 1) : after;
+    }
+  };
+  let i = 0;
+  // 6. front matter: a first line of --- up to the next --- or ...
+  if (lines[0] === "---") {
+    const close = lines.findIndex((l, k) => k > 0 && (l === "---" || l === "..."));
+    const last = close < 0 ? lines.length - 1 : close;
+    for (; i <= last; i++) can.push(false);
+  }
+  for (; i < lines.length; i++) {
+    const line = lines[i];
     if (fence) {
       const close = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
       if (close && close[1][0] === fence.ch && close[1].length >= fence.n) fence = null;
       can.push(false);
-    } else if (comment) {
-      if (line.includes("-->")) comment = false;
-      can.push(false);
-    } else {
-      const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-      if (open && !(open[1][0] === "`" && open[2].includes("`"))) { fence = { ch: open[1][0], n: open[1].length }; can.push(false); continue; }
-      can.push(true);
-      const c = line.lastIndexOf("<!--");
-      if (c >= 0 && !line.includes("-->", c + 4)) comment = true;
+      continue;
     }
+    if (until) {
+      const k = line.toLowerCase().indexOf(until);
+      can.push(false);
+      if (k >= 0) until = tags(line.slice(k + until.length));
+      continue;
+    }
+    if (block && line.trim() === "") block = false;
+    const fenceOpen = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fenceOpen && !(fenceOpen[1][0] === "`" && fenceOpen[2].includes("`"))) { fence = { ch: fenceOpen[1][0], n: fenceOpen[1].length }; can.push(false); continue; }
+    const wasInside = block || inside();
+    // 4. an HTML block that ends at a blank line starts here; comments, <?, <!, CDATA and raw elements end at their marker (2, 3)
+    if (/^ {0,3}<\/?[A-Za-z]/.test(line) && !/^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)/i.test(line)) block = true;
+    can.push(!wasInside && !block);
+    until = tags(line);
   }
   return can;
 }

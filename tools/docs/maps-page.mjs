@@ -19,7 +19,7 @@ export const LAWS = [
   ["MP5", "A step that asks a person has a line for <code>waiting</code> (nobody answered), and that line reaches END without coming back."],
   ["MP6", "A step with a side effect cannot be reached without going through a gate on one of its <code>passes</code> lines, and cannot run twice unless marked <code>repeatable</code>."],
   ["MP7", "Every walk ends where it says and uses every answer; together the walks take every line."],
-  ["MP8", "The map's digest equals the digest of the text it covers, and somebody is named as having confirmed it. A covered section is a heading found once, outside code blocks, and ends at the next heading of its level."],
+  ["MP8", "The map's digest equals the digest of the text it covers, and somebody is named as having confirmed it. A covered section is a heading found once, outside code blocks, comments and HTML, and ends at the next heading of its level. In doubt the section runs on."],
   ["MP9", "On the repository, not on one map: every key file is covered by a map, or exempt with a reason; an exempt file exists and is a key file. Files are listed by Git."],
 ];
 

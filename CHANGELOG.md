@@ -15,6 +15,9 @@ Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **form
   suite holds more elements than it counts is now read both ways, so it can reject where it committed. What to do:
   keep `test.todo` out of the recorded run; leave jest-junit's root name at `jest tests`; record with retries off.
   Ledgers already written are not re-read.
+- Maps (fix round E2, VB-1, law MP8): a `#` line inside HTML (a `<details>`, `<pre>`, `<div>`, `<script>` block, an
+  element not yet closed, front matter) no longer ends a watched section; in doubt the section runs on. A map whose
+  section held such a line may report stale once: re-read it and confirm it.
 - **format** contract (fix round E1, VP-1): a Lean 4 proof names `theorem` (full name), `module` and `context`, and
   may list accepted `axioms`; all signed. A contract without them is refused, each field named: add them and sign
   again. The harness asks Lean itself what the theorem means (PF8): `run --engine lean4` builds the module, compiles
