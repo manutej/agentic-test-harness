@@ -52,7 +52,7 @@ Harness                                   global laws G1-G7
 | G1 | Determinism: the same inputs give the same report, byte for byte. | example | `tests/gate.test.mjs` |
 | G2 | Veto dominance: one failed obligation means no commit, whatever else is green. | generated | `tests/gate.test.mjs` |
 | G3 | Evidence or hole: every active obligation is passed by evidence for this exact code, or is a signed, unexpired hole (open on its expiry date, failing the day after); a contract held only by holes and quarantines checked nothing and does not commit. A flake is the same case passing and failing; two different cases, one red, are a failure. A check can be asked to agree with itself more than once (determinism); one report file recorded twice is one run; outside Git only the passing runs after the last failure agree. | example | `tests/gate.test.mjs` |
-| G4 | No silent self-approval: unsigned, edited, rolled-back or unknown inputs are invalid, and an author's review does not count (names compared without letter case or extra spaces). What only a person may do (sign, retire a kept case, judge a policy, quarantine, retract a record) is refused without a terminal; done through the test switch, the report says so. | example | `tests/gate.test.mjs` |
+| G4 | No silent self-approval: unsigned, edited, rolled-back or unknown inputs are invalid, and an author's review does not count (names compared without letter case or extra spaces), and `record` refuses it when that author's results are already recorded. What only a person may do (sign, retire a kept case, judge a policy, quarantine, retract a record) is refused without a terminal; done through the test switch, the report says so. | example | `tests/gate.test.mjs` |
 | G5 | Kept stays kept: every kept case that was not retired passes at this revision; a retired one is listed in every report, with who retired it and why. | example | `tests/gate.test.mjs` |
 | G6 | Weaker is louder: holes, quarantines, missing calibration, every setting in force (and each one changed since the lock, by name), a missing lock, results recorded outside CI, retractions and anything done through the test switch are always listed. A failure for a missing judgement, review, fail-first record or flake evidence says that such a record is made outside CI and never reaches a ledger CI makes from its own run. | example | `tests/gate.test.mjs` |
 | G7 | Order: the order of unrelated ledger records never changes the decision. | generated | `tests/gate.test.mjs` |
@@ -186,11 +186,11 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 
 | Id | Law | Tier | Test |
 |---|---|---|---|
-| X1 | Bad input is a named refusal with exit 3, never a stack trace and never exit 0. | example | `tests/cli.test.mjs` |
-| X2 | `sign` refuses when there is no terminal. | example | `tests/cli.test.mjs` |
+| X1 | Bad input is a named refusal with exit 3, never a stack trace and never exit 0 (an unknown `guide` word too; the words the gate and the refusals use have entries). | example | `tests/cli.test.mjs` |
+| X2 | `sign` refuses when there is no terminal; every person-only refusal gives the exact command for a person to run in a terminal. | example | `tests/cli.test.mjs` |
 | X3 | A report with no cases, no citations or an unknown deliberate citation writes nothing to the ledger. | example | `tests/cli.test.mjs` |
 | X4 | The documentation, the schemas and the vocabulary in code do not drift apart. | example | `tests/docs.test.mjs` |
-| X5 | Options are never dropped silently: an unknown option or a missing value is refused. | example | `tests/cli.test.mjs` |
+| X5 | Options are never dropped silently: an unknown option or a missing value is refused; `help` names every option each command reads; the installer refuses an unknown `--scope`, and `--dest` with `--scope user`. | example | `tests/cli.test.mjs` |
 | X6 | Run through a symbolic link, the CLI still runs. | example | `tests/cli.test.mjs` |
 | X7 | A report the reader cannot fully account for is refused whole. | example | `tests/cli.test.mjs` |
 | X8 | A command that could not be started is refused, not recorded as evidence. | example | `tests/cli.test.mjs` |

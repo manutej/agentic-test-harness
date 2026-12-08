@@ -98,6 +98,9 @@ GUIDE.idea = {
   signature: { is: "A person's name and the hash of the story and active claims, written by `harness sign`.", pass: "", blind: "" },
   tau: { is: "The review score a change must reach when review is required (0 to 1).", pass: "", blind: "" },
   grid: { is: "The picture of the layers: scope (where) by depth (how strongly), with the kept and calibration rails beside every cell. The design plates draw it as a solid.", pass: "", blind: "" },
+  retract: { is: "A person takes back a mistaken record with `record --format retract`. The record stays in the ledger; the gate ignores it and every report says who retracted it and why. A failing result of a hard-stop claim cannot be retracted.", pass: "", blind: "" },
+  retry: { is: "A test that failed and then passed when the runner tried it again. It is not a clean pass, and by itself it is not a flake: record a run with retries off.", pass: "", blind: "" },
+  junit: { is: "JUnit XML, the report format nearly every test runner can write. `harness record --format junit` reads it; each test case is evidence for the obligations its name cites.", pass: "", blind: "" },
   slop: { is: "Output that looks like work and carries no evidence: code nobody verified, a test that cannot fail, a green nobody can replay.", pass: "", blind: "" },
 };
 
@@ -105,6 +108,7 @@ GUIDE.idea = {
 export const GUIDE_ALIASES = /** @type {Record<string, string>} */ ({
   ...SCOPE_ALIASES, ...DEPTH_ALIASES,
   unit: "logic", regression: "kept", regressions: "kept", mutation: "calibration", mutant: "calibration", "fail-first": "calibration", flaky: "flake", flakes: "flake",
+  stale: "revision", "no evidence": "revision", sign: "signature", signing: "signature", failfirst: "calibration", retraction: "retract", rerun: "retry", reruns: "retry", retries: "retry", "junit xml": "junit",
   solid: "grid", map: "grid", golden: "recorded", snapshot: "recorded", baseline: "recorded", differential: "reference", metamorphic: "relational", exploratory: "policy", proof: "proven", claims: "claim", obligations: "obligation", packs: "pack",
 });
 

@@ -169,6 +169,12 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | W-2 | Under "CI records, CI gates", judgements, reviews, fail-first runs, retractions and flake evidence made locally never reached the CI gate, and nothing said so | P2 | deferred (design): carrying person-made records into CI needs a decision the plan did not take (a committed, lock-anchored attestation file; or committing the ledger by default; or CI-only rails). Fixed now: the documentation no longer promises it (`09-ci-and-agents.md` "What CI cannot record", `10-limits.md`, `11-starting-from-zero.md`, `init --strict`), and each gate failure caused by such a missing record says so (G6) |
 | X-11 | Only GitHub Actions had a template; Jenkins and Azure runs were labelled "outside CI" | P2 | fixed (X14: eight hosts' variables and `CI` in any case are read, the record keeps `ci_env`; templates for GitLab, Jenkins, Azure Pipelines and CircleCI, each saying it was written from the host's documentation and not run; host table in `09-ci-and-agents.md`; `10-limits.md` says the mark is a variable anyone can set and the templates were not run; the ci-gate map covers all five) |
 | X-15 | On Windows, `harness run` joined its arguments with spaces under `shell: true`, so a quoted argument split and `%VAR%` expanded | P2 | fixed (X15: one cmd.exe command line, each argument quoted and escaped, twice for a `.cmd` shim; a unit test checks the line built). Not run on Windows |
+| W-10 | `help` left out options the docs and the CLI use | P3 | fixed (X5: a test checks that `help` names every option each command reads) |
+| W-11 | Person-only refusals did not say what to do next | P3 | fixed (X2: the refusal gives the exact command for a person to run) |
+| W-12 | `guide` had no entry for what the gate just said, and exited 0 on an unknown word | P3 | fixed (X1: entries or aliases for stale, no evidence, sign, failfirst, retract, retry, junit; an unknown word exits 3) |
+| W-13 | The installer accepted a wrong `--scope` and ignored `--dest` with `--scope user` | P3 | fixed (X5: both refused) |
+| W-14 | A self-review was accepted at record time and then turned the gate red | P3 | fixed (G4: `record` refuses a review by an author of this revision's results; the gate still checks) |
+| W-15 | `11-starting-from-zero.md` missed `pythonpath = src` and pointed at an example file that is not installed | P3 | fixed (both lines; the Java item is W-4's paragraph) |
 
 ## What no reviewer could check
 

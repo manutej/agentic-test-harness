@@ -934,3 +934,33 @@ test("X15: on Windows, run quotes every argument for cmd.exe instead of joining 
   // elsewhere nothing goes through a shell
   assert.deepEqual(planRun(["pytest", "-k", "slow and not db"], "linux", {}, () => false), { file: "pytest", args: ["-k", "slow and not db"], windowsVerbatimArguments: false });
 });
+
+test("X2: a person-only refusal gives the exact command for a person to run in a terminal (W-11)", () => {
+  const root = project();
+  const r = cli(root, ["sign", "--by", "Ana Lima", "--as-of", "2026-12-07"]);
+  assert.equal(r.code, 3);
+  assert.match(r.err, /Ask a person to run, in a terminal: harness sign --root \S+ --by "Ana Lima" --as-of 2026-12-07/);
+});
+
+test("X1: guide has an entry for the words the gate and the refusals use, and an unknown word exits 3 (W-12)", () => {
+  const root = tmp();
+  /** @type {Array<[string, RegExp]>} */
+  const words = [["stale", /revision/], ["no evidence", /revision/], ["sign", /signature/], ["failfirst", /calibration/], ["retract", /retract/i], ["retry", /retry/i], ["junit", /JUnit/]];
+  for (const [w, says] of words) {
+    const r = cli(root, ["guide", w]);
+    assert.equal(r.code, 0, `${w}: ${r.err}`);
+    assert.match(r.out, says, w);
+  }
+  const unknown = cli(root, ["guide", "frobnication"]);
+  assert.equal(unknown.code, 3);
+  assert.match(unknown.err, /No guide entry/);
+});
+
+test("G4: a review by someone who wrote checks at this revision is refused when it is recorded, not only at the gate (W-14)", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1", "--author", "agent-author"]);
+  const r = cli(root, ["record", "--format", "review", "--lens", "claim-coverage", "--score", "0.9", "--confidence", "0.8", "--reviewer", " Agent-Author "]);
+  assert.equal(r.code, 3, r.out);
+  assert.match(r.err, /wrote checks at this revision/);
+  assert.equal(cli(root, ["record", "--format", "review", "--lens", "claim-coverage", "--score", "0.9", "--confidence", "0.8", "--reviewer", "someone-else"]).code, 0);
+});

@@ -352,3 +352,37 @@ test("X4: every CI template does the five things a host needs, names its author 
   assert.match(read("skills", "test-harness", "references", "10-limits.md"), /CI templates other than GitHub Actions/);
   assert.match(read("skills", "test-harness", "references", "10-limits.md"), /environment variables anyone can set/);
 });
+
+test("X5: help names every option each command reads (W-10)", () => {
+  const src = read("skills", "test-harness", "scripts", "harness.mjs");
+  const help = cli(tmp(), ["help"]).out.split("\n").map((l) => l.trim());
+  /** @type {Record<string, string>} */
+  const fns = { init: "cmdInit", sign: "cmdSign", record: "cmdRecord", run: "cmdRun", keep: "cmdKeep", quarantine: "cmdQuarantine", gate: "cmdGate", lock: "cmdLock", pack: "cmdPack", reuse: "cmdReuse", capture: "cmdCapture", "export-tnh": "cmdExportTnh" };
+  const missing = [];
+  for (const [cmd, fn] of Object.entries(fns)) {
+    const start = src.indexOf(`function ${fn}(`);
+    const ends = ["\nfunction ", "\nasync function ", "\nconst ", "\nexport "].map((e) => src.indexOf(e, start + 10)).filter((i) => i > 0);
+    const body = src.slice(start, Math.min(...ends));
+    const lines = help.filter((l) => l.startsWith(`${cmd} `) || l === cmd || l.includes(`·   ${cmd} `)).join(" ");
+    for (const m of body.matchAll(/(?:opt|req|many|num)\(flags, "([a-z-]+)"\)|flags\["?([a-z-]+)"?\] === true|flags\.([a-z]+) === true/g)) {
+      const f = m[1] ?? m[2] ?? m[3];
+      if (f === "root") continue;
+      if (!lines.includes(`--${f}`)) missing.push(`${cmd} --${f}`);
+    }
+  }
+  assert.deepEqual([...new Set(missing)], []);
+});
+
+test("X5: the installer refuses a scope it does not know, and --dest with --scope user, instead of ignoring them (W-13)", () => {
+  const dest = tmp();
+  assert.throws(() => install(["--target", "copilot", "--scope", "global", "--dest", dest, "--dry-run"]), /--scope must be project or user/);
+  assert.throws(() => install(["--target", "copilot", "--scope", "user", "--dest", dest, "--dry-run"]), /--dest .*--scope user/);
+  assert.ok(install(["--target", "copilot", "--scope", "project", "--dest", dest, "--dry-run"]).length > 0);
+});
+
+test("X4: the starting guide's pytest.ini imports a src/ layout, and it points at the Java example where a reader can find it (W-15)", () => {
+  const start = read("skills", "test-harness", "references", "11-starting-from-zero.md");
+  assert.match(start, /pythonpath = src/);
+  assert.doesNotMatch(start, /`examples\/booking-java\/pom\.xml` in the repository is/);
+  assert.match(start, /agentic-test-harness repository on GitHub/);
+});

@@ -10,9 +10,11 @@ Do not try to cover everything. Coverage written in a hurry is slop: it looks li
 1. **Pick one thing that must not break.** One user story, one calculation, one endpoint. If you cannot choose,
    pick what broke last, or what would cost most if it broke.
 2. **Give the code a test runner.** The harness reads the report; the runner is yours.
-   1. Python: `pip install pytest hypothesis`, then a `pytest.ini` with `testpaths = tests`.
+   1. Python: `pip install pytest hypothesis`, then a `pytest.ini` with `testpaths = tests`, and
+      `pythonpath = src` if your code is under `src/`.
    2. Java (Maven): add `org.junit.jupiter:junit-jupiter` and `net.jqwik:jqwik` as test dependencies. Surefire
-      writes `target/surefire-reports/`. `examples/booking-java/pom.xml` in the repository is a complete file.
+      writes `target/surefire-reports/`. `examples/booking-java/pom.xml` in the agentic-test-harness repository on GitHub is a complete file (it is not
+      installed with the skill).
    3. No build tool? Run each check as a program: `harness run --target C1.a --seed <n> -- java -cp out C1aCheck`.
       Its exit code is the verdict, and a failing run prints the end of its output.
    4. Add the report folder to `.gitignore`.

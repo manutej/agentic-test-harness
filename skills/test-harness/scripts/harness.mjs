@@ -247,7 +247,9 @@ function refusing(f) {
 function personOnly(what) {
   if (process.stdin.isTTY) return "terminal";
   if (process.env.HARNESS_SIGN_NONINTERACTIVE === "1") return "no-terminal";
-  throw new Refusal([`${what} needs a person at a terminal.`, "An agent must not do this: it is one of the few things in this harness that only a human gives."]);
+  // W-11: say what to do next: the same command, for a person to type
+  const line = process.argv.slice(2).map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `"${a.replace(/(["\\$`])/g, "\\$1")}"`)).join(" ");
+  throw new Refusal([`${what} needs a person at a terminal.`, "An agent must not do this: it is one of the few things in this harness that only a human gives.", `Ask a person to run, in a terminal: harness ${line}`]);
 }
 
 /** @param {string} p @returns {string} */
@@ -848,7 +850,11 @@ function cmdRecord(root, flags) {
     const lens = req(flags, "lens");
     const rubrics = allItems(loadPacks(packRoots(root)).packs).filter((i) => i.kind === "rubric" && i.status !== "deprecated").map((i) => i.id);
     if (!rubrics.includes(lens)) throw new Refusal([`"${lens}" is not a review lens in any installed pack.`, `Lenses: ${[...new Set(rubrics)].sort().join(", ")}. Read one with \`harness reuse show core/<lens>\`.`]);
-    const r = put(root, { kind: "review", rev, lens, score, confidence, reviewer: req(flags, "reviewer"), note: opt(flags, "note") ?? "" });
+    // G4 (W-14): the gate fails a review by an author of this revision's checks; say so now, before it is on record
+    const who = (/** @type {string} */ n) => n.trim().replace(/\s+/g, " ").toLowerCase();
+    const reviewer = req(flags, "reviewer");
+    if (readChain(paths(root).ledger).records.some((x) => x.kind === "result" && x.rev === rev && who(String(x.author ?? "")) === who(reviewer) && who(reviewer) !== "")) throw new Refusal([`${reviewer} wrote checks at this revision (--author of a recorded result), so their review does not count.`, "Ask someone who did not write the checks, a person or a fresh agent, to review and record it."]);
+    const r = put(root, { kind: "review", rev, lens, score, confidence, reviewer, note: opt(flags, "note") ?? "" });
     say(`review  ${String(r.lens)}  ${score} @ ${confidence}  by ${String(r.reviewer)}  ${r.id.slice(0, 12)}`);
     return EXIT.commit;
   }
@@ -1175,32 +1181,33 @@ First run
   help                        this text
 
 Evidence (nothing is run unless you use \`run\`)
-  record --format junit --file <xml or directory of xml> [--seed S] [--author A]
+  record --format junit --file <xml or directory of xml> [--seed S] [--author A] [--target <id>]   (--file may repeat)
   record --format exit --target <id> --exit-code N [--output-file F] [--expect TEXT] [--timed-out]
   record --format proof --target <id> --engine <lean4|verus|bend|dafny|kani|tla|other> --exit-code N --proof-file F [--proof-file F ...]
-  record --format mutation-pit --file mutations.xml          (Java: PIT)
-  record --format mutation-elements --file <json>            (Stryker family)
-  record --format mutation-summary --killed N --survived N [--killing C1.a,C2.a]   (any other tool, e.g. mutmut)
-  record --format review --lens L --score 0..1 --confidence 0..1 --reviewer WHO
+  record --format mutation-pit --file mutations.xml [--scope S]          (Java: PIT)
+  record --format mutation-elements --file <json> [--scope S]            (Stryker family)
+  record --format mutation-summary --killed N --survived N [--timeout N] [--no-coverage N] [--killing C1.a,C2.a] [--scope S]   (any other tool, e.g. mutmut)
+  record --format review --lens L --score 0..1 --confidence 0..1 --reviewer WHO [--note TEXT]
   record --format failfirst --target <id> --base-rev REV --file <xml>
-  record --format judgement --target <id> --verdict pass|fail --by WHO        (a person, at a terminal)
+  record --format judgement --target <id> --verdict pass|fail --by WHO [--note TEXT]   (a person, at a terminal)
+  record ... [--tool NAME] [--tool-version V] [--command CMD]   (any format: the tool that made the report; --scope S: how much a mutation run covered)
   record --format retract --id <ledger id> --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
   run --target <id> [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] -- <command ...>
 
 Rails
-  keep add --title T [--target <id>] [--origin <ledger id>]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO
+  keep add --title T [--target <id>] [--origin <ledger id>] [--oracle O] [--approved-by WHO] [--bin B]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO
   quarantine add --target <id> --reason R --owner O --expires YYYY-MM-DD   ·   quarantine lift --target <id>   ·   quarantine list
 
 Decide
   sign --by "<person>"        a person signs the contract (refused without a terminal)
-  gate [--as-of YYYY-MM-DD]   writes .harness/GATE.md; exit 0 commit, 2 reject, 3 invalid, 5 halt
+  gate [--as-of YYYY-MM-DD] [--json]   writes .harness/GATE.md; exit 0 commit, 2 reject, 3 invalid, 5 halt
   lock [--check] [--with-ledger]   anchor the contract, settings, kept cases and packs (and the ledger, if you commit it)
   export-tnh --before N [--out DIR]   lens.yaml + bundle.json for tnh (default: .harness/tnh)
 
 Reuse (search before you write; capture after you learn)
   reuse search <words> [--kind K]   ·   reuse show <pack>/<item>
   pack list   ·   pack add <dir>   ·   pack export --as <name> --to <folder> [--pack local]
-  capture --kind K --id ID --title T --summary S --from FILE [--pack NAME] [--tags a,b]
+  capture --kind K --id ID --title T --summary S --from FILE [--pack NAME] [--tags a,b] [--origin WHERE] [--by WHO]
   index                       write .harness/INDEX.md, the file an agent reads first
 
 Every command accepts --root <dir> (default: current directory).`;
@@ -1219,7 +1226,13 @@ export async function main(argv) {
       case "check": return cmdCheck(root);
       case "sign": return await cmdSign(root, flags);
       case "map": return cmdMap(root);
-      case "guide": say(renderGuide(pos[1])); return EXIT.commit;
+      case "guide": {
+        const text = renderGuide(pos.slice(1).join(" ") || undefined);
+        // W-12: an unknown word is a refusal, so a script or an agent notices it got nothing
+        if (text.startsWith("No guide entry")) throw new Refusal(text.trim());
+        say(text);
+        return EXIT.commit;
+      }
       case "rev": say(revOf(root, flags)); return EXIT.commit;
       case "record": return cmdRecord(root, flags);
       case "run": return cmdRun(root, flags, rest);

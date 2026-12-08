@@ -48,6 +48,9 @@ export function install(argv) {
   const unknown = Object.keys(f).filter((k) => !["target", "scope", "dest", "link", "skill-only", "dry-run"].includes(k));
   if (unknown.length) throw new Error(`unknown option --${unknown[0]}. Options: --target, --scope, --dest, --link, --skill-only, --dry-run`);
   const target = typeof f.target === "string" ? f.target : "copilot";
+  // W-13: a scope or a destination that would be ignored is refused
+  if (f.scope !== undefined && f.scope !== "user" && f.scope !== "project") throw new Error(`--scope must be project or user, not "${String(f.scope)}"`);
+  if (f.scope === "user" && f.dest !== undefined) throw new Error("--dest names a repository, and --scope user installs under your home folder: give one or the other");
   const scope = f.scope === "user" ? "user" : "project";
   const base = scope === "user" ? homedir() : resolve(typeof f.dest === "string" ? f.dest : ".");
   if (target !== "all" && !TARGETS[target]) throw new Error(`unknown target "${target}"; use one of ${Object.keys(TARGETS).join(", ")}, all`);

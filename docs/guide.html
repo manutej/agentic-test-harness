@@ -563,32 +563,33 @@ First run
   help                        this text
 
 Evidence (nothing is run unless you use `run`)
-  record --format junit --file &lt;xml or directory of xml&gt; [--seed S] [--author A]
+  record --format junit --file &lt;xml or directory of xml&gt; [--seed S] [--author A] [--target &lt;id&gt;]   (--file may repeat)
   record --format exit --target &lt;id&gt; --exit-code N [--output-file F] [--expect TEXT] [--timed-out]
   record --format proof --target &lt;id&gt; --engine &lt;lean4|verus|bend|dafny|kani|tla|other&gt; --exit-code N --proof-file F [--proof-file F ...]
-  record --format mutation-pit --file mutations.xml          (Java: PIT)
-  record --format mutation-elements --file &lt;json&gt;            (Stryker family)
-  record --format mutation-summary --killed N --survived N [--killing C1.a,C2.a]   (any other tool, e.g. mutmut)
-  record --format review --lens L --score 0..1 --confidence 0..1 --reviewer WHO
+  record --format mutation-pit --file mutations.xml [--scope S]          (Java: PIT)
+  record --format mutation-elements --file &lt;json&gt; [--scope S]            (Stryker family)
+  record --format mutation-summary --killed N --survived N [--timeout N] [--no-coverage N] [--killing C1.a,C2.a] [--scope S]   (any other tool, e.g. mutmut)
+  record --format review --lens L --score 0..1 --confidence 0..1 --reviewer WHO [--note TEXT]
   record --format failfirst --target &lt;id&gt; --base-rev REV --file &lt;xml&gt;
-  record --format judgement --target &lt;id&gt; --verdict pass|fail --by WHO        (a person, at a terminal)
+  record --format judgement --target &lt;id&gt; --verdict pass|fail --by WHO [--note TEXT]   (a person, at a terminal)
+  record ... [--tool NAME] [--tool-version V] [--command CMD]   (any format: the tool that made the report; --scope S: how much a mutation run covered)
   record --format retract --id &lt;ledger id&gt; --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
   run --target &lt;id&gt; [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] -- &lt;command ...&gt;
 
 Rails
-  keep add --title T [--target &lt;id&gt;] [--origin &lt;ledger id&gt;]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO
+  keep add --title T [--target &lt;id&gt;] [--origin &lt;ledger id&gt;] [--oracle O] [--approved-by WHO] [--bin B]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO
   quarantine add --target &lt;id&gt; --reason R --owner O --expires YYYY-MM-DD   ·   quarantine lift --target &lt;id&gt;   ·   quarantine list
 
 Decide
   sign --by &quot;&lt;person&gt;&quot;        a person signs the contract (refused without a terminal)
-  gate [--as-of YYYY-MM-DD]   writes .harness/GATE.md; exit 0 commit, 2 reject, 3 invalid, 5 halt
+  gate [--as-of YYYY-MM-DD] [--json]   writes .harness/GATE.md; exit 0 commit, 2 reject, 3 invalid, 5 halt
   lock [--check] [--with-ledger]   anchor the contract, settings, kept cases and packs (and the ledger, if you commit it)
   export-tnh --before N [--out DIR]   lens.yaml + bundle.json for tnh (default: .harness/tnh)
 
 Reuse (search before you write; capture after you learn)
   reuse search &lt;words&gt; [--kind K]   ·   reuse show &lt;pack&gt;/&lt;item&gt;
   pack list   ·   pack add &lt;dir&gt;   ·   pack export --as &lt;name&gt; --to &lt;folder&gt; [--pack local]
-  capture --kind K --id ID --title T --summary S --from FILE [--pack NAME] [--tags a,b]
+  capture --kind K --id ID --title T --summary S --from FILE [--pack NAME] [--tags a,b] [--origin WHERE] [--by WHO]
   index                       write .harness/INDEX.md, the file an agent reads first
 
 Every command accepts --root &lt;dir&gt; (default: current directory).</code></pre>
