@@ -219,10 +219,16 @@ export function checkEngineDefs(engines) {
     if (!(Array.isArray(v.extensions) && v.extensions.length > 0 && v.extensions.every((x) => typeof x === "string" && /^\.[A-Za-z0-9]+$/.test(x)))) bad.push(`${at}.extensions must list file extensions such as ".v"`);
     for (const k of ["expect", "expect_all", "note"]) if (v[k] !== undefined && !(typeof v[k] === "string" && String(v[k]).trim() !== "")) bad.push(`${at}.${k} must be a non-empty string`);
     if (v.exit_means_proved === false && v.expect === undefined && v.expect_all === undefined) bad.push(`${at}: its exit code does not mean proved, so name the line that does (expect, or expect_all when every line must say it)`);
+    // PF12 (VP-8): a declared engine has a minimum strength: a plain marker, a whole success line, its own checker
+    else if (v.expect === undefined && v.expect_all === undefined) bad.push(`${at}: name the whole line the checker prints when it proved the statement (expect, or expect_all when every line must say it; Rocq: "Closed under the global context" after Print Assumptions): exit 0 alone is not enough for a declared engine`);
+    if (Array.isArray(v.forbid) && v.forbid.length === 0) bad.push(`${at}.forbid must hold at least one plain marker (patterns come in addition): a pattern that never matches would scan nothing`);
     bad.push(...checkerListIssues(v.checkers, `${at}.checkers`));
   }
   return bad;
 }
+
+/** PF12: programs that run or print whatever they are given; never a checker. */
+export const LAUNCHERS = ["sh", "bash", "zsh", "dash", "fish", "ksh", "cmd", "powershell", "pwsh", "env", "true", "false", "echo", "printf", "cat", "tee", "node", "deno", "bun", "python", "python3", "perl", "ruby", "php", "xargs", "time", "nice", "timeout", "sudo", "exec", "eval", "make", "npx", "npm", "yes"];
 
 /**
  * PF9: what is wrong with a list of checker entries a team wrote (a declared engine's, or proof.other_checkers).
@@ -236,6 +242,9 @@ export function checkerListIssues(list, at) {
   const bad = [];
   for (const c of list) {
     if (/^\s*…/.test(c)) bad.push(`${at}: "${c}" must begin with a program, not …`);
+    // PF12 (VP-8): a checker is the checker, not a program that runs or prints anything it is given
+    const prog = c.trim().split(/\s+/)[0];
+    if (LAUNCHERS.includes(prog)) bad.push(`${at}: "${c}" starts ${prog}, which runs or prints whatever it is given; name the checker itself`);
     const owner = reservedBy(c);
     if (owner) bad.push(`${at}: "${c}" is a checker of the built-in engine ${owner}; use engine ${owner}, whose own rules then apply`);
   }

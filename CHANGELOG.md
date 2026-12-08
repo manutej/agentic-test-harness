@@ -19,6 +19,9 @@ Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **form
 - **format** engines (VP-5, VP-9): `smt` is built in (z3, cvc5; PF11). A `config.json` that declares an engine named
   `smt` is refused: remove the declaration (the built-in rules are stricter). `other` may not run `z3` or `cvc5`; use
   `smt`. Engine `other` with `--expect` needs the whole output to be that line.
+- **format** `config.json` (VP-8): a declared engine needs at least one plain `forbid` marker and a success line
+  (`expect` or `expect_all`) even when exit 0 means proved; its `checkers` may not be a launcher (`sh`, `env`, `node`,
+  `python`, `echo` ...). A weaker declaration is refused, each missing part named (PF12).
 - **format** `config.json` (D4): new setting `proof.unpinned`, `list` (default) or `refuse`. A proof no checker was
   asked about passes only as "accepted by the checker, NOT PINNED" and is named, with its files, in every report (PF10).
 - Lean 4 scan (D8): `macro_rules`, `macro`, `syntax`, `notation`, `infix`/`prefix`/`postfix`, `elab`, `run_cmd`,

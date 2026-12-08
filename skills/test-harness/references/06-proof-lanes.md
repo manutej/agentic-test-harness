@@ -309,29 +309,33 @@ and every gate report says so (it is not pinned).
 Declare it in `.harness/config.json`. No code changes. The harness refuses a declaration that would weaken the lane:
 
 1. The name may not be a built-in engine. Add markers to those under `proof.forbid` instead.
-2. It must look for at least one marker (`forbid`, plain text; or `patterns`, `[name, regular expression]` pairs).
-3. Say whether exit 0 means proved. If not, name the success line: `expect` (one whole line) or `expect_all`
-   (every line). `run` and `record` then use it, and refuse a different one on the command line.
+2. It must look for at least one plain marker in `forbid`; `patterns` (`[name, regular expression]` pairs) come in
+   addition. (A pattern can be written so that it never matches; a plain marker cannot hide that.)
+3. Say whether exit 0 means proved, and name the success line in any case: `expect` (one whole line) or
+   `expect_all` (every line). `run` and `record` then use it, and refuse a different one on the command line.
 4. Say whether it is `bounded` (the contract must then state `bounds`), which `subjects` it proves, and its file
    `extensions` (for folders given as `--proof-file`).
-5. Name its `checkers`: the programs `run --engine` may start (`"coqc"`, `"isabelle build"`). A built-in engine's
-   checker (`lean`, `z3` ...) is refused.
+5. Name its `checkers`: the programs `run --engine` may start (`"coqc"`, `"cbmc"`). A built-in engine's checker
+   (`lean`, `z3` ...) is refused, and so is a program that runs or prints whatever it is given (`sh`, `bash`,
+   `env`, `node`, `python`, `echo`, `true` ...).
 
 ```json
 {
   "format": "ath-config/v1",
   "proof": {
     "engines": {
-      "rocq": { "forbid": ["Admitted", "admit", "Axiom", "Parameter", "Conjecture", "Abort"], "exit_means_proved": true, "bounded": false, "subjects": ["model"], "extensions": [".v"], "checkers": ["coqc"] },
-      "isabelle": { "forbid": ["sorry", "oops", "axiomatization", "quick_and_dirty"], "exit_means_proved": true, "bounded": false, "subjects": ["model"], "extensions": [".thy"], "checkers": ["isabelle build"] },
-      "cbmc": { "forbid": ["__CPROVER_assume"], "exit_means_proved": true, "bounded": true, "subjects": ["code"], "extensions": [".c", ".h"], "checkers": ["cbmc"] }
+      "rocq": { "forbid": ["Admitted", "admit", "Axiom", "Parameter", "Conjecture", "Abort", "Hypothesis", "Variable", "give_up"], "exit_means_proved": true, "expect": "Closed under the global context", "bounded": false, "subjects": ["model"], "extensions": [".v"], "checkers": ["coqc"] },
+      "cbmc": { "forbid": ["__CPROVER_assume"], "exit_means_proved": true, "expect": "VERIFICATION SUCCESSFUL", "bounded": true, "subjects": ["code"], "extensions": [".c", ".h"], "checkers": ["cbmc"] }
     }
   }
 }
 ```
 
-These starter lists were written from each tool's documentation and **not run against the real checkers**. For Coq/Rocq, also record `Print Assumptions <theorem>.` and expect
-`Closed under the global context`. For CBMC, run with `--unwinding-assertions` whenever you pass `--unwind`.
+These starter lists were written from each tool's documentation and **not run against the real checkers**. For Coq/Rocq, end the file with `Print Assumptions <theorem>.`: `coqc` then prints
+`Closed under the global context` only when the theorem rests on nothing (`Hypothesis`, `Variable` and `give_up`
+were missing from earlier versions of this list). For CBMC, run with `--unwinding-assertions` whenever you pass
+`--unwind`. For Isabelle, write the whole line your build prints when it succeeds; none is given here, because none
+was run.
 
 The scan of a declared engine searches the whole text, comments included (the harness does not know its comment
 rules), so a word in a comment is flagged; a person can waive it. The statement tie checks only that the statement

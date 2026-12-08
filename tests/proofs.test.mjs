@@ -367,7 +367,7 @@ test("X16 (P-10): signing and MAP.md show what the signature locks for a proof: 
   assert.match(map.out, /C1\.p\*\* engine kani, about the code, bounds: unwind 9\. statement: fn check_parse_never_panics\(\)/);
 });
 
-const ROCQ = { forbid: ["Admitted", "admit", "Axiom", "Parameter", "Conjecture", "Abort"], exit_means_proved: true, bounded: false, subjects: ["model"], extensions: [".v"], checkers: ["coqc"] };
+const ROCQ = { forbid: ["Admitted", "admit", "Axiom", "Parameter", "Conjecture", "Abort"], exit_means_proved: true, bounded: false, subjects: ["model"], extensions: [".v"], checkers: ["coqc"], expect: "Closed under the global context" };
 
 test("CF3 (P-11): a team declares an engine in the settings, with no code change; it is checked, scanned, printed, and leaving it makes the contract invalid", () => {
   const c = baseContract();
@@ -379,7 +379,8 @@ test("CF3 (P-11): a team declares an engine in the settings, with no code change
   cfg({ rocq: ROCQ });
   assert.equal(cli(root, ["check"]).code, 0, cli(root, ["check"]).err);
   const f = putFile(root, "Proofs/A.v", "Theorem add_zero : forall n : nat, n + 0 = n.\nProof. Admitted.\n");
-  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "rocq", "--exit-code", "0", "--proof-file", f]).code, 0);
+  const out = putFile(root, "coqc.out", "Closed under the global context\n");
+  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "rocq", "--exit-code", "0", "--proof-file", f, "--output-file", out]).code, 0);
   const g = gateOn(root);
   assert.equal(g.status, "fail");
   assert.match(g.detail, /rests on Admitted/);
@@ -396,7 +397,7 @@ test("CF3 (P-11): a declaration cannot redefine a built-in engine, scan nothing,
   assert.match(refused({ lean4: { ...ROCQ, forbid: [] } }), /built-in engine and cannot be redefined/);
   assert.match(refused({ smt: { ...ROCQ, forbid: ["(push"], exit_means_proved: false, expect_all: "unsat" } }), /built-in engine and cannot be redefined/, "PF11: smt is built in now");
   assert.match(refused({ yices: { ...ROCQ, forbid: [], exit_means_proved: false, expect_all: "unsat" } }), /looks for no marker/);
-  assert.match(refused({ yices: { ...ROCQ, forbid: ["(assume"], exit_means_proved: false } }), /name the line that does/);
+  assert.match(refused({ yices: { ...ROCQ, forbid: ["(assume"], exit_means_proved: false, expect: undefined } }), /name the line that does/);
   assert.match(refused({ cbmc: { ...ROCQ, patterns: [["bad", "("]] } }), /not a regular expression/);
   assert.match(refused({ isabelle: { forbid: ["sorry"] } }), /exit_means_proved must be true or false/);
   assert.match(refused({ isabelle: { ...ROCQ, trusted: true } }), /trusted is not a field/);
@@ -497,4 +498,30 @@ test("PF10 (D4): a proof no checker was asked about passes only as accepted by t
   const root = proofProject();
   writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { forbid: {}, unpinned: "maybe" } }));
   assert.match(cli(root, ["check"]).err, /proof\.unpinned must be "list" or "refuse"/);
+});
+
+test("PF12 (VP-8): a declared engine has a minimum strength (a plain marker, a whole success line, its own checker, not a launcher); its definition is printed, and changing it shows against the lock", () => {
+  const root = proofProject();
+  /** @param {any} engines */
+  const refused = (engines) => { writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { forbid: {}, engines } })); const r = cli(root, ["check"]); return r.code === 3 ? r.err : ""; };
+  // the verification's p/cfg1: a marker that never matches, exit 0 means proved, any program
+  assert.match(refused({ rocq: { forbid: ["~~never~~"], patterns: [["x", "(?!)"]], exit_means_proved: true, bounded: false, subjects: ["model"], extensions: [".v"], checkers: ["true"] } }), /name the whole line the checker prints[\s\S]*"true" starts true/);
+  assert.match(refused({ rocq: { ...ROCQ, forbid: [], patterns: [["admitted", "Admitted"]] } }), /forbid must hold at least one plain marker/);
+  for (const launcher of ["sh -c", "bash", "node", "python3", "env coqc", "echo"]) assert.match(refused({ rocq: { ...ROCQ, checkers: [launcher] } }), /runs or prints whatever it is given/, launcher);
+  assert.equal(refused({ rocq: ROCQ }), "");
+  // printed whole in every report, and a change after the lock is named
+  const c = baseContract();
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "rocq", subject: "model", statement: "Theorem t : True.", bridge: "C1.b" } });
+  const r2 = tmp();
+  writeContract(r2, signed(c));
+  writeFileSync(join(r2, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { forbid: {}, engines: { rocq: ROCQ } } }));
+  assert.equal(cli(r2, ["lock"]).code, 0);
+  cli(r2, ["gate", "--as-of", "2026-12-07"]);
+  assert.match(readFileSync(join(r2, ".harness", "GATE.md"), "utf8"), /declared proof engines rocq \(markers Admitted, admit, Axiom, Parameter, Conjecture, Abort; exit 0 means proved: yes; success line "Closed under the global context"; bounded: no; subjects model; files \.v; checkers coqc\)/);
+  writeFileSync(join(r2, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { forbid: {}, engines: { rocq: { ...ROCQ, forbid: ["Admitted"] } } } }));
+  const drift = cli(r2, ["lock", "--check"]);
+  assert.notEqual(drift.code, 0);
+  assert.match(drift.out + drift.err, /config\.proof\.engines\.rocq\.forbid/);
+  cli(r2, ["gate", "--as-of", "2026-12-07"]);
+  assert.match(readFileSync(join(r2, ".harness", "GATE.md"), "utf8"), /gate settings \(config\.json\) changed since the last `harness lock`: config\.proof\.engines\.rocq\.forbid/);
 });
