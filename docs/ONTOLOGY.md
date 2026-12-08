@@ -79,7 +79,7 @@ Harness                                   global laws G1-G7
 | V7 | An active claim has at least one obligation; obligation ids belong to their claim and are unique. | example | `tests/contract.test.mjs` |
 | V8 | `scope`, `depth` and `oracle` are closed vocabularies. | example | `tests/contract.test.mjs` |
 | V9 | A hole has a reason, an owner and a real expiry date; a policy names its judge. | example | `tests/contract.test.mjs` |
-| V10 | A recorded oracle has a person's approval. | example | `tests/contract.test.mjs` |
+| V10 | A recorded or judged oracle names a person (`approved_by`). The other oracles (`specified`, `relational`, `reference`, `implicit`) and `quality` are descriptive: the gate does not read them. | example | `tests/contract.test.mjs` |
 | V11 | `uses` and `novel` are exclusive; `uses` is `<pack>/<item>`. | example | `tests/contract.test.mjs` |
 | V12 | A proven obligation names engine, subject and statement; a model checker proves a model. | example | `tests/contract.test.mjs` |
 | V13 | A proof about a model has a bridge that runs real code. | example | `tests/contract.test.mjs` |

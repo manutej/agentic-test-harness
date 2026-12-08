@@ -84,6 +84,7 @@
         { "if": { "properties": { "depth": { "enum": ["example", "generated", "proven"] } } }, "then": { "required": ["oracle"] } },
         { "if": { "properties": { "depth": { "const": "proven" } } }, "then": { "required": ["proof"] } },
         { "if": { "properties": { "oracle": { "const": "recorded" } }, "required": ["oracle"] }, "then": { "required": ["approved_by"] } },
+        { "if": { "properties": { "oracle": { "const": "judged" } }, "required": ["oracle"] }, "then": { "required": ["approved_by"] } },
         { "not": { "required": ["uses", "novel"] } }
       ]
     }

@@ -783,6 +783,7 @@ function cmdKeep(root, pos, flags) {
     if (!isOneOf(ORACLES, oracle)) throw new Refusal(`--oracle must be one of ${ORACLES.join(", ")}`);
     const approved = opt(flags, "approved-by") ?? "";
     if (oracle === "recorded" && approved === "") throw new Refusal("a kept case whose expected output is a recording needs --approved-by: an observed output is not automatically a correct one");
+    if (oracle === "judged" && approved === "") throw new Refusal("a kept case judged by a person needs --approved-by naming that person");
     let origin = opt(flags, "origin") ?? "";
     if (origin) {
       const hits = readChain(p.ledger).records.filter((r) => r.id.startsWith(origin));

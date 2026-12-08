@@ -146,6 +146,8 @@ export function validateContract(doc) {
       // example | generated | proven
       if (!isOneOf(ORACLES, o.oracle)) out.push({ law: "V8", where: `${oat}.oracle`, message: `oracle must be one of ${ORACLES.join(", ")}` });
       if (o.oracle === "recorded" && !nonEmpty(o.approved_by)) out.push({ law: "V10", where: `${oat}.approved_by`, message: "a recorded oracle (golden, baseline) detects change, not correctness: a person must approve it" });
+      // C10: "judged" means a person's judgement, so it names that person; without one it is a label nobody stands behind
+      if (o.oracle === "judged" && !nonEmpty(o.approved_by)) out.push({ law: "V10", where: `${oat}.approved_by`, message: "a judged oracle is a person's judgement: approved_by names that person (a judgement recorded per revision is depth policy)" });
       if (o.uses !== undefined && !(typeof o.uses === "string" && /^[a-z0-9-]+\/[a-z0-9-]+$/.test(o.uses))) out.push({ law: "V11", where: `${oat}.uses`, message: 'uses must be "<pack>/<item>"' });
       if (o.uses !== undefined && o.novel !== undefined) out.push({ law: "V11", where: oat, message: "give either uses or novel, not both" });
       if (o.novel !== undefined && !nonEmpty(o.novel)) out.push({ law: "V11", where: `${oat}.novel`, message: "novel is one line on why nothing existing fit" });

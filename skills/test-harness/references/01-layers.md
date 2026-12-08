@@ -52,7 +52,11 @@ seed (`core/deterministic-simulation`).
 | `relational` | Not a value. Two runs must relate in a stated way (metamorphic). | Bugs that keep the relation intact. |
 | `reference` | What another implementation or model returns (differential). | Both share the misunderstanding. |
 | `implicit` | "Does not crash, hang or leak." | Wrong answers delivered politely. |
-| `judged` | A person's judgement. | Depends on the person. |
+| `judged` | A person's judgement. | Depends on the person. Needs `approved_by`: who judges. |
+
+The oracle says where the expected answer comes from. The gate reads it in one way only: `recorded` and `judged`
+need a person's name in `approved_by`. The others describe the check for its reader; the gate does not enforce them.
+A judgement made again at every revision is depth `policy`, not an oracle.
 
 ## The two rails
 

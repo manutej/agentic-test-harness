@@ -78,6 +78,12 @@ test("V10: a recorded oracle needs a person's approval", () => {
   assert.deepEqual(laws(mutated((c) => { c.claims[0].obligations[0].oracle = "recorded"; c.claims[0].obligations[0].approved_by = "ana"; })), []);
 });
 
+test("V10 (C10): a judged oracle names the person who judges, as a recorded one does", () => {
+  assert.ok(laws(mutated((c) => { c.claims[0].obligations[0].oracle = "judged"; })).includes("V10"));
+  assert.ok(laws(mutated((c) => { c.claims[0].obligations[0].oracle = "judged"; c.claims[0].obligations[0].approved_by = " "; })).includes("V10"));
+  assert.deepEqual(laws(mutated((c) => { c.claims[0].obligations[0].oracle = "judged"; c.claims[0].obligations[0].approved_by = "ana"; })), []);
+});
+
 test("V11: uses and novel are exclusive, and uses names <pack>/<item>", () => {
   assert.ok(laws(mutated((c) => { c.claims[0].obligations[0].uses = "core/symmetry"; })).includes("V11"));
   assert.ok(laws(mutated((c) => { c.claims[0].obligations[1].uses = "symmetry"; })).includes("V11"));
