@@ -42,7 +42,7 @@ Harness                                   global laws G1-G7
 │   └── quarantine                        Q1-Q3
 ├── Reuse                                 PK1-PK9
 ├── Export (to tnh)                       TN1-TN4
-├── Command line                          X1-X16, LK1-LK2, and the interface laws I1-I5
+├── Command line                          X1-X16, LK1-LK3, and the interface laws I1-I5
 │   └── settings (config.json)            CF1-CF3
 └── Maps (this repository's own tooling)  MP1-MP9: each map alone (MP1-MP8), the repository (MP9)
 ```
@@ -232,6 +232,7 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 | CF2 | `proof.forbid` names engines only: a key that is not an engine (`lean` for `lean4`) is refused, by `check` as well as by every command that reads the settings. | example | `tests/proofs.test.mjs` |
 | CF3 | A team declares a proof engine under `proof.engines` with no code change. A declaration may not redefine a built-in engine, must look for at least one marker, must say whether exit 0 means proved and, when it does not, name the success line (which `run` and `record` then use, refusing another); every field but `patterns`, `expect`, `expect_all` and `note` is required (including `checkers`, PF9), unknown fields and invalid regular expressions are refused. The contract's engine is valid only while declared; every report prints each declared engine whole. | example | `tests/proofs.test.mjs` |
 | LK1 | Once a lock exists, every append moves its anchor: removing records afterwards leaves the lock pointing at a record that is gone. The anchor moves only from the state the lock knew just before the command's own change: an edit made by hand first is never re-anchored by a later `record`, `keep` or `quarantine`, which says so (VA-4). | example | `tests/cli.test.mjs` |
+| LK3 | `lock --check` says what a pack change is and what a person does: for a pack that ships with the harness, the version the lock was written with and the version now, that the harness was upgraded and nothing in the repository changed, and to read CHANGELOG.md and run `harness lock`; for a team's pack, the `.harness/packs/<name>` folder to diff. A change to the shipped core pack bumps its version, the changelog names the new version, and its upgrade list quotes the drift line (V2A-3). | example | `tests/cli.test.mjs`, `tests/docs.test.mjs` |
 
 ## Maps
 

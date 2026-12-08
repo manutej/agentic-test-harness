@@ -2135,7 +2135,7 @@
      "say": "The pattern already exists in the shared pack.",
      "who": "agent",
      "cmd": "harness reuse show core/form-fields-served",
-     "out": "# core/form-fields-served@0.1.0 — The service serves every field the form needs (pattern)\n\n# The service serves every field the form needs\n\n**Claim.** For the story's form, the API serves every required field with the type, format and constraints the contract lists.\n\n**Obligations**\n\n1. service / example / specified: the response contains each listed field with the listed type.\n2. service / example / recorded: the schema equals the last approved schema. A person approves each change (`approved_by`).\n3. service / generated / implicit: any schema-valid request gets a non-5xx answer.\n\n**List the fields in the claim statement or its acceptance lines.** A check that reads the field list from the response it is checking proves nothing.",
+     "out": "# core/form-fields-served@0.1.1 — The service serves every field the form needs (pattern)\n\n# The service serves every field the form needs\n\n**Claim.** For the story's form, the API serves every required field with the type, format and constraints the contract lists.\n\n**Obligations**\n\n1. service / example / specified: the response contains each listed field with the listed type.\n2. service / example / recorded: the schema equals the last approved schema. A person approves each change (`approved_by`).\n3. service / generated / implicit: any schema-valid request gets a non-5xx answer.\n\n**List the fields in the claim statement or its acceptance lines.** A check that reads the field list from the response it is checking proves nothing.",
      "code": 0,
      "verdict": "",
      "cells": [

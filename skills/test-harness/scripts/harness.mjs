@@ -8,7 +8,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { hashOf, sha256 } from "./lib/canon.mjs";
@@ -1593,7 +1593,16 @@ function cmdLock(root, flags) {
   if (String(old.quarantine_sha256 ?? hashOf([])) !== now.quarantine_sha256) drift.push("quarantine.json changed since the lock");
   if (String(old.attested_sha256 ?? hashOf([])) !== now.attested_sha256) drift.push(".harness/attested.jsonl changed since the lock (a line added, removed or edited outside the harness commands, or a merge): a person reads `git diff .harness/attested.jsonl`, then runs `harness lock`");
   drift.push(...badLines.map((l) => `refused: ${l}`));
-  for (const [name, v] of Object.entries(now.packs)) if ((old.packs ?? {})[name] !== v) drift.push(`pack ${name} changed`);
+  // LK3 (V2A-3): say what a pack change is and what a person does. The harness's own pack changes with an upgrade, a team's pack with an edit
+  const shipped = new Set(a.packs.filter((pk) => resolve(pk.dir).startsWith(resolve(SKILL_DIR, "packs") + sep)).map((pk) => pk.name));
+  for (const [name, v] of Object.entries(now.packs)) {
+    const was = (old.packs ?? {})[name];
+    if (was === v) continue;
+    const ver = (/** @type {unknown} */ x) => (typeof x === "string" && x.includes(":") ? x.slice(0, x.indexOf(":")) : "unknown version");
+    if (was === undefined) drift.push(`pack ${name} is new since the lock: a person reads it and runs \`harness lock\` in a terminal`);
+    else if (shipped.has(name)) drift.push(`pack ${name} changed: it ships with the harness (${name}@${ver(was)} when the lock was written, ${name}@${ver(v)} now), so the harness was upgraded or its files were edited. Nothing in the repository changed. A person reads CHANGELOG.md ("Upgrading"), runs \`harness lock\` in a terminal, and commits .harness/lock.json`);
+    else drift.push(`pack ${name} changed: a file of .harness/packs/${name} changed since the lock. A person reads \`git diff .harness/packs/${name}\`, runs \`harness lock\` in a terminal, and commits .harness/lock.json`);
+  }
   for (const name of Object.keys(old.packs ?? {})) if (!(name in now.packs)) drift.push(`pack ${name} was removed`);
   if (drift.length === 0) { say("LOCK: unchanged"); return EXIT.commit; }
   say("LOCK: DRIFT", ...drift.map((d) => `  ${d}`));

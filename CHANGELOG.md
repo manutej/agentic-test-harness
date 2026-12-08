@@ -62,6 +62,11 @@ Each line names the law (`docs/ONTOLOGY.md`) and the finding. Read it before the
     version left in the local ledger still count at the desk and are named in every report: a person runs
     `harness attest --from-ledger`, reads the diff, and commits the file. A lock written before this counts as
     anchoring an empty file: once the file has a record, the command that wrote it moves the lock.
+18. **The harness's own pack changed (LK3, V2A-3).** This release changed a file of the shipped `core` pack (now
+    `core@0.1.1`), and the lock records each pack's digest. So `harness lock --check`, which every CI template runs,
+    prints `LOCK: DRIFT` with `pack core changed: it ships with the harness (core@0.1.0 when the lock was written,
+    core@0.1.1 now)` and exits 2, while the gate itself still commits. Nothing in your repository changed. A person
+    reads this list, runs `harness lock` in a terminal, and commits `.harness/lock.json`.
 
 Changes that can turn a REJECT into a COMMIT, each said in a line below: same-title tests are no longer read as
 retries (VA-2; node:test top-level tests, V2A-2); a jest file's first `describe` no longer claims the file's other tests (VA-8); a retraction made at
@@ -70,6 +75,12 @@ made at a desk now counts in a CI gate that makes its own ledger (W-2, VP-6, VA-
 
 ### Every change
 
+- Lock (fix round E4a, V2A-3, law LK3): `lock --check` says what a pack change is. For the harness's own pack it names
+  the version the lock was written with and the version now, says the harness was upgraded and that nothing in the
+  repository changed, and tells a person to read CHANGELOG.md and run `harness lock`; for a team's pack in
+  `.harness/packs/` it names the folder to `git diff`. A pack added since the lock says "is new". The shipped core
+  pack is now `core@0.1.1` (its `deterministic-simulation` pattern changed in fix round E2); a test holds that a
+  change to the pack bumps its version.
 - JUnit reader (fix round E4a, V2A-2, law JU10): node:test's top-level tests that share a title (a `test` in a
   loop) are separate tests again: an all-green `node --test` run was read as "passed after retry" and rejected. A
   case outside any suite, and a suite with no count, are no longer read as reruns: no rerun plugin is known to write

@@ -1,7 +1,7 @@
 {
   "format": "ath-pack/v1",
   "name": "core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Starter commons: relations, claim patterns, mutant operators, review lenses, Java and Python recipes, and lessons.",
   "license": "MIT",
   "items": [

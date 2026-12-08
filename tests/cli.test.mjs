@@ -581,6 +581,26 @@ test("lock: relaxing the gate settings or editing a cited pack item is reported;
   assert.match(cli(root, ["lock", "--check", "--as-of", "2026-12-07"]).out, /pack core changed/);
 });
 
+test("LK3 (V2A-3): a lock written by an older harness whose own pack changed says so, and what a person does; a team's own pack edit says which folder to read", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"], SIGN).code, 0);
+  const lockFile = join(root, ".harness", "lock.json");
+  const lock = JSON.parse(readFileSync(lockFile, "utf8"));
+  assert.match(lock.packs.core, /^\d+\.\d+\.\d+:/, "the lock records the shipped pack's version and digest");
+  lock.packs.core = "0.1.0:0123456789abcdef"; // what a 0.1.0 harness wrote for its core pack
+  writeFileSync(lockFile, JSON.stringify(lock, null, 2) + "\n");
+  const drift = cli(root, ["lock", "--check", "--as-of", "2026-12-07"]);
+  assert.equal(drift.code, 2);
+  assert.match(drift.out, /pack core changed: it ships with the harness \(core@0\.1\.0 when the lock was written, core@\d+\.\d+\.\d+ now\), so the harness was upgraded/);
+  assert.match(drift.out, /A person reads CHANGELOG\.md .*runs `harness lock` in a terminal, and commits \.harness\/lock\.json/);
+  // a team's own pack (in .harness/packs) edited by hand
+  cli(root, ["pack", "add", join(REPO, "skills", "test-harness", "packs", "core")]);
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"], SIGN).code, 0);
+  writeFileSync(join(root, ".harness", "packs", "core", "relations", "symmetry.md"), "# rewritten\n");
+  assert.match(cli(root, ["lock", "--check", "--as-of", "2026-12-07"]).out, /pack core changed: a file of \.harness\/packs\/core changed since the lock\. A person reads `git diff \.harness\/packs\/core`/);
+});
+
 test("G6 (W-5): a settings change since the lock is named key by key, in lock --check and in the gate report", () => {
   const root = project();
   cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);

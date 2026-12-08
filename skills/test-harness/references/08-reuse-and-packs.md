@@ -23,7 +23,7 @@ packs/core/
 {
   "format": "ath-pack/v1",
   "name": "core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Starter commons.",
   "items": [
     { "id": "symmetry", "kind": "relation", "title": "Symmetry: f(a, b) = f(b, a)",

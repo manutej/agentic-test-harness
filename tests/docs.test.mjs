@@ -615,3 +615,29 @@ test("X4 (R-15): every count the pages and the README state is computed from the
   }
   for (const [name, text] of [["README.md", readme], ["index.html", index], ["guide.html", guide]]) assert.match(text, /Lean 4[^.]*z3[^.]*Bend/, `${name} says which proof checkers were run`);
 });
+
+/** LK3 (V2A-3): every content of the shipped core pack ever released, by version. A new line here is a new version. */
+const CORE_PACK_RELEASES = { "0.1.0": "434527be91b09362", "0.1.1": "921123c9622240cb" };
+test("LK3 (V2A-3): a change to the shipped core pack bumps its version, the changelog names it, and the upgrade list says what lock --check will print", async () => {
+  const { createHash } = await import("node:crypto");
+  const { relative } = await import("node:path");
+  const dir = join(REPO, "skills", "test-harness", "packs", "core");
+  /** @type {string[]} */
+  const files = [];
+  /** @param {string} d */
+  const walk = (d) => { for (const f of readdirSync(d, { withFileTypes: true })) f.isDirectory() ? walk(join(d, f.name)) : files.push(join(d, f.name)); };
+  walk(dir);
+  const h = createHash("sha256");
+  for (const f of files.sort()) { if (relative(dir, f) === "pack.json") continue; h.update(relative(dir, f).replace(/\\/g, "/") + "\0" + createHash("sha256").update(readFileSync(f)).digest("hex") + "\n"); }
+  const { version, ...rest } = JSON.parse(readFileSync(join(dir, "pack.json"), "utf8"));
+  h.update(JSON.stringify(rest));
+  const digest = h.digest("hex").slice(0, 16);
+  const known = /** @type {Record<string, string>} */ (CORE_PACK_RELEASES);
+  assert.equal(known[version], digest, `packs/core changed (content ${digest}) but its version ${version} names other content: bump "version" in packs/core/pack.json, add the new version and digest to CORE_PACK_RELEASES in tests/docs.test.mjs, and say so in CHANGELOG.md`);
+  assert.equal(new Set(Object.values(known)).size, Object.keys(known).length, "two versions with the same content");
+  const changelog = readFileSync(join(REPO, "CHANGELOG.md"), "utf8");
+  const top = changelog.slice(0, changelog.indexOf("\n## ", changelog.indexOf("## ") + 3));
+  assert.ok(top.includes(`core@${version}`), `the changelog's first section names core@${version}`);
+  const upgrade = top.slice(top.indexOf("### Upgrading"), top.indexOf("### Every change"));
+  assert.match(upgrade, /pack core changed/, "the upgrade list quotes what lock --check prints");
+});
