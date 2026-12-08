@@ -76,7 +76,8 @@ export function renderGate(r) {
   L.push("", "## Obligations", "", "| id | scope | depth | status | detail |", "|---|---|---|---|---|");
   for (const o of r.obligations) L.push(`| ${cell(o.id)} | ${o.scope} | ${o.depth} | ${o.status === "fail" ? "**FAIL**" : o.status} | ${cell(o.detail)} |`);
   L.push("", "## Rails", "");
-  L.push(`1. **Kept cases (regression):** ${r.kept.length === 0 ? "none kept yet" : `${r.kept.filter((k) => k.status === "pass").length} of ${r.kept.length} pass`}`);
+  const retired = r.kept_retired ?? [];
+  L.push(`1. **Kept cases (regression):** ${r.kept.length === 0 ? (retired.length ? "none active" : "none kept yet") : `${r.kept.filter((k) => k.status === "pass").length} of ${r.kept.length} pass`}${retired.length ? `; retired: ${retired.map((k) => `${cell(k.key)} ${cell(k.title)} (by ${cell(k.by)}: ${cell(k.reason)})`).join(", ")}` : ""}`);
   for (const k of r.kept.filter((x) => x.status === "fail")) L.push(`   - ${cell(k.key)} ${cell(k.title)}: ${cell(k.detail)}`);
   const m = r.calibration.mutation;
   L.push(`2. **Calibration:** ${m ? `mutation score ${m.score.toFixed(2)} (${m.totals.killed ?? 0} killed, ${m.survivors} not killed)` : "no mutation run at this revision"}${r.calibration.fail_first_missing.length ? `; never seen failing first: ${r.calibration.fail_first_missing.join(", ")}` : ""}`);

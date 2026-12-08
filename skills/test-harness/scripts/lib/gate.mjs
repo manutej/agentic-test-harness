@@ -53,6 +53,7 @@ import { DEPTHS, ENGINES, EXIT, SCOPES } from "./taxonomy.mjs";
  * @property {string[]} failures
  * @property {ObligationStatus[]} obligations
  * @property {Array<{ key: string, title: string, status: "pass" | "fail", detail: string }>} kept
+ * @property {Array<{ key: string, title: string, by: string, reason: string }>} kept_retired  every retired kept case, for ever
  * @property {{ mutation: null | { score: number, totals: Record<string, number>, survivors: number, unkilled_targets: string[] }, fail_first_missing: string[] }} calibration
  * @property {{ reviews: number, reviewers: string[], score: number | null, tau: number, required: boolean }} soft
  * @property {{ uses: number, novel: number, undeclared: string[] }} reuse
@@ -382,6 +383,10 @@ export function decide(input) {
   const retired = new Set(kept.filter((k) => k.kind === "retire").map((k) => String(k.key)));
   const quietRetire = kept.filter((k) => k.kind === "retire" && k.via === "no-terminal").map((k) => String(k.key));
   if (quietRetire.length) notes.push(`Kept case(s) retired without a terminal (test switch): ${quietRetire.join(", ")}.`);
+  // G6 (W-7): a retired kept case is a regression check that no longer runs: it stays in every report
+  /** @type {Report["kept_retired"]} */
+  const keptRetired = kept.filter((k) => k.kind === "retire").map((k) => ({ key: String(k.key), title: String(kept.find((x) => x.kind === "kept" && x.key === k.key)?.title ?? ""), by: String(k.by ?? "?"), reason: String(k.reason ?? "") })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  if (keptRetired.length) notes.push(`Kept case(s) retired, no longer required to pass: ${keptRetired.map((k) => `${k.key} (by ${k.by}: ${k.reason})`).join("; ")}.`);
   /** @type {Report["kept"]} */
   const keptOut = [];
   for (const k of kept) {
@@ -510,6 +515,7 @@ export function decide(input) {
     failures: [...new Set(failures)].sort(),
     obligations: [...status.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
     kept: keptOut.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)),
+    kept_retired: keptRetired,
     calibration: { mutation, fail_first_missing: failFirstMissing },
     soft: { reviews: reviews.length, reviewers, score: softScore, tau: config.review.tau, required: config.review.required },
     reuse: { uses: reuseObs.filter((o) => o.uses !== undefined).length, novel: reuseObs.filter((o) => o.novel !== undefined).length, undeclared },

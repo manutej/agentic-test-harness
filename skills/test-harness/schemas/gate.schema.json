@@ -30,6 +30,7 @@
       }
     },
     "kept": { "type": "array", "items": { "type": "object", "required": ["key", "title", "status", "detail"], "properties": { "key": { "type": "string" }, "title": { "type": "string" }, "status": { "enum": ["pass", "fail"] }, "detail": { "type": "string" } } } },
+    "kept_retired": { "type": "array", "description": "Every retired kept case: it no longer has to pass.", "items": { "type": "object", "required": ["key", "title", "by", "reason"], "properties": { "key": { "type": "string" }, "title": { "type": "string" }, "by": { "type": "string" }, "reason": { "type": "string" } } } },
     "calibration": { "type": "object", "properties": { "mutation": { "type": ["object", "null"] }, "fail_first_missing": { "type": "array", "items": { "type": "string" } } } },
     "soft": { "type": "object", "properties": { "reviews": { "type": "integer" }, "reviewers": { "type": "array", "items": { "type": "string" } }, "score": { "type": ["number", "null"] }, "tau": { "type": "number" }, "required": { "type": "boolean" } } },
     "reuse": { "type": "object", "properties": { "uses": { "type": "integer" }, "novel": { "type": "integer" }, "undeclared": { "type": "array", "items": { "type": "string" } } } },

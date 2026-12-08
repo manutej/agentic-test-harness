@@ -499,3 +499,14 @@ test("G6 (W-5): every setting is printed: changing any one of them from its defa
   leaves(schema, []);
   assert.ok(seen.length >= 11, seen.join(", "));
 });
+
+test("G5, G6 (W-7): a retired kept case stays in the report, with who retired it and why", async () => {
+  const { renderGate } = await import("../skills/test-harness/scripts/lib/report.mjs");
+  const keptBodies = [{ kind: "kept", key: "K1", title: "touching slots" }, { kind: "retire", key: "K1", reason: "feature removed", by: "Dana", via: "terminal" }];
+  const r = decide(gateInput({ keptBodies }));
+  assert.equal(r.decision, "commit");
+  assert.deepEqual(r.kept_retired, [{ key: "K1", title: "touching slots", by: "Dana", reason: "feature removed" }]);
+  const md = renderGate(r);
+  assert.match(md, /retired: K1 touching slots \(by Dana: feature removed\)/);
+  assert.ok(r.notes.some((n) => n.includes("K1") && n.includes("Dana") && n.includes("feature removed")));
+});
