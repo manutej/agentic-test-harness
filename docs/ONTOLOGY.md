@@ -84,7 +84,7 @@ Harness                                   global laws G1-G7
 | V10 | A recorded or judged oracle names a person (`approved_by`). The other oracles (`specified`, `relational`, `reference`, `implicit`) and `quality` are descriptive: the gate does not read them. | example | `tests/contract.test.mjs` |
 | V11 | `uses` and `novel` are exclusive; `uses` is `<pack>/<item>`; at every depth. | example | `tests/contract.test.mjs` |
 | V12 | A proven obligation names engine, subject and statement; a model checker proves a model; a bounded engine (Kani, TLA+, Bend) states its bound in `bounds` (not empty, not "none"), signed with the statement (P-5 in `tests/proofs.test.mjs`). | example | `tests/contract.test.mjs` |
-| V13 | A proof about a model has a bridge that runs real code. | example | `tests/contract.test.mjs` |
+| V13 | A proof about a model has a bridge that runs real code, and whose oracle compares the code with the model (`specified`, `reference` or `relational`; not `implicit`, `recorded` or `judged`). `check` warns when a Lean or Bend proof is said to be about the code (P-12 in `tests/proofs.test.mjs`). | example | `tests/contract.test.mjs` |
 | V14 | A signature block has a signer and a 64-character hash. | example | `tests/contract.test.mjs` |
 | V15 | At least one claim is active: a contract of candidates gates nothing and is refused. | example | `tests/contract.test.mjs` |
 | V16 | A field belongs to its depth: `oracle`, `approved_by` to the evidence depths, `proof` to proven, `reason`, `owner`, `expires` to hole, `judge` to policy. Elsewhere it is refused. The schema says the same; what it cannot say is named in its description. | example | `tests/contract.test.mjs` |

@@ -189,6 +189,8 @@ export function validateContract(doc, engines = ENGINES) {
           const target = obs.find((x) => x.id === bridge);
           const runsCode = target !== undefined && target.scope !== "static" && (target.depth === "example" || target.depth === "generated");
           if (!runsCode) out.push({ law: "V13", where: `${oat}.proof.bridge`, message: "a proof about a model needs a bridge: an example or generated obligation of the same claim that runs the real code" });
+          // V13 (P-12): the bridge compares the model with the code, so its expected result comes from the contract, another implementation or a relation, not from "nothing crashed" or a recording
+          else if (!["specified", "reference", "relational"].includes(String(target.oracle))) out.push({ law: "V13", where: `${oat}.proof.bridge`, message: `the bridge ${bridge} has oracle ${String(target.oracle)}: a bridge must check that the code agrees with the model (oracle specified, reference or relational), not only that it runs` });
         }
       } else if (o.proof !== undefined) {
         out.push({ law: "V12", where: `${oat}.proof`, message: "proof is only allowed on a proven obligation" });

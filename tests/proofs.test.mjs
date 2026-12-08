@@ -388,3 +388,18 @@ test("CF3 (P-11): a declared engine's success line is used by run and record, an
   assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "smt", "--proof-file", src, "--", process.execPath, z3, "proofs/popped.smt2"]).code, 0);
   assert.match(gateOn(root).detail, /rests on \(push\)/, "the team's marker caught the pushed scope");
 });
+
+test("V13 (P-12): a bridge must compare the code with the model (oracle specified, reference or relational); check warns about a Lean proof 'about the code'", () => {
+  /** @param {string} oracle */
+  const v13 = (oracle) => {
+    const c = baseContract();
+    c.claims[0].obligations[0].oracle = oracle;
+    if (oracle === "recorded" || oracle === "judged") c.claims[0].obligations[0].approved_by = "Ana";
+    c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "model", statement: "theorem t : P", bridge: "C1.a" } });
+    return validateContract(c).filter((i) => i.law === "V13").length;
+  };
+  for (const o of ["implicit", "recorded", "judged"]) assert.equal(v13(o), 1, o);
+  for (const o of ["specified", "reference", "relational"]) assert.equal(v13(o), 0, o);
+  const root = proofProject();
+  assert.match(cli(root, ["check"]).out, /WARNING: C1\.p is a lean4 proof "about the code"/);
+});

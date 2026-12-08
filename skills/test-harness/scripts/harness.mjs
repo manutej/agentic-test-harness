@@ -619,6 +619,8 @@ function cmdCheck(root) {
   const refs = new Set(allItems(packs).map((i) => i.ref));
   const dangling = obs.filter((o) => o.uses !== undefined && !refs.has(o.uses)).map((o) => { const guess = search(allItems(packs), String(o.uses).split("/").pop() ?? "", undefined)[0]; return `${o.id} uses ${o.uses}, which is not in any installed pack${guess ? ` (did you mean ${guess.ref}?)` : " (try `harness reuse search`)"}`; });
   if (dangling.length) throw new Refusal(dangling);
+  // V13 (P-12): Lean and Bend check their own languages; "about the code" is true only when the shipped code is written in them
+  for (const o of obs) if (o.depth === "proven" && o.proof && (o.proof.engine === "lean4" || o.proof.engine === "bend") && o.proof.subject === "code") say(`WARNING: ${o.id} is a ${o.proof.engine} proof "about the code". That is true only if the code that ships is written in ${o.proof.engine === "lean4" ? "Lean" : "Bend"}. For Java, Python or JavaScript code, it is about a model: set subject "model" and name a bridge.`);
   if (!obs.some((o) => needsEvidence(o.depth))) say("WARNING: no obligation needs evidence. This contract gates nothing but holes and judgements; while every obligation is a hole, the gate rejects: nothing was checked.");
   say(`Contract is valid: ${contract.claims.length} claim(s), ${obs.length} obligation(s), ${obs.filter((o) => needsEvidence(o.depth)).length} needing evidence.`, `Signature: ${sig.message}.`);
   return EXIT.commit;
