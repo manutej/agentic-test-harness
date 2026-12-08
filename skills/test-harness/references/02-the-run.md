@@ -146,7 +146,8 @@ Other ways to record:
 # when it does not pass, the end of its output is printed. A generated check gives its seed with --seed.
 harness run --target C3.a --expect "0 errors" --timeout-ms 600000 -- mypy src/
 
-# a result you already have
+# a result you already have: the exit code is typed in, so a pass counts only if a person set
+# evidence.require_run to false in config.json, and every gate report then names it. A fail always counts.
 harness record --format exit --target C3.a --exit-code 0 --output-file mypy.txt --expect "Success"
 
 # a proof (see 06-proof-lanes.md): the harness runs the engine's own checker, which must read each proof file;

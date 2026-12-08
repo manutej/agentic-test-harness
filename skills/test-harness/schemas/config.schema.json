@@ -36,7 +36,7 @@
       }
     },
     "generated": { "type": "object", "additionalProperties": false, "properties": { "require_seed": { "type": "boolean", "default": true } } },
-    "evidence": { "type": "object", "additionalProperties": false, "properties": { "uncited_failures": { "enum": ["off", "warn", "require"], "default": "warn", "description": "What to do when a test that cites no obligation fails." } } },
+    "evidence": { "type": "object", "additionalProperties": false, "properties": { "uncited_failures": { "enum": ["off", "warn", "require"], "default": "warn", "description": "What to do when a test that cites no obligation fails." }, "require_run": { "type": "boolean", "default": true, "description": "EV11: true (the default) means an exit code typed in with record --format exit is not evidence; harness run runs the command. A person may set false; every report then names what was typed in." } } },
     "proof": {
       "type": "object",
       "additionalProperties": false,

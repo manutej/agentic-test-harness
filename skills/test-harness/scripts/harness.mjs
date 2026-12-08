@@ -132,7 +132,7 @@ export const CONFIG_SHAPE = {
   calibration: { fail_first: "leaf", min_runs: "leaf", mutation: { required: "leaf", min_score: "leaf" } },
   review: { required: "leaf", min_reviewers: "leaf", tau: "leaf", weights: "map" },
   generated: { require_seed: "leaf" },
-  evidence: { uncited_failures: "leaf" },
+  evidence: { uncited_failures: "leaf", require_run: "leaf" },
   proof: { forbid: "map", engines: "map", other_checkers: "leaf", require_run: "leaf", unpinned: "leaf" },
 };
 
@@ -194,7 +194,7 @@ function loadConfig(root) {
     review: { required: raw.review?.required ?? d.review.required, min_reviewers: raw.review?.min_reviewers ?? d.review.min_reviewers, tau: raw.review?.tau ?? d.review.tau, weights: raw.review?.weights ?? {} },
     generated: { require_seed: raw.generated?.require_seed ?? d.generated.require_seed },
     proof: { forbid: raw.proof?.forbid ?? {}, ...(raw.proof?.engines !== undefined ? { engines: raw.proof.engines } : {}), ...(raw.proof?.other_checkers !== undefined ? { other_checkers: raw.proof.other_checkers } : {}), ...(raw.proof?.require_run !== undefined ? { require_run: raw.proof.require_run } : {}), ...(raw.proof?.unpinned !== undefined ? { unpinned: raw.proof.unpinned } : {}) },
-    evidence: { uncited_failures: raw.evidence?.uncited_failures ?? "warn" },
+    evidence: { uncited_failures: raw.evidence?.uncited_failures ?? "warn", ...(raw.evidence?.require_run !== undefined ? { require_run: raw.evidence.require_run } : {}) },
   };
   const three = ["off", "warn", "require"];
   /** @type {string[]} */
@@ -220,6 +220,7 @@ function loadConfig(root) {
   if (raw.proof?.other_checkers !== undefined) bad.push(...checkerListIssues(raw.proof.other_checkers, "config.proof.other_checkers"));
   // PF8 (VP-4): true (the default) unless a person relaxes it; every report prints it
   if (raw.proof?.require_run !== undefined && typeof raw.proof.require_run !== "boolean") bad.push("config.proof.require_run must be true or false");
+  if (raw.evidence?.require_run !== undefined && typeof raw.evidence.require_run !== "boolean") bad.push("config.evidence.require_run must be true or false");
   // PF10 (D4): list (the default) or refuse a proof nothing asked the checker about
   if (raw.proof?.unpinned !== undefined && !["list", "refuse"].includes(raw.proof.unpinned)) bad.push('config.proof.unpinned must be "list" or "refuse"');
   const ENGINES = enginesOf(engineIssues.length ? undefined : c);
@@ -978,6 +979,8 @@ function cmdRecord(root, flags) {
     }
     const r = put(root, body);
     say(`${target}  ${verdict.toUpperCase()}${format === "proof" && verdict === "pass" ? gateWillFail(root, contract, target, /** @type {Record<string, unknown>} */ (body.proof)) : ""}  ${r.id.slice(0, 12)}`);
+    // EV11 (VA-9): say at once that a typed-in pass is not evidence under the default settings
+    if (format === "exit" && verdict === "pass" && loadConfig(root).evidence?.require_run !== false) say(`Note: the exit code was typed in, so the gate will not count this pass (evidence.require_run is true, the default). Run the check with: harness run --target ${target} -- <command>`);
     return EXIT.commit;
   }
   if (format === "mutation-elements" || format === "mutation-pit" || format === "mutation-summary") {
@@ -1510,7 +1513,7 @@ First run
 
 Evidence (nothing is run unless you use \`run\`)
   record --format junit --file <xml or directory of xml> [--seed S] [--author A] [--target <id>]   (--file may repeat)
-  record --format exit --target <id> --exit-code N [--output-file F] [--expect TEXT] [--timed-out]
+  record --format exit --target <id> --exit-code N [--output-file F] [--expect TEXT] [--timed-out]   (typed in: a pass counts only with evidence.require_run false)
   record --format proof --target <id> --engine <lean4|verus|bend|dafny|kani|tla|smt|other> --exit-code N --proof-file F [--proof-file F ...] [--output-file F --expect LINE | --expect-all LINE] [--axioms-file F]   (F may be a folder: its files of that engine)
   record --format mutation-pit --file mutations.xml [--scope S]          (Java: PIT)
   record --format mutation-elements --file <json> [--scope S]            (Stryker family)

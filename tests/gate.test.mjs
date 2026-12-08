@@ -533,6 +533,32 @@ test("RT2 (VA-6): a failing judgement of a hard-stop obligation cannot be retrac
   assert.ok(rt.notes.some((n) => n.includes(`Retracted by Ana: result C1.a fail (record ${plain[3].id.slice(0, 12)}): wrong report`)), rt.notes.join(" | "));
 });
 
+test("EV11 (VA-9): a typed-in exit code is not evidence by default; harness run is; a person may relax it, and then every report says so", () => {
+  const typed = (/** @type {string} */ t, /** @type {Record<string, unknown>} */ extra = {}) => result(t, "pass", { format: "exit", tool: { name: "exit", version: "" }, exit_code: 0, ...extra });
+  const bodies = [result("C1.a"), result("C1.b", "pass", { seed: "42" }), typed("C2.a")];
+  const r = decide(gateInput({ bodies }));
+  assert.equal(r.decision, "reject", "the verifier's replay: a typed exit 0 committed");
+  assert.match(ob(r, "C2.a")?.detail ?? "", /exit code TYPED IN.*evidence\.require_run/);
+  assert.match(ob(r, "C2.a")?.detail ?? "", /harness run --target C2\.a/);
+  // the next-nearest spelling: typed with an output file and --expect is still a typed exit code
+  const withOut = decide(gateInput({ bodies: [...bodies.slice(0, 2), typed("C2.a", { source: { path: "out.txt", sha256: "f".repeat(64) } })] }));
+  assert.equal(withOut.decision, "reject");
+  // a kept case cannot be held green by typing either
+  const keptTyped = decide(gateInput({ keptBodies: [{ kind: "kept", key: "K1", title: "t", target: "C1.a", oracle: "specified", approved_by: "", origin: "", bin: "product-bug", rev: REV }], bodies: [...greenLedger(), typed("K1")] }));
+  assert.equal(keptTyped.decision, "reject");
+  // a typed FAIL still fails (fail closed); a record harness run made is evidence
+  assert.equal(decide(gateInput({ bodies: [...bodies.slice(0, 2), result("C2.a", "fail", { format: "exit" })] })).decision, "reject");
+  const ran = decide(gateInput({ bodies: [...bodies.slice(0, 2), typed("C2.a", { output_sha256: "e".repeat(64), tool: { name: "npm", version: "", command: "npm test" } })] }));
+  assert.equal(ran.decision, "commit");
+  // relaxed by a person: it passes, marked, and named in the notes and the settings line
+  const cfg = lenient(); /** @type {any} */ (cfg).evidence = { ...cfg.evidence, require_run: false };
+  const relaxed = decide(gateInput({ config: cfg, bodies }));
+  assert.equal(relaxed.decision, "commit");
+  assert.match(ob(relaxed, "C2.a")?.detail ?? "", /pass \(exit code TYPED IN, nothing observed\)/);
+  assert.ok(relaxed.notes.some((n) => /evidence\.require_run is FALSE/.test(n) && n.includes("C2.a")), relaxed.notes.join(" | "));
+  assert.ok(r.notes.some((n) => /typed-in exit codes refused \(evidence\.require_run\)/.test(n)));
+});
+
 test("G3 outside git (C9): min_runs counts only the agreeing runs at the end, not a failure before them", () => {
   const c = baseContract();
   c.claims[1].obligations[0].scope = "service";

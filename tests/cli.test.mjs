@@ -164,7 +164,7 @@ test("lock: rollback of the ledger or the kept cases is detected, and contract d
   const root = project();
   cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
   cli(root, ["keep", "add", "--title", "touching slots", "--target", "C1.a"]);
-  cli(root, ["record", "--format", "exit", "--target", "K1", "--exit-code", "0"]);
+  cli(root, ["run", "--target", "K1", "--", process.execPath, "-e", "0"]);
   assert.equal(cli(root, ["lock", "--with-ledger", "--as-of", "2026-12-07"], SIGN).code, 0);
   assert.equal(cli(root, ["lock", "--check", "--as-of", "2026-12-07"]).code, 0);
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
@@ -211,6 +211,17 @@ test("proof: recorded with its scan; sorry in the source turns a passing checker
   assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.a", "--engine", "lean4", "--exit-code", "0", "--proof-file", sorry]).code, 3, "not a proven obligation");
 });
 
+test("EV11 (VA-9) end to end: typed-in exit codes for every obligation do not commit; the same checks run by harness run do", () => {
+  const root = project();
+  const typed = ["C1.a", "C1.b", "C2.a"].map((t) => cli(root, ["record", "--format", "exit", "--target", t, "--exit-code", "0", "--seed", "1"]));
+  assert.match(typed[0].out, /typed in, so the gate will not count this pass/);
+  const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
+  assert.equal(g.code, 2, g.out);
+  assert.match(readFileSync(join(root, ".harness", "GATE.md"), "utf8"), /exit code TYPED IN/);
+  for (const t of ["C1.a", "C1.b", "C2.a"]) assert.equal(cli(root, ["run", "--target", t, "--seed", "1", "--", process.execPath, "-e", "0"]).code, 0);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0, "harness run is evidence");
+});
+
 test("quarantine is refused without recorded disagreement, and accepted with it", () => {
   const root = project();
   cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
@@ -220,7 +231,7 @@ test("quarantine is refused without recorded disagreement, and accepted with it"
   assert.match(no.err, /recorded fact/);
   cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "1"]);
   assert.equal(cli(root, args, SIGN).code, 3, "a different check failing is a failure, not a flake");
-  cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "0"]);
+  cli(root, ["run", "--target", "C2.a", "--", process.execPath, "-e", "0"]);
   assert.equal(cli(root, args).code, 3, "setting a check aside is a person's act: refused without a terminal");
   assert.equal(cli(root, args, SIGN).code, 0);
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
@@ -580,7 +591,7 @@ test("lock without --with-ledger: the ledger is a per-run file, the kept cases a
   const root = project();
   cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
   cli(root, ["keep", "add", "--title", "t", "--target", "C1.a"]);
-  cli(root, ["record", "--format", "exit", "--target", "K1", "--exit-code", "0"]);
+  cli(root, ["run", "--target", "K1", "--", process.execPath, "-e", "0"]);
   assert.match(cli(root, ["lock", "--as-of", "2026-12-07"], SIGN).out, /ledger not anchored/);
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
   writeFileSync(join(root, ".harness", "ledger.jsonl"), "");

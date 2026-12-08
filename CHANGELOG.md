@@ -32,6 +32,11 @@ Review round 5 (`docs/REVIEW.md`). Stored formats that changed are marked **form
   `describe`; that citation no longer reaches the file's other cases (a top-level `test.skip` or an unrelated failing
   test was read as part of that obligation and could fail it). Those cases are uncited again, as on `main`. node:test
   describes still cite the cases inside them.
+- **format** `config.json` (fix round E2, VA-9, law EV11): new setting `evidence.require_run`, true by default. A test
+  pass recorded by typing its exit code (`record --format exit --exit-code 0`) is no longer evidence: the obligation
+  or kept case fails with "exit code TYPED IN" (it committed before). A typed fail still fails. What to do: record
+  with `harness run --target <id> -- <command>`, which runs the command; or a person sets `evidence.require_run` to
+  false, which every report then prints with the targets typed in. The shipped CI templates never typed an exit code.
 - Maps (fix round E2, VB-1, law MP8): a `#` line inside HTML (a `<details>`, `<pre>`, `<div>`, `<script>` block, an
   element not yet closed, front matter) no longer ends a watched section; in doubt the section runs on. A map whose
   section held such a line may report stale once: re-read it and confirm it.

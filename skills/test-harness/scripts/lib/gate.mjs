@@ -393,7 +393,13 @@ export function decide(input) {
 
 
   const obligations = obligationsOf(contract);
-  const results = at(ledger, "result", rev);
+  // EV11 (VA-9): `record --format exit --exit-code 0` runs nothing: the exit code is typed in. `harness run` runs the
+  // command and keeps a digest of what it printed. By default a typed-in pass is not evidence (a typed-in fail still
+  // fails); a person may relax that with evidence.require_run false, and then every report names what was typed in.
+  const requireTestRun = config.evidence?.require_run !== false;
+  const typedPass = (/** @type {ChainRecord} */ r) => r.format === "exit" && r.verdict === "pass" && typeof r.output_sha256 !== "string";
+  const typedTargets = new Set(at(ledger, "result", rev).filter(typedPass).map((r) => String(r.target ?? "")));
+  const results = at(ledger, "result", rev).filter((r) => !(requireTestRun && typedPass(r)));
   /** @type {Map<string, ChainRecord[]>} */
   const byTarget = new Map();
   for (const r of results) {
@@ -407,6 +413,8 @@ export function decide(input) {
   const elsewhere = new Map();
   for (const r of ledger) if (r.kind === "result" && r.rev !== rev && typeof r.rev === "string") elsewhere.set(String(r.target ?? ""), r);
   const known = new Set([...obligations.map((o) => o.id), ...kept.filter((k) => k.kind === "kept").map((k) => String(k.key))]);
+  /** EV11: why a target with only typed-in passes has no evidence @param {string} t @param {string} detail */
+  const typedWhy = (t, detail) => (requireTestRun && typedTargets.has(t) && (byTarget.get(t) ?? []).length === 0 ? `exit code TYPED IN (record --format exit), nothing observed: evidence.require_run is true (the default). Run it with harness run --target ${t} -- <command>, or a person sets evidence.require_run to false in config.json, which every report then prints` : detail);
   for (const r of ledger) {
     // evidence recorded under an earlier version of the contract, for an obligation a person has since removed, is ignored
     const sameContract = r.contract_sha256 === undefined || r.contract_sha256 === hashNow;
@@ -483,7 +491,7 @@ export function decide(input) {
       continue;
     }
     const j = judgeResults(byTarget.get(o.id) ?? [], elsewhere.get(o.id), unversioned, input.tops ?? null);
-    if (!j.ok || !j.last) { put({ ...base, status: "fail", detail: j.detail }); continue; }
+    if (!j.ok || !j.last) { put({ ...base, status: "fail", detail: typedWhy(o.id, j.detail) }); continue; }
     // outside git only the latest run is judged, so only the passing runs at the end agree with it (C9)
     const mine = byTarget.get(o.id) ?? [];
     let tail = mine.length;
@@ -506,7 +514,7 @@ export function decide(input) {
       put({ ...base, .../** @type {{ status: "pass" | "fail", detail: string }} */ (v) });
       continue;
     }
-    put({ ...base, status: "pass", detail: "pass" });
+    put({ ...base, status: "pass", detail: typedPass(j.last) ? "pass (exit code TYPED IN, nothing observed)" : "pass" });
   }
   // a proof about a model only counts while its bridge to real code holds
   for (const o of obligations) {
@@ -546,8 +554,9 @@ export function decide(input) {
     const q = quarantined.get(key);
     if (q && q.cases.length > 0 && q.cases.every((c) => flakyCases(ledger, key).includes(c)) && q.expires >= asOf) { keptOut.push({ key, title: String(k.title ?? ""), status: "fail", detail: `quarantined until ${q.expires}: a kept case that is not running is not kept` }); failures.push(`${key}: kept case is quarantined`); continue; }
     const j = judgeResults(byTarget.get(key) ?? [], elsewhere.get(key), unversioned, input.tops ?? null);
-    keptOut.push({ key, title: String(k.title ?? ""), status: j.ok ? "pass" : "fail", detail: j.detail });
-    if (!j.ok) failures.push(`${key} (kept): ${j.detail}`);
+    const kd = j.ok ? (j.last && typedPass(j.last) ? "pass (exit code TYPED IN, nothing observed)" : j.detail) : typedWhy(key, j.detail);
+    keptOut.push({ key, title: String(k.title ?? ""), status: j.ok ? "pass" : "fail", detail: kd });
+    if (!j.ok) failures.push(`${key} (kept): ${kd}`);
   }
 
   // rail: calibration
@@ -638,7 +647,7 @@ export function decide(input) {
   // CF3: an engine the settings declare is printed whole: its markers, its success line, what it proves
   const declared = Object.entries(config.proof?.engines ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k} (markers ${[...(v.forbid ?? []), ...(v.patterns ?? []).map((/** @type {[string, string]} */ x) => `${x[0]}=/${x[1]}/`)].join(", ")}; exit 0 means proved: ${v.exit_means_proved ? "yes" : "no"}; success line ${v.expect_all !== undefined ? `every line ${JSON.stringify(v.expect_all)}` : v.expect !== undefined ? JSON.stringify(v.expect) : "none"}; bounded: ${v.bounded ? "yes" : "no"}; subjects ${(v.subjects ?? []).join("/")}; files ${(v.extensions ?? []).join(" ")}; checkers ${(Array.isArray(v.checkers) ? v.checkers : []).join(", ") || "none"})`).join("; ");
   const forbid = Object.entries(config.proof?.forbid ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}: ${v.join(", ")}`).join("; ");
-  notes.push(`Gate settings: reuse ${config.reuse.require} · fail-first ${config.calibration.fail_first} · mutation ${config.calibration.mutation.required ? "required" : "not required"}, min score ${config.calibration.mutation.min_score} · review ${config.review.required ? "required" : "not required"}, ${config.review.min_reviewers} reviewer(s), tau ${config.review.tau}, weights ${weights || "all 1"} · seeds for generated checks ${config.generated.require_seed ? "required" : "NOT required"} · uncited failures ${uncitedMode} · runs needed for service and product checks ${minRuns} · extra proof markers ${forbid || "none"} · declared proof engines ${declared || "none"} · typed-in proofs and Lean 4 without its own check ${config.proof?.require_run === false ? "ALLOWED (proof.require_run false)" : "refused (proof.require_run)"} · proofs not pinned ${config.proof?.unpinned === "refuse" ? "REFUSED" : "listed"} (proof.unpinned) · checkers of engine other ${Array.isArray(config.proof?.other_checkers) && config.proof.other_checkers.length ? config.proof.other_checkers.join(", ") : "none"}.`);
+  notes.push(`Gate settings: reuse ${config.reuse.require} · fail-first ${config.calibration.fail_first} · mutation ${config.calibration.mutation.required ? "required" : "not required"}, min score ${config.calibration.mutation.min_score} · review ${config.review.required ? "required" : "not required"}, ${config.review.min_reviewers} reviewer(s), tau ${config.review.tau}, weights ${weights || "all 1"} · seeds for generated checks ${config.generated.require_seed ? "required" : "NOT required"} · uncited failures ${uncitedMode} · runs needed for service and product checks ${minRuns} · extra proof markers ${forbid || "none"} · declared proof engines ${declared || "none"} · typed-in exit codes ${requireTestRun ? "refused (evidence.require_run)" : "ALLOWED (evidence.require_run false)"} · typed-in proofs and Lean 4 without its own check ${config.proof?.require_run === false ? "ALLOWED (proof.require_run false)" : "refused (proof.require_run)"} · proofs not pinned ${config.proof?.unpinned === "refuse" ? "REFUSED" : "listed"} (proof.unpinned) · checkers of engine other ${Array.isArray(config.proof?.other_checkers) && config.proof.other_checkers.length ? config.proof.other_checkers.join(", ") : "none"}.`);
   if (onceOnly.length) notes.push(`Run once only: ${onceOnly.join(", ")}. One run cannot show a service or product check is deterministic; record a second run.`);
   const local = results.filter((r) => r.recorded_in_ci !== true).length;
   if (local > 0) notes.push(`${local} of ${results.length} result(s) at this revision were recorded outside CI: they are as trustworthy as whoever ran them. The gate that counts is the one CI runs from its own test run.`);
@@ -661,6 +670,8 @@ export function decide(input) {
   // PF2: an exit code someone typed in is never by itself a checker run; every report says which proofs rest on one
   const typed = [...status.values()].filter((s) => s.depth === "proven" && /TYPED IN/.test(s.detail)).map((s) => s.id);
   if (typed.length) notes.push(`Proof exit code typed in, not observed: ${typed.join(", ")}. \`record --format proof\` stores the number it is given, in CI or not; \`harness run --engine\` runs the checker and records what it did.`);
+  // EV11: relaxing evidence.require_run is printed in every report, with what was typed in at this revision
+  if (!requireTestRun) notes.push(`evidence.require_run is FALSE (relaxed by a person in config.json): an exit code typed in with record --format exit counts as a pass. Typed in at this revision: ${[...typedTargets].sort().join(", ") || "nothing"}.`);
   // PF8: relaxing proof.require_run is printed in every report
   if (config.proof?.require_run === false) notes.push("proof.require_run is FALSE (relaxed by a person in config.json): a proof exit code typed in counts, and a Lean 4 proof counts without Lean's own check of what it means (text markers are then the only guard against a file that changes what the statement says).");
   // PF10 (D4): every proof no checker was asked about is named, in every report, with what a person must read

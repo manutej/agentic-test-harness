@@ -120,7 +120,10 @@ them apart. It then reads the case as not passed, or says plainly that it cannot
    (Coq/Rocq, Isabelle, CBMC) were not run. Run for real: Lean 4.15.0 and Lake, z3 4.x, Bend 0.2.38 with HVM 2.0.22.
 3. **A typed-in exit code is a statement, not an observation.** `record --format proof --exit-code` stores the
    number it is given. It counts only when a person sets `proof.require_run` to `false`; every gate report then
-   lists such proofs as typed in, in CI or not. `harness run --engine` runs the checker itself.
+   lists such proofs as typed in, in CI or not. `harness run --engine` runs the checker itself. The same holds for
+   tests: a pass recorded with `record --format exit --exit-code 0` counts only when a person sets
+   `evidence.require_run` to `false` (EV11); `harness run` runs the command and keeps a digest of what it printed.
+   `harness run` still trusts the machine it runs on: CI running it from its own checkout is what makes it evidence.
 4. **"Inside the package the command builds" is not "imported by it".** `run --engine` accepts a proof file that is
    only inside the Lake package or Cargo crate that `lake build`, `cargo verus` or `cargo kani` builds. A file the
    build does not import is then not checked. The record marks such files `package`; name files in the command when

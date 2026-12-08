@@ -174,6 +174,7 @@ an agent tells you where you stand; the report says which kind it was.
 | A snapshot or golden nobody approved | the contract is refused |
 | A typo in an option, or a test command that could not start | refused: nothing is recorded |
 | A misspelt or wrong-typed setting in `config.json` (`"requierd": true`) | refused: the gate names it instead of using the default |
+| A test pass recorded by typing its exit code (`record --format exit --exit-code 0`) | not evidence: run it with `harness run`, or a person sets `evidence.require_run` to false and every report names it |
 
 What it cannot do is written down too: [`references/10-limits.md`](skills/test-harness/references/10-limits.md).
 The short version: the CLI records what a report says and cannot prove who typed a command, so the defences that

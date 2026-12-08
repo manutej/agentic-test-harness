@@ -36,6 +36,6 @@ def test_C1_s__no_double_booking_under_any_schedule(seed):
     assert run(seed, steps=200) == run(seed, steps=200)  # same seed, same run
 ```
 
-**Start small.** A seeded scheduler and a fake clock around one service catch most ordering bugs. Hosted deterministic-simulation platforms (Antithesis is one) run a whole system this way; record such a run with `harness record --format exit` and pass its seed or run id as `--seed`.
+**Start small.** A seeded scheduler and a fake clock around one service catch most ordering bugs. Hosted deterministic-simulation platforms (Antithesis is one) run a whole system this way; record such a run with `harness run --target <id> --seed <seed or run id> -- <the command that starts it>` (a typed-in `record --format exit` does not count by default).
 
 **It cannot see** behaviour of real dependencies your fakes do not model. Keep a few `service` checks against the real thing.
