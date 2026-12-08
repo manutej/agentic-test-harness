@@ -44,7 +44,7 @@ test("MP3: the first line that holds wins, so always comes last and no condition
 });
 
 test("MP4: a way back without a condition never leaves the loop", () => {
-  breaks((m) => { m.edges = [{ from: "work", to: "ask", when: "always" }, { from: "ask", to: "work", when: "always" }, { from: "write", to: "END", when: "always", stop: "done" }]; m.nodes[1].who = "agent"; }, /^MP4 step (work|ask) sits on a loop/);
+  breaks((m) => { m.edges = [{ from: "work", to: "ask", when: "always" }, { from: "ask", to: "work", when: "always" }, { from: "write", to: "END", when: "always", stop: "done" }]; m.nodes[1].who = "agent"; }, /^MP4 step (work|ask) is on a way back made only of lines marked always/);
 });
 
 test("MP5: a step that asks a person needs a line for nobody answering", () => {
@@ -65,6 +65,38 @@ test("MP7: a walk ends where it says, uses every answer, and the walks together 
   const r = walkMap(sound(), ["rejected", "approved"]);
   assert.deepEqual(r.frames.filter((f) => f.kind === "node").map((f) => f.node), ["work", "ask", "work", "ask", "write"]);
   assert.equal(r.reason, "done_written");
+});
+
+test("MP1, MP3, MP4 (R-7): `always` has one spelling; a synonym or another letter case is refused, so a loop cannot hide behind it", () => {
+  for (const w of ["Always", "ALWAYS", " always", "otherwise", "else", "true", "default"]) {
+    breaks((m) => { m.edges[2].when = w; }, new RegExp(`^MP1 the line ask to work is marked "${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`));
+  }
+  // the reviewer's map: ask loops back on "Always", and the walk takes it; refused before MP3 or MP4 could miss it
+  breaks((m) => { m.edges = [{ from: "work", to: "ask", when: "always" }, { from: "ask", to: "work", when: "Always" }, { from: "ask", to: "write", when: "never" }, { from: "ask", to: "END", when: "waiting", stop: "x" }, { from: "write", to: "END", when: "always", stop: "done" }]; m.walks = [{ name: "w", takes: ["Always", "never"], ends: "done" }]; }, /^MP1 .*"Always"/);
+});
+
+test("MP1 (R-7): a step named END, an empty label, title or question, and a name that is not lowercase are refused", () => {
+  breaks((m) => { m.nodes[0].name = "END"; m.start = "END"; m.edges[0].from = "END"; m.edges[2].to = "END"; }, /^MP1 .*END is where a run stops/);
+  breaks((m) => { m.nodes[1].label = " "; }, /^MP1 step ask has no label/);
+  breaks((m) => { m.title = ""; }, /^MP1 the map has no title/);
+  breaks((m) => { m.question = ""; }, /^MP1 the map has no question/);
+  breaks((m) => { m.name = "Tiny Map"; }, /^MP1 name must be lowercase/);
+  breaks((m) => { m.nodes[0].does = "x".repeat(133); }, /^MP1 step work: say what it does in at most 132/);
+  assert.deepEqual(mapProblems((() => { const m = sound(); m.nodes[0].does = "x".repeat(132); return m; })()), [], "132 characters is allowed");
+});
+
+test("MP4 (R-7): a step looping on itself with always is named, and the message no longer says the run can never leave", () => {
+  breaks((m) => { m.edges.splice(0, 1, { from: "work", to: "ask", when: "ready" }, { from: "work", to: "work", when: "always" }); m.walks.forEach((/** @type {any} */ w) => { w.takes = ["ready", ...w.takes.flatMap((/** @type {string} */ t) => t === "rejected" ? [t, "ready"] : [t])]; }); }, /^MP4 step work is on a way back made only of lines marked always/);
+  // approved leaves first, so the run can leave; the way back still needs a condition
+  const m = sound(); m.edges[2].when = "always"; m.edges.splice(3, 1); m.edges.splice(2, 0, { from: "ask", to: "END", when: "waiting", stop: "awaiting_human" });
+  const p = mapProblems(m);
+  assert.ok(p.some((x) => /^MP4 step (work|ask) is on a way back made only of lines marked always: give one of them a condition/.test(x)), p.join(" | "));
+  assert.ok(!p.some((x) => /could never leave/.test(x)), "no false message");
+});
+
+test("MP5 (R-7): a person step's waiting line must reach END without passing that step again; another line to END is not waiting", () => {
+  breaks((m) => { const w = m.edges.find((/** @type {any} */ e) => e.when === "waiting"); w.to = "work"; delete w.stop; m.walks = m.walks.filter((/** @type {any} */ x) => x.name !== "nobody"); }, /^MP5 step ask: the line for "waiting" comes back to ask/);
+  breaks((m) => { const w = m.edges.find((/** @type {any} */ e) => e.when === "waiting"); w.when = "cancelled"; m.walks[2].takes = ["cancelled"]; }, /^MP5 step ask asks a person and has no line for "waiting"/);
 });
 
 test("MP8: when the text a map covers changes, the map is stale until someone re-reads and confirms it; a section is watched alone", () => {

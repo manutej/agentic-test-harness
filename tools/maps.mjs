@@ -25,6 +25,10 @@ import { walkMap } from "./docs/map-walk.mjs";
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const WHO = ["agent", "person", "tools", "cli", "ci"];
 export const KINDS = ["skill", "workflow", "pipeline"];
+/** MP1: words a reader takes for "always". Only the exact word `always` means it; these are refused, so MP3 and MP4 cannot be dodged by spelling. */
+const ALWAYS_LIKE = ["always", "otherwise", "else", "true", "default", "any", "anyway", "unconditional", "unconditionally"];
+/** @param {unknown} s */
+const blank = (s) => typeof s !== "string" || s.trim() === "";
 
 /** @param {string} root @returns {FlowMap[]} */
 export function loadMaps(root = REPO) {
@@ -105,17 +109,22 @@ export function mapProblems(m) {
   // MP1 well formed
   if (m.format !== "ath-map/v1") p.push(`MP1 format is ${m.format}, not ath-map/v1`);
   if (!/^[a-z][a-z0-9-]*$/.test(m.name ?? "")) p.push("MP1 name must be lowercase letters, digits and hyphens");
+  if (blank(m.title)) p.push("MP1 the map has no title");
+  if (blank(m.question)) p.push("MP1 the map has no question: say what a reader asks of it");
   if (!KINDS.includes(m.kind)) p.push(`MP1 kind is ${m.kind}; use ${KINDS.join(", ")}`);
   if (has.size !== names.length) p.push("MP1 two steps share a name");
   if (!has.has(m.start)) p.push(`MP1 start "${m.start}" is not a step`);
   for (const n of m.nodes) {
+    if (/^end$/i.test(String(n.name).trim())) p.push(`MP1 a step is named ${n.name}: END is where a run stops, so no step may take that name`);
+    if (blank(n.label)) p.push(`MP1 step ${n.name} has no label`);
     if (!WHO.includes(n.who)) p.push(`MP1 step ${n.name}: who is ${n.who}; use ${WHO.join(", ")}`);
     if (!n.does || n.does.length > 132) p.push(`MP1 step ${n.name}: say what it does in at most 132 characters`);
   }
   for (const e of m.edges) {
     if (!has.has(e.from)) p.push(`MP1 a line leaves "${e.from}", which is not a step`);
     if (e.to !== "END" && !has.has(e.to)) p.push(`MP1 a line goes to "${e.to}", which is not a step`);
-    if (!e.when) p.push(`MP1 the line ${e.from} to ${e.to} has no condition`);
+    if (blank(e.when)) p.push(`MP1 the line ${e.from} to ${e.to} has no condition`);
+    else if (e.when !== "always" && ALWAYS_LIKE.includes(e.when.trim().toLowerCase())) p.push(`MP1 the line ${e.from} to ${e.to} is marked "${e.when}": write always for a line that is always taken, or name a condition that can turn false`);
     if (e.to === "END" && !e.stop) p.push(`MP1 the line ${e.from} to END (${e.when}) names no stop reason`);
   }
   if (p.length) return p;
@@ -137,9 +146,14 @@ export function mapProblems(m) {
     if (a >= 0 && a !== whens.length - 1) p.push(`MP3 step ${n}: the line marked always is not last, so the lines after it can never be taken`);
   }
   // MP4 every way back carries a condition that can turn false: no loop made of `always` lines alone
-  for (const n of names) if ([...reach(n, (e) => e.when === "always")].some((x) => out(x).some((e) => e.when === "always" && e.to === n))) p.push(`MP4 step ${n} sits on a loop of lines marked always: the run could never leave it`);
-  // MP5 a person may not answer
-  for (const n of m.nodes) if (n.who === "person" && !out(n.name).some((e) => e.when === "waiting")) p.push(`MP5 step ${n.name} asks a person and has no line for "waiting" (nobody answered)`);
+  for (const n of names) if ([...reach(n, (e) => e.when === "always")].some((x) => out(x).some((e) => e.when === "always" && e.to === n))) p.push(`MP4 step ${n} is on a way back made only of lines marked always: give one of them a condition that can turn false`);
+  // MP5 a person may not answer: the line for "waiting" reaches END without coming back to the same step
+  for (const n of m.nodes) {
+    if (n.who !== "person") continue;
+    const w = out(n.name).find((e) => e.when === "waiting");
+    if (!w) p.push(`MP5 step ${n.name} asks a person and has no line for "waiting" (nobody answered)`);
+    else if (w.to !== "END" && (w.to === n.name || !reach(w.to, (e) => e.to !== n.name).has("END"))) p.push(`MP5 step ${n.name}: the line for "waiting" comes back to ${n.name} before the run can end, so the run would wait for ever`);
+  }
   // MP6 nothing with a side effect before the gate, and no side effect twice unless it is safe to repeat
   const gates = new Set(m.nodes.filter((n) => n.gate).map((n) => n.name));
   /** @type {Set<string>} */

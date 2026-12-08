@@ -222,11 +222,11 @@ The protocol is in [`MAPS.md`](MAPS.md).
 
 | Law | Statement | Tier | Test |
 |---|---|---|---|
-| MP1 | A map is well formed: named steps, lines between real steps, a condition on every line, a stop reason on every line to END. | example | `tests/maps.test.mjs` |
+| MP1 | A map is well formed: a title, a question, lowercase names, labelled steps (none named END), lines between real steps, a condition on every line, a stop reason on every line to END. Only the exact word `always` means always: another case or a synonym (`otherwise`, `else`, `true`, `default`, ...) is refused, so MP3 and MP4 cannot be dodged by spelling (R-7). | example | `tests/maps.test.mjs` |
 | MP2 | Every step can be reached, and from every step the run can end. | example | `tests/maps.test.mjs` |
-| MP3 | The first line that holds wins: `always` comes last and alone, and no condition is listed twice at one step. | example | `tests/maps.test.mjs` |
+| MP3 | The first line that holds wins: `always` comes last, and no condition is listed twice at one step. | example | `tests/maps.test.mjs` |
 | MP4 | Every way back carries a condition that can turn false: no loop is made of `always` lines alone. | example | `tests/maps.test.mjs` |
-| MP5 | A step that asks a person has a line for `waiting`: nobody answered. | example | `tests/maps.test.mjs` |
+| MP5 | A step that asks a person has a line for `waiting` (nobody answered), and that line reaches END without coming back to the same step (R-7). | example | `tests/maps.test.mjs` |
 | MP6 | A step with a side effect cannot be reached without passing a gate, and cannot run twice unless marked repeatable. | example | `tests/maps.test.mjs` |
 | MP7 | Every walk ends where it says and uses every answer; together the walks take every line; the drawing shows every step and line. | example | `tests/maps.test.mjs` |
 | MP8 | A map carries the digest of the text it covers and the name of who confirmed it; when that text changes the map is stale. A covered section is a Markdown heading line found exactly once outside code blocks and HTML comments (twice is refused, not guessed); it ends at the next heading of the same or a higher level outside them, so a `#` comment in a code block does not end it (R-1). The docs build reads the loop with the same function. | example | `tests/maps.test.mjs` |
