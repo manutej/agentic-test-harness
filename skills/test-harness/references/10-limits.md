@@ -22,20 +22,24 @@ Stated plainly, so nobody discovers them in production.
    ones, or that the checks are good. Calibration and review narrow that gap; they do not close it.
 6. **The proof scan is a text search**, and "the statement's text is in the proof file" is a text check too.
    See `06-proof-lanes.md`.
-7. **`--as-of` and `--rev` are trusted inputs.** They exist so reports can be reproduced. In CI, do not pass them.
-8. **The revision is the content Git tracks or would track, outside `.harness/`.** A report or a scratch file
+7. **"Recorded in CI" is read from environment variables anyone can set** (`CI`, `GITHUB_ACTIONS`, `JENKINS_URL`
+   and the like). It is a statement, not proof: what makes a record trustworthy is that CI's own job made it.
+8. **The CI templates other than GitHub Actions were not run.** GitLab, Jenkins, Azure Pipelines and CircleCI
+   templates were written from each host's documentation. Try one on a branch first.
+9. **`--as-of` and `--rev` are trusted inputs.** They exist so reports can be reproduced. In CI, do not pass them.
+10. **The revision is the content Git tracks or would track, outside `.harness/`.** A report or a scratch file
    written into the repository after recording makes the evidence stale: ignore build and report folders. And the
    other way round, what Git ignores is outside the evidence: a file matched by `.gitignore` or
    `.git/info/exclude`, and the target of a symbolic link that points outside the repository, can change without
    the revision moving. Files marked skip-worktree or assume-unchanged are hashed anyway. A checked-out submodule
    counts by its own content, read with its own ignore rules; one that is not checked out counts by its commit id.
    CI on a clean checkout is the real defence.
-9. **Person-made records do not reach a CI gate that makes its own ledger.** Judgements, reviews, fail-first runs,
+11. **Person-made records do not reach a CI gate that makes its own ledger.** Judgements, reviews, fail-first runs,
    retractions and the flake evidence behind a quarantine are recorded outside CI. Under "CI records, CI gates"
    they never arrive, so `policy` obligations, required review, required fail-first and quarantines cannot commit
    there. The gate says so; `09-ci-and-agents.md` ("What CI cannot record") lists what to do. Carrying such records
    into CI is an open design question.
-10. **Outside Git there is no revision.** The latest recorded run of each check is the one judged, and the report
+12. **Outside Git there is no revision.** The latest recorded run of each check is the one judged, and the report
    says the evidence is not bound to the code.
 
 ## About what a report can say

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseArgs } from "../skills/test-harness/scripts/harness.mjs";
+import { ciHost, parseArgs } from "../skills/test-harness/scripts/harness.mjs";
 import { CLI, REPO, baseContract, cli, fixture, signed, tmp, writeContract } from "./helpers.mjs";
 
 const SIGN = { HARNESS_SIGN_NONINTERACTIVE: "1" };
@@ -898,4 +898,21 @@ test("X13: the shipped CI job, run on a repository that followed SKILL.md's loop
   }
   assert.ok(steps[steps.length - 1].startsWith("gate"));
   assert.ok(last.code === 0 || last.code === 2, `the gate ran and decided, not invalid: ${last.code} ${last.err}`);
+});
+
+test("X14: a record made on any common CI host is marked as recorded in CI, with the variable that said so (X-11)", () => {
+  /** @type {Array<[Record<string, string>, string]>} */
+  const hosts = [
+    [{ GITHUB_ACTIONS: "true" }, "GITHUB_ACTIONS"], [{ GITLAB_CI: "true" }, "GITLAB_CI"], [{ JENKINS_URL: "https://ci.example/", BUILD_ID: "7" }, "JENKINS_URL"],
+    [{ TF_BUILD: "True" }, "TF_BUILD"], [{ CIRCLECI: "true" }, "CIRCLECI"], [{ BUILDKITE: "true" }, "BUILDKITE"], [{ TEAMCITY_VERSION: "2025.1" }, "TEAMCITY_VERSION"],
+    [{ BITBUCKET_BUILD_NUMBER: "12" }, "BITBUCKET_BUILD_NUMBER"], [{ CI: "True" }, "CI"], [{ CI: "1" }, "CI"],
+  ];
+  for (const [env, name] of hosts) assert.equal(ciHost(env), name, JSON.stringify(env));
+  for (const env of [{}, { CI: "false" }, { CI: "" }, { CI: "0" }, { JENKINS_URL: "" }]) assert.equal(ciHost(env), "", JSON.stringify(env));
+  const root = project();
+  const clean = Object.fromEntries(["CI", "GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI", "BUILDKITE", "TEAMCITY_VERSION", "BITBUCKET_BUILD_NUMBER"].map((k) => [k, ""]));
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"], { ...clean, JENKINS_URL: "https://ci.example/", BUILD_ID: "7" }).code, 0);
+  const rec = JSON.parse(readFileSync(join(root, ".harness", "ledger.jsonl"), "utf8").trim().split("\n")[0]);
+  assert.equal(rec.recorded_in_ci, true);
+  assert.equal(rec.ci_env, "JENKINS_URL");
 });

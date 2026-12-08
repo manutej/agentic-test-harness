@@ -12,7 +12,7 @@ and other agents use it. Read `skills/test-harness/SKILL.md` to use the skill; r
 | `skills/test-harness/references/` | One topic per file, loaded on demand. |
 | `skills/test-harness/schemas/` | JSON Schemas of the contract, config, pack, ledger record and gate report. |
 | `skills/test-harness/packs/core/` | The starter pack of reusable parts. |
-| `skills/test-harness/assets/` | Files to copy into a repository: AGENTS block, CI workflow, example contract. |
+| `skills/test-harness/assets/` | Files to copy into a repository: AGENTS block, CI workflows (GitHub Actions; GitLab, Jenkins, Azure, CircleCI not run), example contract. |
 | `agents/`, `.claude-plugin/` | Claude plugin: five role agents and the manifest. |
 | `.github/agents/`, `.github/prompts/` | GitHub Copilot custom agents and prompt files. |
 | `examples/` | The booking story in Python (run for real) and Java (not run here). |

@@ -116,6 +116,29 @@ The weaker alternative, for a team that cannot run tests in CI: commit the ledge
 `gate`. Evidence is tied to the content of the code, so a clean checkout of the same content finds it. This trusts
 whoever can push.
 
+### Other CI hosts
+
+The same job, for other hosts. Only the GitHub Actions file has been run (a test runs its harness steps); the others
+were written from each host's documentation and say so in their first lines.
+
+| Host | Template | Author variable | Marked as CI by |
+|---|---|---|---|
+| GitHub Actions | `assets/ci-github-actions.yml` | `$GITHUB_ACTOR` | `GITHUB_ACTIONS` |
+| GitLab CI | `assets/ci-gitlab.yml` | `$GITLAB_USER_LOGIN` | `GITLAB_CI` |
+| Jenkins | `assets/ci-jenkins.Jenkinsfile` | `$CHANGE_AUTHOR` (pull request builds) | `JENKINS_URL` |
+| Azure Pipelines | `assets/ci-azure-pipelines.yml` | `$(Build.RequestedFor)` | `TF_BUILD` |
+| CircleCI | `assets/ci-circleci.yml` | `$CIRCLE_USERNAME` | `CIRCLECI` |
+
+Buildkite (`BUILDKITE`), TeamCity (`TEAMCITY_VERSION`), Bitbucket Pipelines (`BITBUCKET_BUILD_NUMBER`) and any host
+that sets `CI=true` are marked as CI too; the record keeps the variable that matched (`ci_env`). On any host the job
+needs five things:
+
+1. a clean checkout every run (Jenkins keeps its workspace: `git clean -fdx` first);
+2. a report folder outside the checkout, or one `.gitignore` leaves out;
+3. the test step allowed to fail without stopping the job (`|| true`), so failures are recorded;
+4. the author of the change, passed as `--author`;
+5. `.harness/GATE.md` published whatever the verdict.
+
 In CI, never pass `--rev` or `--as-of` to the gating command.
 
 ## Before the commit: analyzers and the contract

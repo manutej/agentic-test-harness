@@ -41,7 +41,7 @@ Harness                                   global laws G1-G7
 │   └── quarantine                        Q1-Q3
 ├── Reuse                                 PK1-PK9
 ├── Export (to tnh)                       TN1-TN4
-└── Command line                          X1-X13, LK1-LK2, and the interface laws I1-I5
+└── Command line                          X1-X14, LK1-LK2, and the interface laws I1-I5
     └── settings (config.json)            CF1
 ```
 
@@ -200,6 +200,7 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 | X11 | `--rev unversioned` is refused inside Git: it would switch the gate to judging the latest run only. | example | `tests/cli.test.mjs` |
 | X12 | `run` prints the last 40 lines of a command's output when it does not pass (the counterexample is not lost), and `help` names every option `run` reads. | example | `tests/cli.test.mjs` |
 | X13 | The shipped CI job's harness steps, run in order on a repository that followed the loop in `SKILL.md` (which says to lock), reach the gate and decide; the job installs nothing the guides never create, and its summary step survives a job that stopped early. | example | `tests/cli.test.mjs` |
+| X14 | A record is marked as made in CI when a host's own variable says so (GitHub Actions, GitLab, Jenkins, Azure Pipelines, CircleCI, Buildkite, TeamCity, Bitbucket) or `CI` is true in any letter case or 1; the record keeps the variable (`ci_env`). | example | `tests/cli.test.mjs` |
 | CF1 | Settings are a closed tree: an unknown or misspelt key, a section that is not an object, or a `null` value is refused and named, never replaced by a default. The schema closes the same sections. | example | `tests/cli.test.mjs` |
 | LK1 | Once a lock exists, every append moves its anchor: removing records afterwards leaves the lock pointing at a record that is gone. | example | `tests/cli.test.mjs` |
 

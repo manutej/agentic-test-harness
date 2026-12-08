@@ -1,0 +1,34 @@
+# The test harness gate for GitLab CI. Copy into .gitlab-ci.yml (or include it) and delete the language you do not use.
+#
+# NOT RUN: written from GitLab's CI/CD documentation (predefined variables, artifacts:reports:junit), on 8 December
+# 2026. The GitHub Actions template (ci-github-actions.yml) is the one whose steps a test runs. Try this on a branch.
+#
+# The same five things as on any host:
+#   1. a clean checkout every run (GitLab's default fetch strategy cleans untracked files);
+#   2. a report folder outside the checkout, or ignored by .gitignore (a report inside changes the code revision);
+#   3. the test step allowed to fail without stopping the job (`|| true`), so failures are recorded;
+#   4. the author of the change ($GITLAB_USER_LOGIN);
+#   5. .harness/GATE.md published whatever the verdict.
+stages: [gate]
+
+harness-gate:
+  stage: gate
+  image: nikolaik/python-nodejs:python3.12-nodejs22   # any image with Node 18+ and your test tools
+  variables:
+    # Where the CLI is: the path for the copilot install target. Installed with another --target? Use its folder.
+    HARNESS: node .github/skills/test-harness/scripts/harness.mjs
+    SEED: "20261207"
+    REPORTS: /tmp/harness-reports                      # outside $CI_PROJECT_DIR, so it never changes the revision
+  script:
+    - rm -rf "$REPORTS" && mkdir -p "$REPORTS"
+    - pip install pytest hypothesis                     # or: pip install -r <your requirements file>
+    - pytest --junitxml="$REPORTS/pytest.xml" --hypothesis-seed=$SEED || true
+    - test -s "$REPORTS/pytest.xml"                     # the test tool must have written a report in this job
+    - $HARNESS record --format junit --file "$REPORTS/pytest.xml" --seed $SEED --tool pytest --author "$GITLAB_USER_LOGIN"
+    - $HARNESS lock --check                             # needs .harness/lock.json: run `harness lock` once and commit it
+    - $HARNESS gate                                     # never pass --rev or --as-of here
+  artifacts:
+    when: always
+    paths:
+      - .harness/GATE.md
+      - .harness/gate.json

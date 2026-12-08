@@ -442,6 +442,24 @@ function addDays(iso, days) {
 
 // ───────────────────────────────────────────────────────────────── commands
 
+/**
+ * X14: the environment variable that says this process runs on a CI host, or "" when none does. Read from the
+ * variables each host documents (GitHub Actions, GitLab, Jenkins, Azure Pipelines, CircleCI, Buildkite, TeamCity,
+ * Bitbucket) and the common CI=true (any letter case, or 1). Anyone can set these: the mark is a statement, not proof.
+ * @param {Record<string, string | undefined>} env
+ * @returns {string}
+ */
+export function ciHost(env) {
+  const set = (/** @type {string} */ k) => (env[k] ?? "").trim() !== "";
+  if ((env.GITHUB_ACTIONS ?? "").toLowerCase() === "true") return "GITHUB_ACTIONS";
+  if (set("GITLAB_CI")) return "GITLAB_CI";
+  if (set("JENKINS_URL")) return "JENKINS_URL";
+  if ((env.TF_BUILD ?? "").toLowerCase() === "true") return "TF_BUILD";
+  for (const k of ["CIRCLECI", "BUILDKITE", "TEAMCITY_VERSION", "BITBUCKET_BUILD_NUMBER"]) if (set(k)) return k;
+  const ci = (env.CI ?? "").trim().toLowerCase();
+  return ci === "true" || ci === "1" ? "CI" : "";
+}
+
 /** The project files `init` recognises, and what each says about the project. */
 export const DETECT = /** @type {Array<[string, string]>} */ ([["package.json", "Node / TypeScript"], ["Cargo.toml", "Rust"], ["pom.xml", "JVM (Maven)"], ["build.gradle", "JVM (Gradle)"], ["build.gradle.kts", "JVM (Gradle)"], ["go.mod", "Go"], ["pyproject.toml", "Python"], ["pytest.ini", "Python (pytest)"], ["setup.py", "Python"], ["setup.cfg", "Python"], ["requirements.txt", "Python"], ["tox.ini", "Python"], ["playwright.config.ts", "Playwright"], ["playwright.config.js", "Playwright"], ["openapi.yaml", "OpenAPI"], ["openapi.json", "OpenAPI"]]);
 
@@ -591,7 +609,8 @@ function cmdMap(root) {
  * @returns {ChainRecord}
  */
 function put(root, body) {
-  const rec = refusing(() => appendChain(paths(root).ledger, { ...body, contract_sha256: contractHash(loadContract(root)), recorded_in_ci: process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true" }));
+  const ci = ciHost(process.env);
+  const rec = refusing(() => appendChain(paths(root).ledger, { ...body, contract_sha256: contractHash(loadContract(root)), recorded_in_ci: ci !== "", ci_env: ci || undefined }));
   advanceLock(root, "ledger");
   return rec;
 }

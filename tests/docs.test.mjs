@@ -335,3 +335,20 @@ test("X4: the JavaScript reference covers each runner's report command, citation
   for (const s of ["--test-reporter=junit", "jest-junit", "--reporter=junit", "mocha-junit-reporter", "PLAYWRIGHT_JUNIT_OUTPUT_FILE", "[C1.a]", "test.todo", "test.failing", "it.fails", "test.fail", "retryTimes", "--retries=0", "mocha 12"]) assert.ok(js.includes(s), s);
   assert.ok(read("skills", "test-harness", "SKILL.md").includes("references/12-javascript.md"));
 });
+
+test("X4: every CI template does the five things a host needs, names its author variable, and says it was not run unless a test runs it (X-11)", () => {
+  const assets = join("skills", "test-harness", "assets");
+  /** @type {Record<string, string>} */
+  const author = { "ci-gitlab.yml": "GITLAB_USER_LOGIN", "ci-azure-pipelines.yml": "BUILD_REQUESTEDFOR", "ci-circleci.yml": "CIRCLE_USERNAME", "ci-jenkins.Jenkinsfile": "CHANGE_AUTHOR", "ci-github-actions.yml": "GITHUB_ACTOR" };
+  const found = readdirSync(join(REPO, assets)).filter((f) => f.startsWith("ci-")).sort();
+  assert.deepEqual(found, Object.keys(author).sort());
+  for (const f of found) {
+    const t = read(assets, f);
+    for (const s of ["record --format junit", "lock --check", "gate", "|| true", "test -s", "pip install pytest hypothesis", "GATE.md", author[f]]) assert.ok(t.includes(s), `${f}: ${s}`);
+    if (f !== "ci-github-actions.yml") assert.match(t, /NOT RUN: written from/, `${f} says it was not run`);
+  }
+  const ci = read("skills", "test-harness", "references", "09-ci-and-agents.md");
+  for (const f of found) assert.ok(ci.includes(`assets/${f}`), `09-ci-and-agents.md names ${f}`);
+  assert.match(read("skills", "test-harness", "references", "10-limits.md"), /CI templates other than GitHub Actions/);
+  assert.match(read("skills", "test-harness", "references", "10-limits.md"), /environment variables anyone can set/);
+});
