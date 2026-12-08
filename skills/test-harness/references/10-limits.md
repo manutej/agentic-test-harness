@@ -20,8 +20,10 @@ Stated plainly, so nobody discovers them in production.
    per-run file and is not anchored at all; what makes it trustworthy is that CI writes it.
 5. **A commit means "nothing recorded contradicts the signed claims".** It does not mean the claims are the right
    ones, or that the checks are good. Calibration and review narrow that gap; they do not close it.
-6. **The proof scan is a text search**, and "the statement's text is in the proof file" is a text check too.
-   See `06-proof-lanes.md`.
+6. **The proof scan and the statement tie are tripwires, not proofs of soundness.** They read the proof source as
+   text with each engine's comment and string rules: they catch the honest mistake and the lazy shortcut, not a
+   determined attempt (metaprogramming that builds `sorry` from pieces, a macro defined in a file you did not pass
+   that discards a declaration). See `06-proof-lanes.md`, "Honest limits".
 7. **"Recorded in CI" is read from environment variables anyone can set** (`CI`, `GITHUB_ACTIONS`, `JENKINS_URL`
    and the like). It is a statement, not proof: what makes a record trustworthy is that CI's own job made it.
 8. **The CI templates other than GitHub Actions were not run.** GitLab, Jenkins, Azure Pipelines and CircleCI

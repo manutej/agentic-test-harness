@@ -31,11 +31,11 @@ export const DEPTH_ALIASES = /** @type {Record<string, string>} */ ({ property: 
  * @type {Record<string, { forbid: string[], patterns: Array<[string, string]>, note: string }>}
  */
 export const ENGINES = {
-  lean4: { forbid: ["sorry", "admit", "native_decide", "sorryAx", "mkSorry"], patterns: [["axiom", "\\baxiom\\s"], ["unsafe", "\\bunsafe\\s"], ["implemented_by", "implemented_by"], ["decide +native", "decide\\s*\\+native"]], note: "Any `axiom` declaration is also reported. Check `#print axioms` for the theorem." },
-  verus: { forbid: ["external_body", "verifier::external", "assume_specification"], patterns: [["assume(", "\\bassume\\s*\\("], ["admit(", "\\badmit\\s*\\("]], note: "SMT-backed: the solver is part of the trusted base." },
+  lean4: { forbid: ["sorry", "admit", "native_decide", "sorryAx", "mkSorry"], patterns: [["axiom", "\\baxiom\\s"], ["unsafe", "\\bunsafe\\s"], ["implemented_by", "implemented_by"], ["decide +native", "decide\\s*\\+native"], ["include", "\\binclude\\b"], ["variable [instance]", "\\bvariable\\b(?:[^\\n]|\\n(?=[ \\t\\[({⦃]))*?\\["]], note: "Any `axiom` declaration is also reported. Check `#print axioms` for the theorem." },
+  verus: { forbid: ["external_body", "verifier::external", "assume_specification"], patterns: [["assume(", "\\bassume\\s*\\("], ["admit(", "\\badmit\\s*\\("], ["cfg", "#!?\\[\\s*cfg(?:_attr)?\\s*\\("]], note: "SMT-backed: the solver is part of the trusted base." },
   bend: { forbid: [], patterns: [], note: "Record the `--verdict` run (Lean-formalised kernel), not the default checker. There is no built-in assumption scan for Bend: add your own markers under proof.forbid in config.json, and use --expect on the checker's summary line." },
   dafny: { forbid: ["{:axiom}"], patterns: [["assume", "\\bassume\\b"], ["{:verify false}", "\\{:verify\\s+false\\}"], ["{:extern}", "\\{:extern"]], note: "SMT-backed." },
-  kani: { forbid: [], patterns: [["assume(", "\\bassume\\s*\\("]], note: "Bounded model checking: state the unwind bound in `bounds`." },
+  kani: { forbid: [], patterns: [["assume(", "\\bassume\\s*\\("], ["cfg", "#!?\\[\\s*cfg(?:_attr)?\\s*\\((?!\\s*kani\\s*\\))"]], note: "Bounded model checking: state the unwind bound in `bounds`." },
   tla: { forbid: [], patterns: [], note: "Model checking is exhaustive only within the stated bounds. `subject` is always `model`." },
   other: { forbid: [], patterns: [], note: "Unknown engine: no trusted-base scan is possible, and the report says so." },
 };

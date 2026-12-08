@@ -15,7 +15,8 @@ import { hashOf, sha256 } from "./lib/canon.mjs";
 import { appendChain, containsHead, headOf, readChain, verifyChain } from "./lib/chain.mjs";
 import { KEPT_KEY, checkSignature, citationHint, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
 import { decide, flakyCases } from "./lib/gate.mjs";
-import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanProof, statementInSources, verdictOf } from "./lib/ledger.mjs";
+import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanProof, verdictOf } from "./lib/ledger.mjs";
+import { tieStatement } from "./lib/proof.mjs";
 import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib/packs.mjs";
 import { renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
 import { BINS, ENGINES, EXIT, ORACLES, PACK_KINDS, isOneOf } from "./lib/taxonomy.mjs";
@@ -778,13 +779,14 @@ function cmdRecord(root, flags) {
       const files = many(flags, "proof-file").map(source);
       if (files.length === 0) throw new Refusal("--proof-file is required at least once: the source is scanned for sorry, admit, assume and the like");
       const claimed = statementHash(o.proof.statement);
-      const found = statementInSources(o.proof.statement, files.map((f) => f.text));
+      const tie = tieStatement(engine, o.proof.statement, files);
+      const found = tie.found;
       const extra = loadConfig(root).proof?.forbid[engine] ?? [];
       const forbidden = [...new Set(files.flatMap((f) => scanProof(engine, f.text, extra)))].sort();
       const scanned = ENGINES[engine].forbid.length + ENGINES[engine].patterns.length + extra.length;
       if (scanned === 0) say(`Note: there is no assumption scan for ${engine}. Add markers under proof.forbid in .harness/config.json; the gate report will say the scan did not exist.`);
-      body.proof = { engine, statement_sha256: claimed, statement_found: found, scanned, forbidden, files: files.map((f) => ({ path: f.path, sha256: f.sha256 })) };
-      if (!found) say("Note: none of the proof files contains the contract's statement text. The gate will not accept this record: the proof must state exactly what the contract says.");
+      body.proof = { engine, statement_sha256: claimed, statement_found: found, ...(found ? {} : { statement_why: tie.why }), scanned, forbidden, files: files.map((f) => ({ path: f.path, sha256: f.sha256 })) };
+      if (!found) say(`Note: the contract's statement is not a declaration the checker elaborates in these files: ${tie.why}.`, "The gate will not accept this record: the proof must declare exactly what the contract says, in code (not a comment, a string or dead code), followed by its proof.");
       if (forbidden.length) say(`Note: the proof source contains ${forbidden.join(", ")}: that is an unproven assumption. The gate will fail this obligation.`);
       if (engine !== o.proof.engine) say(`Note: the contract names ${o.proof.engine} for ${target}, not ${engine}. The gate will fail this obligation.`);
     }

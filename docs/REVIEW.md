@@ -184,3 +184,9 @@ The decisions taken before the build are in the plan: each fails closed and is e
    --dry-run` were not run either (GitHub CLI 2.90 is needed; 2.89 was available).
 4. The fixes above were made by the author and checked by the author's tests, not re-reviewed by the same four
    agents. A second independent pass is the right next step before relying on this in a regulated setting.
+
+### Batch C: proofs
+
+| Id | Finding | Severity | Status |
+|---|---|---|---|
+| P-1 | The statement tie was an unanchored substring: a weaker theorem (`… ∨ True`, an `include`d `False`), one after `#exit`, or a Verus item under `#[cfg(any())]` passed | P1 | fixed (PF1: the statement is a declaration in code, followed by its proof or body; per-engine comment rules; `include`, instance `variable`, `cfg` reported; real Lean 4.15 fixtures) |

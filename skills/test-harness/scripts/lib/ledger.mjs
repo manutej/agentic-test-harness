@@ -17,6 +17,7 @@ import { sha256 } from "./canon.mjs";
 import { citations, citationForms } from "./contract.mjs";
 import { countTestcaseTags, decodeEntities, parseJUnit } from "./junit.mjs";
 import { ENGINES } from "./taxonomy.mjs";
+import { tieStatement } from "./proof.mjs";
 
 /** @typedef {import("./types.mjs").CaseRef} CaseRef */
 
@@ -212,21 +213,20 @@ export function mutationScore(t) {
 export function scanProof(engine, text, extra = []) {
   const policy = ENGINES[engine] ?? ENGINES.other;
   const found = [...new Set([...policy.forbid, ...extra])].filter((tok) => text.includes(tok));
-  for (const [name, source] of policy.patterns) if (!found.includes(name) && new RegExp(source).test(text)) found.push(name);
+  for (const [name, source] of policy.patterns) if (!found.includes(name) && new RegExp(source, "u").test(text)) found.push(name);
   return found;
 }
 
 /**
- * EV9: a proof record is tied to its statement only if the statement's text is in the proof source.
- * Whitespace is collapsed on both sides; nothing else is forgiven.
+ * EV9, PF1: a proof record is tied to its statement only if the statement is a declaration the checker elaborates
+ * in one of the proof files (see tieStatement in proof.mjs). White space is free; nothing else is forgiven.
  * @param {string} statement
  * @param {string[]} sources
+ * @param {string} [engine] the engine's syntax decides what counts as code; without one only token boundaries are checked
  * @returns {boolean}
  */
-export function statementInSources(statement, sources) {
-  const flat = (/** @type {string} */ s) => s.replace(/\s+/g, " ").trim();
-  const want = flat(statement);
-  return want !== "" && sources.some((s) => flat(s).includes(want));
+export function statementInSources(statement, sources, engine = "other") {
+  return tieStatement(engine, statement, sources.map((text, i) => ({ path: `source ${i + 1}`, text }))).found;
 }
 
 /**

@@ -23,3 +23,11 @@
 The files marked "round 5 reviewer" and the rows below them were copied unchanged from the reviewer's reports of 8 December 2026.
 
 Replace a hand-written fixture with real tool output when you have it; the tests only assert what the harness derives from the file.
+
+## Proof sources (`proofs/`)
+
+| Folder | Provenance |
+|---|---|
+| `proofs/lean/` | **Run against real Lean 4.15.0** (`lean <file>`; `lake build` for the project cases). Every `escape-*` file is accepted by Lean (exit 0) and does not prove the contract's statement `theorem add_zero' (n : Nat) : n + 0 = n`; every `real-*` file proves it. Some come from the round 5 proofs reviewer (`/tmp/lane-proofs/s1`). |
+| `proofs/verus/`, `proofs/kani/`, `proofs/dafny/`, `proofs/tla/` | **Not run against the real checker** (none was available). Written from each tool's documentation, and for Verus from the `verus_builtin_macros` source. |
+| `proofs/smt/` | **Run against real z3 4.x** (PyPI `z3-solver`); the `.out` file beside each `.smt2` is what z3 printed. |

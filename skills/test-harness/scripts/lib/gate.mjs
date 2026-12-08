@@ -388,7 +388,7 @@ export function decide(input) {
       if (j.last.format !== "proof" || !p) put({ ...base, status: "fail", detail: "a proven obligation needs a proof record, not a test result" });
       else if (p.statement_sha256 !== want) put({ ...base, status: "fail", detail: "the proof is about a different statement than the one in the contract" });
       else if (o.proof && p.engine !== o.proof.engine) put({ ...base, status: "fail", detail: `proved with ${String(p.engine)}, but the contract names ${o.proof.engine}` });
-      else if (p.statement_found !== true) put({ ...base, status: "fail", detail: "the proof files do not contain the contract's statement: nothing ties this checker run to the claim" });
+      else if (p.statement_found !== true) put({ ...base, status: "fail", detail: `the proof files do not declare the contract's statement: nothing ties this checker run to the claim${typeof p.statement_why === "string" ? ` (${p.statement_why})` : ""}` });
       else if (forbidden === null) put({ ...base, status: "fail", detail: "the proof source was not scanned for unproven assumptions" });
       else if (forbidden.length > 0) put({ ...base, status: "fail", detail: `the proof rests on ${forbidden.join(", ")}: that is a hole, not a proof` });
       else put({ ...base, status: "pass", detail: `checker exit 0, statement present, ${Number(p.scanned ?? 0) > 0 ? "scan clean" : "NO assumption scan exists for this engine"} (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` });

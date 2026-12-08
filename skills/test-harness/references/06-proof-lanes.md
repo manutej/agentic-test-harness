@@ -39,8 +39,18 @@ Pass every source file the proof depends on with repeated `--proof-file`. The ha
 
 1. stores the hash of the contract's statement with the record, so a proof recorded before the statement changed
    stops counting;
-2. requires the statement's text to appear in one of the proof files (whitespace aside), so a checker run on some
-   other theorem is not accepted. Write the statement in the contract exactly as it appears in the proof;
+2. requires the statement to be a declaration the checker elaborates in one of the proof files, so a checker run on
+   some other theorem is not accepted. Write the statement in the contract exactly as it appears in the proof,
+   from its first word up to its proof or body (white space apart):
+   1. Lean 4: up to `:=`, `where` or the first `|`. `theorem add_zero' (n : Nat) : n + 0 = n`.
+   2. Verus, Kani: up to the body's `{`. `proof fn lemma_mul_pos(a: int, b: int) requires a > 0, b > 0, ensures a * b > 0,`.
+   3. Dafny: up to the body's `{`.
+   4. TLA+: the whole definition, `Name == ...`.
+
+   Text in a comment, a string, a Lean syntax quotation, after Lean's `#exit` or outside a TLA+ module does not
+   count. A declaration that goes on after the contract's text (`... ∨ True`, one more `ensures`) does not count.
+   A Verus item must be inside `verus! { }` or marked `#[verus_verify]` (in attribute mode an unmarked item is
+   not verified). A Kani function must carry `#[kani::proof]`. When the tie fails, `record` says why;
 3. scans the source for constructs that skip the work, and reports the obligation as failed if it finds one;
 4. requires the engine to be the one the contract names.
 
@@ -88,3 +98,7 @@ on the real code is the bridge.
 1. A checker accepting a proof says the proof is valid, not that the statement is the one you needed.
 2. The bridge is a test, not a proof: the code can drift from the model in ways the bridge does not sample.
 3. This harness records that a checker ran and what it printed. It does not re-check the proof.
+4. The statement tie and the scan read the source as text, with each engine's comment and string rules. They are
+   tripwires, not proofs of soundness: they catch the honest mistake and the lazy shortcut. They do not catch a
+   determined attempt, such as metaprogramming that builds `sorry` from pieces, or a macro defined in a file you
+   did not pass that throws a declaration away. Lean's `#print axioms` (below) closes part of that gap.
