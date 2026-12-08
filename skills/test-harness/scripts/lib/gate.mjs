@@ -107,10 +107,10 @@ export function flakyCases(ledger, target) {
 /**
  * Every case of these records with its name and whether it passed. A record with no cases is one case named "".
  * @param {ChainRecord} r
- * @returns {Array<{ name: string, status: string }>}
+ * @returns {Array<{ name: string, status: string, passed_after_retry?: boolean }>}
  */
 function casesOf(r) {
-  return Array.isArray(r.cases) && r.cases.length ? /** @type {Array<{ name: string, status: string }>} */ (r.cases) : [{ name: "", status: String(r.verdict) }];
+  return Array.isArray(r.cases) && r.cases.length ? /** @type {Array<{ name: string, status: string, passed_after_retry?: boolean }>} */ (r.cases) : [{ name: "", status: String(r.verdict) }];
 }
 
 /**
@@ -158,10 +158,18 @@ function disagreeing(results) {
   /** @type {Map<string, Set<string>>} */
   const seen = new Map();
   for (const r of results) {
-    for (const c of casesOf(r)) {
-      const s = seen.get(c.name) ?? new Set();
-      s.add(c.status === "pass" ? "pass" : "other");
-      seen.set(c.name, s);
+    // Q3: one record says one thing per case. A case written twice in one report is a rerun (a ledger from before
+    // JU10 can hold that), and a case that passed after retry is not a real failure: neither is flake evidence.
+    /** @type {Map<string, Array<{ status: string, passed_after_retry?: boolean }>>} */
+    const once = new Map();
+    for (const c of casesOf(r)) once.set(c.name, [...(once.get(c.name) ?? []), c]);
+    for (const [name, attempts] of once) {
+      if (attempts.some((c) => c.passed_after_retry === true)) continue;
+      const allPass = attempts.every((c) => c.status === "pass");
+      if (allPass && attempts.length > 1) continue; // every attempt reads as a pass: a rerun hid a failure (old layout)
+      const s = seen.get(name) ?? new Set();
+      s.add(allPass ? "pass" : "other");
+      seen.set(name, s);
     }
   }
   return [...seen.entries()].filter(([, s]) => s.size === 2).map(([n]) => n);
@@ -219,6 +227,12 @@ function judgeResults(results, elsewhere, latestOnly = false, tops = null) {
   if (latestOnly && results.length > 1) results = [results[results.length - 1]];
   if (results.length === 0) return { ok: false, detail: elsewhere ? `no evidence for this code (last recorded for ${String(elsewhere.rev).slice(0, 17)}; ${whatChanged(elsewhere, tops)}: rerun the tests and record again)` : "no evidence for this code", last: null };
   const passes = results.filter((r) => r.verdict === "pass").length;
+  // decision 6: a case that passed after retry is listed by name; it is not a clean pass, and not a flake by itself
+  const retried = [...new Set(results.flatMap((r) => casesOf(r).filter((c) => c.passed_after_retry === true).map((c) => c.name)))];
+  if (retried.length > 0 && passes < results.length) {
+    const last = results[results.length - 1];
+    return { ok: false, detail: `passed only after a retry, which is not a clean pass: ${retried.slice(0, 3).join("; ")}${retried.length > 3 ? ` and ${retried.length - 3} more` : ""}. Record a run with retries off; if the same case then passes in one run and fails in another, that is a flake a person may quarantine`, last };
+  }
   if (passes > 0 && passes < results.length) {
     return sameCaseDisagrees(results)
       ? { ok: false, detail: "the same check both passed and failed at this revision (flaky): fix it, or have a person quarantine it with an owner and an expiry", last: results[results.length - 1] }

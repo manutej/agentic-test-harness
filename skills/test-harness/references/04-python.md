@@ -106,6 +106,8 @@ harness run --target C3.b -- ruff check .
 
 1. A wrong `testpaths` or `-k` filter collects the wrong tests and still exits 0. Read the case counts
    `harness record` prints.
-2. `pytest --lf` and reruns hide flakiness. Record every run; let the gate see the disagreement.
+2. `pytest --lf` and reruns hide flakiness. Turn off `--reruns` (pytest-rerunfailures) and `@flaky` for the recorded
+   run. A test written twice in one report is read as one case: passed after retry is not a pass, and is not flake
+   evidence on its own. Record every run; let the gate see the disagreement between runs.
 3. `assert result == compute_expected(input)` where `compute_expected` copies the implementation cannot fail.
 4. Time, randomness and ordering: inject the clock, fix the seed, never depend on test order.

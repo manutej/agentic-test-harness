@@ -77,6 +77,7 @@
  * @typedef {Object} CaseRef
  * @property {string} name
  * @property {string} status pass | fail | error | skipped
+ * @property {true} [passed_after_retry] JU7, JU10: failed, then passed on a rerun; its status is "fail" and it is never flake evidence
  */
 
 /**

@@ -160,6 +160,7 @@ The decisions taken before the build are in the plan: each fails closed and is e
 |---|---|---|---|
 | X-1 | jest-junit wrote a `test.todo` as a passing case, so an obligation with no test committed | P1 | fixed (JU9: a suite holding more cases than its `tests` count reads its zero-time passes as not run; real jest-junit 17 fixture) |
 | X-2 | node:test put a `describe` or parent test's citation on a `<testsuite>` the reader ignored; a failure inside counted as uncited and the gate committed | P1 | fixed (EV10: a leading citation on a suite reaches the uncited cases inside it; SKILL.md step 4) |
+| X-3 | pytest-rerunfailures wrote failed attempts as passes: a flake read as two passes, and a steady failure as flake evidence that a quarantine accepted | P1 | fixed (JU10: one case per name in one report, passed after retry is a fail; Q3: flake evidence only across records, never from a retry; decision 6) |
 
 ## What no reviewer could check
 

@@ -7,7 +7,8 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseJUnit } from "../skills/test-harness/scripts/lib/junit.mjs";
 import { groupJUnit, verdictOf } from "../skills/test-harness/scripts/lib/ledger.mjs";
-import { cli, fixture, signed, tmp, writeContract } from "./helpers.mjs";
+import { decide, flakyCases } from "../skills/test-harness/scripts/lib/gate.mjs";
+import { chainOf, cli, fixture, gateInput, greenLedger, result, signed, tmp, writeContract } from "./helpers.mjs";
 
 const SIGN = { HARNESS_SIGN_NONINTERACTIVE: "1" };
 /** The ids the reviewer's scratch projects used when the fixtures were made. */
@@ -89,4 +90,55 @@ test("EV10 end to end: a failure inside a cited describe rejects its obligation"
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /C2\.a\s+FAIL\s+\(2 case/);
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-08"]).code, 2);
+});
+
+test("JU10 one case written more than once in one report (pytest-rerunfailures) is one case: passed after retry is not a clean pass", () => {
+  const flaky = parseJUnit(fixture("pytest-rerun.real.xml"));
+  assert.equal(flaky.length, 3, "the two attempts of test_C2_a__flaky_first_time are one case");
+  const c = flaky.find((x) => x.name === "test_C2_a__flaky_first_time");
+  assert.equal(c?.status, "fail");
+  assert.equal(c?.passed_after_retry, true);
+  assert.match(c?.why ?? "", /--reruns/);
+  const always = parseJUnit(fixture("pytest-rerun-always-fails.real.xml"));
+  assert.equal(always.length, 4);
+  const a = always.find((x) => x.name === "test_C2_a__always_fails");
+  assert.equal(a?.status, "fail");
+  assert.equal(a?.passed_after_retry, undefined, "it failed on its last attempt: a real failure");
+  // JU7 marks a Surefire / nextest flaky pass the same way; a failure that was rerun stays a plain failure
+  const surefire = parseJUnit('<testsuite><testcase name="C1_a__x" classname="t"><flakyFailure message="m"/></testcase><testcase name="C1_b__y" classname="t"><failure message="m"/><rerunFailure message="m"/></testcase></testsuite>');
+  assert.equal(surefire[0].passed_after_retry, true);
+  assert.equal(surefire[1].passed_after_retry, undefined);
+  const g = groupJUnit(fixture("pytest-rerun.real.xml"), { known });
+  assert.deepEqual((g.byTarget.get("C2.a") ?? []).map((x) => x.passed_after_retry), [true]);
+  assert.ok(g.notes.some((n) => /rerun/.test(n)));
+});
+
+test("Q3 flake evidence is the same case passing in one record and failing in another; a retry inside one report is never evidence", () => {
+  const name = "tests.test_ok › test_C2_a__always_fails";
+  // the layout of a ledger written before JU10: three attempts of one case inside one record
+  const oneRecord = [...greenLedger().slice(0, 2), result("C2.a", "fail", { cases: [{ name, status: "pass" }, { name, status: "pass" }, { name, status: "fail" }] })];
+  assert.deepEqual(flakyCases(chainOf(oneRecord), "C2.a"), [], "disagreement inside one report is a rerun, not a flake");
+  const retried = [result("C2.a", "fail", { cases: [{ name, status: "fail", passed_after_retry: true }] }), result("C2.a", "pass", { cases: [{ name, status: "pass" }] })];
+  assert.deepEqual(flakyCases(chainOf(retried), "C2.a"), [], "passed after retry is not a real failure");
+  const real = [result("C2.a", "fail", { cases: [{ name, status: "fail" }] }), result("C2.a", "pass", { cases: [{ name, status: "pass" }] })];
+  assert.deepEqual(flakyCases(chainOf(real), "C2.a"), [name], "a real pass and a real fail are flake evidence");
+  const g = decide(gateInput({ bodies: [...greenLedger().slice(0, 2), ...retried] }));
+  assert.equal(g.decision, "reject");
+  assert.match(g.failures.join("\n"), /retry/);
+});
+
+test("JU10 end to end: a rerun that always fails cannot be quarantined, and a flaky pass on rerun does not commit", () => {
+  const root = project();
+  const r = recordFixture(root, "pytest-rerun-always-fails.real.xml");
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /C2\.a\s+FAIL\s+\(1 case/);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-08"]).code, 2);
+  const q = cli(root, ["quarantine", "add", "--target", "C2.a", "--reason", "flaky", "--owner", "ana", "--expires", "2027-01-15", "--as-of", "2026-12-08"], SIGN);
+  assert.equal(q.code, 3, q.out);
+  assert.match(q.err, /never shows C2\.a both passing and failing/);
+  const root2 = project();
+  const r2 = recordFixture(root2, "pytest-rerun.real.xml");
+  assert.match(r2.out, /C2\.a\s+FAIL/);
+  assert.match(r2.out, /passed after retry/);
+  assert.equal(cli(root2, ["gate", "--as-of", "2026-12-08"]).code, 2);
 });

@@ -93,11 +93,11 @@ export function groupJUnit(xml, opts) {
     for (const id of ids) {
       if (!opts.known.has(id)) { unknown.add(id); continue; }
       const list = byTarget.get(id) ?? [];
-      list.push({ name: label, status: c.status });
+      list.push(c.passed_after_retry ? { name: label, status: c.status, passed_after_retry: true } : { name: label, status: c.status });
       byTarget.set(id, list);
     }
   }
-  return { byTarget, total: cases.length, uncited, unknown: [...unknown].sort(), duration_ms: duration, dropped: Math.abs(countTestcaseTags(xml) - cases.length), notes: [...why.entries()].map(([w, names]) => `${w} Case(s): ${names.slice(0, 5).join("; ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""}`) };
+  return { byTarget, total: cases.length, uncited, unknown: [...unknown].sort(), duration_ms: duration, dropped: Math.abs(countTestcaseTags(xml) - cases.reduce((n, c) => n + c.attempts, 0)), notes: [...why.entries()].map(([w, names]) => `${w} Case(s): ${names.slice(0, 5).join("; ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""}`) };
 }
 
 /**

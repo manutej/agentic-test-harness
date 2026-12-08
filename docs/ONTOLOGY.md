@@ -28,7 +28,7 @@ Harness                                   global laws G1-G7
 ├── Evidence                              what the tools printed
 │   ├── canonical form                    CAN1-CAN5
 │   ├── chain                             CH1-CH8
-│   ├── report readers                    JU1-JU9, EV3-EV5, EV7, EV10
+│   ├── report readers                    JU1-JU10, EV3-EV5, EV7, EV10
 │   ├── verdict                           EV1-EV2
 │   ├── proof scan and statement tie      EV6, EV9
 │   ├── retraction                        RT1-RT3
@@ -38,7 +38,7 @@ Harness                                   global laws G1-G7
 │   ├── calibration and uncited counts    MU1, FF1, UC1
 │   └── policy judgements                 PJ1
 ├── Rails                                 kept · calibration · quarantine (decided inside the gate: G5, G6)
-│   └── quarantine                        Q1-Q2
+│   └── quarantine                        Q1-Q3
 ├── Reuse                                 PK1-PK9
 ├── Export (to tnh)                       TN1-TN4
 └── Command line                          X1-X11, LK1-LK2, and the interface laws I1-I5
@@ -120,6 +120,7 @@ Harness                                   global laws G1-G7
 | JU6 | A `claim` property inside a test case is a citation; a suite-level one is not. | example | `tests/ledger.test.mjs` |
 | JU7 | A test that failed and then passed on a rerun (`flakyFailure`, `flakyError`) is a failure on record. | example | `tests/primitives.test.mjs` |
 | JU8 | The reader accounts for every `testcase` element; a mismatch means the report is refused. | example | `tests/primitives.test.mjs` |
+| JU10 | A case written more than once in one report (pytest-rerunfailures) is one case, named as before: the worst attempt decides, and when every attempt reads as a pass it passed after retry, which is a fail. A Surefire or nextest `flakyFailure` is marked passed after retry too (real pytest-rerunfailures 16.7 output). | example | `tests/readers.test.mjs` |
 | JU9 | A suite that holds more distinct cases than its `tests` count wrote cases that are not tests (jest-junit's `test.todo`): its passes that took no time are read as not run, and `record` says why (real jest-junit 17 output). | example | `tests/readers.test.mjs` |
 | EV1 | Zero cases is an error, never a pass. | example | `tests/ledger.test.mjs` |
 | EV2 | The worst case decides: error over fail over skipped over pass. | example | `tests/ledger.test.mjs` |
@@ -153,6 +154,7 @@ The global laws G1-G7 are the gate's laws. These are local to one kind of obliga
 | Id | Law | Tier | Test |
 |---|---|---|---|
 | Q1 | A quarantine names its cases, the day it was added and how (`via`); the gate refuses one without them, one longer than 90 days from `added`, or one added after the as-of date; `quarantine add` refuses a hard-stop obligation, which the gate would never set aside. | example | `tests/gate.test.mjs` |
+| Q3 | Flake evidence is one case passing in one record and failing in another at one revision. Disagreement inside one record is a rerun, and a case that passed after retry is not a real failure: neither is flake evidence. The gate names a case that passed after retry and says to record with retries off (decision 6). | example | `tests/readers.test.mjs` |
 | Q2 | A quarantine sets aside the cases the ledger shows flaky (at any revision), not the obligation: a failure of any other case at this revision fails the obligation, and a listed case never seen flaky cannot be set aside. | example | `tests/gate.test.mjs` |
 
 ## Reuse

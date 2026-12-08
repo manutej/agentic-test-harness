@@ -41,6 +41,10 @@ them apart. It then reads the case as not passed, or says plainly that it cannot
 1. **jest-junit writes a `test.todo` as a passing case.** The reader sees it only because the suite then holds more
    cases than its `tests` count. Every case of that suite that took no time is read as not run (skipped), real
    tests included. Keep todos out of the recorded run.
+2. **A retry is seen only when the report shows it.** pytest-rerunfailures writes each attempt (read as one case,
+   passed after retry, not a pass). Surefire, Gradle and cargo-nextest write `flakyFailure` and `rerunFailure` (the
+   same). vitest `retry`, Playwright `retries` and jest `retryTimes` write a test that passed on a later attempt as a
+   plain pass: the reader cannot know. Record with retries off.
 
 ## About this release
 

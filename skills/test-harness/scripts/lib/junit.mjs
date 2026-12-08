@@ -6,7 +6,8 @@
  *       JU3 entities in names are decoded · JU4 text that is not a JUnit report yields zero cases, never a pass ·
  *       JU6 a <property name="claim" value="C1.a"/> inside a testcase is read as a citation (pytest record_property) ·
  *       JU9 a suite that holds more distinct cases than its `tests` count wrote cases that are not tests (jest-junit's
- *       test.todo): its passes that took no time cannot be told apart from those and are read as not run.
+ *       test.todo): its passes that took no time cannot be told apart from those and are read as not run ·
+ *       JU10 a case written more than once in one report (a rerun plugin) is one case: passed after retry is not a pass.
  */
 
 /** @typedef {"pass" | "fail" | "error" | "skipped"} CaseStatus */
@@ -20,6 +21,8 @@
  * @property {string[]} claims
  * @property {string[]} suites the names of the enclosing <testsuite> elements, outermost first
  * @property {string} [why] a reading the reader had to make about this case, said to the person who records it
+ * @property {number} attempts how many testcase elements of the report this case stands for (more than 1: rerun)
+ * @property {true} [passed_after_retry] JU7, JU10: it failed and then passed on a rerun; its status is "fail"
  */
 
 /** @typedef {{ name: string, declared: number | null, cases: Array<{ c: TestCase, zero: boolean }> }} SuiteFrame */
@@ -99,7 +102,7 @@ export function parseJUnit(xml) {
       if (cur) cases.push(cur); // an unclosed testcase before a new one: keep what we saw
       const a = attrs(m[3] ?? "");
       const seconds = Number(a.time);
-      cur = { name: a.name ?? "", classname: a.classname ?? "", status: "pass", message: "", time_ms: Number.isFinite(seconds) ? Math.round(seconds * 1000) : 0, claims: [], suites: suites.map((f) => f.name) };
+      cur = { name: a.name ?? "", classname: a.classname ?? "", status: "pass", message: "", time_ms: Number.isFinite(seconds) ? Math.round(seconds * 1000) : 0, claims: [], suites: suites.map((f) => f.name), attempts: 1 };
       suites[suites.length - 1]?.cases.push({ c: cur, zero: a.time !== undefined && seconds === 0 });
       if (selfClosing) { cases.push(cur); cur = null; }
       continue;
@@ -115,7 +118,8 @@ export function parseJUnit(xml) {
       const a = attrs(m[3] ?? "");
       /** @type {CaseStatus} */
       const status = name === "skipped" ? "skipped" : name.endsWith("Error") || name === "error" ? "error" : "fail";
-      if (name.startsWith("flaky")) a.message = `failed before passing on a rerun: ${a.message ?? a.type ?? ""}`;
+      if (name.startsWith("flaky")) { a.message = `failed before passing on a rerun: ${a.message ?? a.type ?? ""}`; cur.passed_after_retry = true; }
+      if (status === "fail" && (name === "failure" || name === "error")) delete cur.passed_after_retry; // it failed on its last attempt too
       // the worst verdict wins: error > fail > skipped > pass
       const rank = { pass: 0, skipped: 1, fail: 2, error: 3 };
       if (rank[status] > rank[cur.status]) { cur.status = status; cur.message = a.message ?? a.type ?? ""; }
@@ -123,7 +127,42 @@ export function parseJUnit(xml) {
   }
   if (cur) cases.push(cur);
   for (const frame of suites.reverse()) notTests(frame); // suites left open at the end of the text
-  return cases;
+  return mergeAttempts(cases);
+}
+
+/**
+ * JU10: pytest-rerunfailures writes every attempt of a rerun test as its own testcase with the same name, and the
+ * attempts that failed as empty ones (they read as passes). One case written more than once in one report is one case,
+ * named as before. When its last attempt failed it is that failure; when every attempt reads as a pass, a rerun hid an
+ * earlier failure: it passed after retry, which is not a clean pass (status "fail") and, by itself, not a flake.
+ * @param {TestCase[]} cases
+ * @returns {TestCase[]}
+ */
+function mergeAttempts(cases) {
+  /** @type {Map<string, TestCase[]>} */
+  const byKey = new Map();
+  for (const c of cases) {
+    const k = [c.classname, c.name, ...c.suites].join("\u0000");
+    byKey.set(k, [...(byKey.get(k) ?? []), c]);
+  }
+  if (byKey.size === cases.length) return cases;
+  /** @type {TestCase[]} */
+  const out = [];
+  for (const group of byKey.values()) {
+    if (group.length === 1) { out.push(group[0]); continue; }
+    const rank = { pass: 0, skipped: 1, fail: 2, error: 3 };
+    const worst = group.reduce((w, c) => (rank[c.status] > rank[w.status] ? c : w), group[0]);
+    const merged = { ...group[0], status: worst.status, message: worst.message, attempts: group.length, time_ms: group.reduce((t, c) => t + c.time_ms, 0), claims: [...new Set(group.flatMap((c) => c.claims))] };
+    delete merged.passed_after_retry;
+    if (worst.status === "pass") {
+      merged.status = "fail";
+      merged.passed_after_retry = true;
+      merged.message = `passed after retry: written ${group.length} times in one report`;
+    }
+    merged.why = `written more than once in one report: a rerun plugin (pytest-rerunfailures, --reruns) writes each attempt, and the failed ones as passes. Read as one case: ${merged.passed_after_retry ? "passed after retry, which is not a clean pass" : `${merged.status} on an attempt`}. Record a run with retries off (no --reruns).`;
+    out.push(merged);
+  }
+  return out;
 }
 
 /**
