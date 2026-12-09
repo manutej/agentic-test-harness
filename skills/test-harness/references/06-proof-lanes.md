@@ -38,7 +38,10 @@ A proof is the strongest depth and the easiest to misread. Three questions decid
    2. `module`: the module that declares it (`Proofs.NoOverlap` for `Proofs/NoOverlap.lean`).
    3. `context`: the modules the statement's words come from (`Schedule`, `Built`, `overlaps`). The statement is
       read with these modules and nothing else. `[]` when it uses Lean's own words only. **A person reads these
-      modules in full**: they define what the statement means.
+      modules, and the project modules they import, in full**: they define what the statement means, and their
+      notation, macros, elaborators and printers run inside Lean's check while it reads the statement. A person who
+      signs the contract signs for them as its vocabulary. They must be files of the repository: words from a
+      dependency package (Mathlib) cannot be pinned today (below).
    4. `axioms` (optional): axioms beyond `propext`, `Classical.choice` and `Quot.sound` that the person signing
       accepts, by name. Every gate report lists them. `sorryAx` is refused.
 
@@ -58,13 +61,16 @@ ran, `harness run --engine lean4` asks Lean itself, with the project's own Lean 
    or lakefile that is a link out of the repository is refused.
 2. It runs `lake build <module> <context modules>` in that copy, so every module of the project is built from its
    source as it is now. A stale compiled file in your working copy is never read.
-3. It runs a small Lean program, elaborated with Lean's own library only, in a folder made after the build. Its input
-   comes on standard input. The program:
+3. It runs a small Lean program, elaborated with Lean's own library only, as `Check.lean` in a folder made after the
+   build. Its input comes on standard input. It runs the `lean` of the toolchain the project's `lake` names; that
+   `lake` is the one your command started (or `lake` on PATH), and neither may be a file of the repository or a
+   script (as for any checker, below). The program:
    1. elaborates the contract's statement from its text, with only the `context` modules imported, inside the
       theorem's namespace (`namespace Booking ... end Booking`, so scoped notation works), under a name that holds a
       random number of this run. No file or module of the harness exists for a project to replace or imitate;
-   2. loads the proof module and the context modules as data, so no macro, printer, instance or `initialize` block
-      of the project runs;
+   2. loads the proof module and the context modules as data to compare and replay them. Reading the statement in
+      step 1 imports the context modules, so their notation, macros, elaborators and printers do run inside the
+      program: that is why a person reads them, and why the tripwire scans them;
    3. prints one line, which must appear exactly once: whether the theorem's type is the same expression as the
       statement's (binder names and implicit or explicit marks apart; not the same printed text, which a printer
       the project defines can fake); the theorem's axioms, as Lean collects them; every module it loaded; and
@@ -73,12 +79,21 @@ ran, `harness run --engine lean4` asks Lean itself, with the project's own Lean 
 4. A module counts as Lean's own library only when its name starts with `Init`, `Std`, `Lean`, `Lake` or `LakeMain`
    **and** its compiled file is exactly where the toolchain keeps it. Any other compiled file inside the toolchain,
    and a project build folder inside it, are refused. The kernel must check at least the theorem itself again.
-5. It looks for code that runs at build time (below) in the lakefile and in every project module Lean loaded.
+5. It works out, by itself, the files the proof rests on: the proof module, the context modules, every project
+   module their `import` lines name (followed through the repository), the lakefile and `lake-manifest.json`. It
+   never takes that list from the program or the build, whose code is the project's. It hashes every one and looks
+   for code that runs at build time (below) in the lakefile and the modules. A module it cannot find, or whose
+   imports it cannot read, makes the proof NOT PINNED.
 
 `run` prints the statement as Lean read it, with full names (`∀ (n : Nat), Evil.f n > 0` tells you which `f`), and
-the gate prints it in the pass. The context files must be tracked by Git and come from the repository; every report
-names them with their hashes. Every file Lean read is recorded with its hash: when one changes, the gate fails the
-proof until you run it again.
+the gate prints it in the pass. It also prints the `lake` and `lean` that ran, by real path and version line, and says
+when they are not the version `lean-toolchain` asks for. The context files (the context modules and the project
+modules they import) must be tracked by Git; the pass and every report name them with their hashes. Every file the
+proof rests on is recorded with its hash: when one changes, the gate fails the proof until you run it again.
+
+A context whose words come from a dependency package (a context module that is, or imports, a Mathlib module) is
+read from outside the revision, which the pin does not cover: the proof passes only as **NOT PINNED**, the pass says
+why, and no waiver changes it (`10-limits.md`, About proofs, item 2.4).
 
 Write every binder in the statement, including those of a `variable` block. A `variable {α : Type} [DecidableEq α]`
 in the proof file is part of the theorem's type, but the statement is read on its own: `theorem mem_self (a : α) :
@@ -100,18 +115,21 @@ report and every `gate` run says so. `harness lock --check` shows the change.
 
 Building Lean code runs code. A `run_cmd`, an `#eval`, an `initialize` block, an elaborator or a lakefile script runs
 with your rights, before and while the harness asks Lean, and can change what Lean reads. The harness cannot stop
-that, so it looks for it. In the lakefile and in every project module Lean loaded for the proof and the context, it
-looks (outside comments) for:
+that, so it looks for it. In the lakefile and in the modules of step 5 above (found from their import lines, never
+from a list the build or the check printed), it looks (outside comments) for:
 
 1. in a module: `initialize`, `@[init]`, `run_cmd`, `run_elab`, `run_meta`, `run_tac`, `#eval`, `elab`,
    `elab_rules`, elaborator, tactic, delaborator and simproc attributes (`@[...]` or `attribute [...]`), `simproc`,
-   command syntax built by hand (`Syntax.node`, `.node`, `mkAtom` ...), `IO.Process`, `IO.FS`, `unsafe`,
-   `@[extern]`, `@[implemented_by]`, `debug.` options;
+   command syntax built by hand (`Syntax.node`, `.node`, `mkAtom` ...), `IO.Process`, `IO.FS`, any other `IO.` name
+   and `open IO`, `unsafe` and names such as `unsafeIO`, `@[extern]`, `@[implemented_by]`, `@[app_unexpander]`,
+   `debug.` options, `run_io`, `meta if`, an IO action applied to `()` (or `Unit.unit`, `⟨⟩`), `native_decide`, and
+   an import of a `Lean` or `Lake` module;
 2. in a lakefile: `buildDir`, `srcDir`, `packagesDir`, `moreLeanArgs`, `weakLeanArgs`, `leanOptions`,
    `precompileModules`, `extraDepTargets`, facets, plugins, every `require` (a dependency's own code runs too), and
    in `lakefile.lean` scripts, targets, `extern_lib`, a second package and imports other than `Lake`.
 
-Each find is a marker `build:<name>` with its file and line, printed by `run`. A proof with a marker no person waived
+Each find is a marker `build:<name>` with its file and line, printed by `run` with the exact waiver command to
+type, quoted. A proof with a marker no person waived
 is **NOT PINNED**: Lean's answer is kept and printed, but it does not count (the proof then passes or fails as
 `proof.unpinned` says). A person who has read the file waives one marker for that file's exact content:
 
@@ -121,7 +139,15 @@ harness record --format waiver --target C1.p --marker build:require\ mathlib --p
 
 The waiver goes to `.harness/attested.jsonl`, travels to CI with the code, and is listed in every report. Ordinary
 proof projects have no marker: theorems, definitions, `macro`, `notation`, `syntax`, `@[simp]` and instances are
-not build-time code. Also: a checker run that changes, adds or removes a Lean source or the lakefile records
+not build-time code. Measured on 22 honest projects of three reviews (fix round E6): 18 pinned at the first try, before
+and after the markers above were added. Expect a waiver when a module the proof or its context imports has an
+`#eval` (a check left in, as in one of the 22), when the lakefile has a `script` or a `require` (two of the 22: a
+script that writes a file, and a package inside the repository), or when a module imports `Lean` to define an
+elaborator or a tactic. The new markers flagged no honest project that was not flagged before.
+
+It is a tripwire, not a guarantee: it reads the files for known spellings of code that runs while a module is built
+or checked. Code written to avoid every spelling, or that changes the toolchain or the check program while it runs,
+is not found (`10-limits.md`, About proofs, item 1). Also: a checker run that changes, adds or removes a Lean source or the lakefile records
 nothing, and on Linux a process the build leaves running is stopped and the proof does not count.
 
 What this does not do is said in `10-limits.md` ("About proofs", item 1): the pin holds against a careless or

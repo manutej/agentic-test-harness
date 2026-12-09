@@ -15,10 +15,11 @@ import { hashOf, sha256 } from "./lib/canon.mjs";
 import { appendChain, containsHead, headOf, readChain, verifyChain } from "./lib/chain.mjs";
 import { KEPT_KEY, checkSignature, citationHint, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
 import { decide, flakeEvidence, judgeProof, nameKey } from "./lib/gate.mjs";
-import { changedSources, leanSources, pinLean } from "./lib/leanpin.mjs";
+import { changedSources, leanSources, pinLean, toolchainText } from "./lib/leanpin.mjs";
 import { BUILD_PREFIX, scanBuildTime } from "./lib/leantrip.mjs";
 import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanListHash, scanProof, verdictOf } from "./lib/ledger.mjs";
 import { decodeEntities, parseJUnit } from "./lib/junit.mjs";
+import { findProgram, insideFolder, isScript, versionOf } from "./lib/program.mjs";
 import { leanAxioms, nearestLine, smtChecks, tieStatement } from "./lib/proof.mjs";
 import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib/packs.mjs";
 import { proofSummary, renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
@@ -1160,7 +1161,7 @@ function cmdRecord(root, flags) {
     const given = many(flags, "proof-file");
     if (given.length !== 1) throw new Refusal("--proof-file names the one file the waiver is for");
     const [f] = proofSources(root, given, o.proof.engine);
-    // PF14: a build-time marker (build:...) is waived in the lakefile or a module Lean loaded, as the tripwire reads it
+    // PF14: a build-time marker (build:...) is waived in the lakefile or a module the proof rests on, as the tripwire reads it
     if (marker.startsWith(BUILD_PREFIX) && o.proof.engine !== "lean4") throw new Refusal("build-time markers (build:...) are for Lean 4 proofs");
     const found = marker.startsWith(BUILD_PREFIX) ? scanBuildTime(f.path, f.text).map((h) => h.marker) : scanProof(o.proof.engine, f.text, loadConfig(root).proof?.forbid[o.proof.engine] ?? [], f.path, enginesOf(loadConfig(root)));
     if (!found.includes(marker)) throw new Refusal([`the scan does not find "${marker}" in ${f.path}; it finds ${found.length ? found.join(", ") : "nothing"}.`, "A waiver names a marker exactly as record printed it."]);
@@ -1298,29 +1299,8 @@ function checkerFor(root, engine, argv) {
   return { checker: hit, ...checkerProgram(root, engine, argv[0] ?? "") };
 }
 
-/**
- * PF16: the file a command's first word starts, as the operating system would find it (a path, or the first match on
- * PATH), resolved to its real path (symbolic links followed); "" when there is none.
- * @param {string} word
- * @param {string} cwd
- * @returns {string}
- */
-function programPath(word, cwd) {
-  const win = process.platform === "win32";
-  const exts = win ? ["", ...(process.env.PATHEXT ?? ".EXE;.CMD;.BAT;.COM").split(";").filter(Boolean)] : [""];
-  const dirs = /[\\/]/.test(word) ? [""] : (process.env.PATH ?? "").split(win ? ";" : ":").filter(Boolean);
-  for (const d of dirs) for (const x of exts) {
-    const f = d === "" ? resolve(cwd, word + x) : join(d, word + x);
-    try { const st = statSync(f); if (st.isFile() && (win || (st.mode & 0o111) !== 0)) return realpathSync(f); } catch { /* not here */ }
-  }
-  return "";
-}
-
-/** PF16: a script, by its first two bytes or its name: never a built-in engine's checker. @param {string} file */
-function isScript(file) {
-  if (/\.(?:sh|bash|zsh|cmd|bat|ps1|py|js|mjs|cjs|pl|rb|php)$/i.test(file)) return true;
-  try { const b = readFileSync(file).subarray(0, 2); return b.length === 2 && b[0] === 0x23 && b[1] === 0x21; } catch { return true; }
-}
+/** PF16: the real path of the file a command's first word starts, "" when there is none. @param {string} word @param {string} cwd */
+const programPath = (word, cwd) => findProgram(word, cwd)?.real ?? "";
 
 /**
  * PF16 (V2P-5, V2P-10): the program a proof run starts, resolved and checked before anything runs. Refused: a program
@@ -1337,8 +1317,7 @@ function checkerProgram(root, engine, word) {
   if (path === "") throw new Refusal(`could not find the program "${word}" (on PATH or as a path). Nothing was run or recorded.`);
   const topR = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: root, encoding: "utf8" });
   const top = realOf(topR.status === 0 ? topR.stdout.trim() : root);
-  const rel = relative(top, path);
-  if (rel === "" || (!rel.startsWith("..") && resolve(top, rel) === path)) throw new Refusal([`"${word}" is ${path}, inside the repository: a program the project ships could print anything and exit 0.`, "A checker is a program installed outside the repository (on PATH). Nothing was run or recorded."]);
+  if (insideFolder(path, top)) throw new Refusal([`"${word}" is ${path}, inside the repository: a program the project ships could print anything and exit 0.`, "A checker is a program installed outside the repository (on PATH). Nothing was run or recorded."]);
   const builtIn = engine !== "other" && Object.hasOwn(BUILTIN_ENGINES, engine);
   if (builtIn && isScript(path)) throw new Refusal([`"${word}" is ${path}, a script: a script is never the checker of the built-in engine ${engine}, because it can print anything.`, "Call the checker's own program. Nothing was run or recorded."]);
   if (!builtIn) {
@@ -1352,9 +1331,7 @@ function checkerProgram(root, engine, word) {
       if (same) throw new Refusal([`"${word}" is ${path}, which is ${w}, the checker of the built-in engine ${name}${other === path || base(path) === w ? "" : " (a copy of it)"}: under ${engine} its rules would be skipped.`, `Run it as --engine ${name}. Nothing was run or recorded.`]);
     }
   }
-  const v = spawnSync(path, ["--version"], { cwd: root, encoding: "utf8", timeout: 20000 });
-  const version = `${v.stdout ?? ""}\n${v.stderr ?? ""}`.split(/\r?\n/).map((l) => l.trim()).find((l) => l !== "") ?? "";
-  return { path, version: version.slice(0, 200) };
+  return { path, version: versionOf(path, root) };
 }
 
 /** @param {string} root @param {Flags} flags @param {string[]} rest */
@@ -1443,7 +1420,9 @@ function cmdRun(root, flags, rest) {
     // PF8 (VP-1, VP-3, VP-4): for Lean 4 the harness asks Lean itself what the theorem means
     const o = obligationsOf(contract).find((x) => x.id === target);
     if (engine === "lean4" && verdict === "pass" && o?.proof?.theorem && o.proof.module && o.proof.context) {
-      const pin = pinLean({ root, files: proofFiles, theorem: o.proof.theorem, module: o.proof.module, context: o.proof.context, statement: o.proof.statement, timeoutMs: timeout });
+      // PF16 (V3P-2): the pin runs the lake this command started when it started one; otherwise lake from PATH, checked the same way
+      const lakeWord = /^lake(?:\.exe)?$/i.test((rest[0] ?? "").replace(/\\/g, "/").split("/").pop() ?? "") ? findProgram(rest[0], root)?.found : undefined;
+      const pin = pinLean({ root, files: proofFiles, theorem: o.proof.theorem, module: o.proof.module, context: o.proof.context, statement: o.proof.statement, timeoutMs: timeout, ...(lakeWord ? { lake: lakeWord } : {}) });
       if ("error" in pin) {
         if (loadConfig(root).proof?.require_run !== false) throw new Refusal([`Lean could not be asked what ${o.proof.theorem} means: ${pin.error}.`, "The checker ran, and nothing was recorded: a Lean 4 proof counts only with Lean's own check (proof.require_run)."]);
         say(`Note: Lean could not be asked what ${o.proof.theorem} means (${pin.error}). proof.require_run is false, so the record is kept without that check, and the gate says so.`);
@@ -1451,8 +1430,12 @@ function cmdRun(root, flags, rest) {
         proof.pin = pin;
         say(pin.ok ? `Lean checked the meaning: ${o.proof.theorem} in ${o.proof.module} has the type of the contract's statement read with ${o.proof.context.length ? o.proof.context.join(", ") : "Lean's own library only"}; ${pin.replayed} constant(s) checked again by the kernel; axioms ${pin.axioms.join(", ") || "none"}.` : `Note: Lean's own check refused it: ${pin.why}`, ...(pin.statement_type ? [`  statement: ${pin.statement_type}`, `  theorem:   ${pin.theorem_type}`] : []), ...(pin.ok && pin.statement_shown ? [`  the statement as Lean read it (full names): ${pin.statement_shown}`] : []));
         // PF14: code that runs at build time makes the proof not pinned, unless a person waives each marker
-        if (pin.tripwire.length) say(`Note: code that runs while the project is built was found (PF14): ${pin.tripwire.map((t) => `${t.marker.slice(BUILD_PREFIX.length)} in ${t.path}:${t.line}`).join("; ")}.`, "Such code runs with your rights before and while Lean is asked, and can change what Lean reads. Unless a person reads each file and waives each marker for that exact file (record --format waiver --marker <build:...> --proof-file <file>), the gate counts this proof as NOT PINNED.");
-        if (pin.build_files.length) say(`Files Lean read for this proof (a person reads them; the gate fails the proof if one changes): ${pin.build_files.map((f) => f.path).join(", ")}${pin.packages.length ? `; from dependency packages: ${pin.packages.length} module(s)` : ""}.`);
+        // PF16 (V3P-2): which lake and lean ran, and whether they are what lean-toolchain asks for
+        if (pin.toolchain) { const tc = toolchainText(pin.toolchain); say(`Toolchain the check ran: ${tc.text}.`, ...(tc.mismatch ? [`Note: ${tc.mismatch}.`] : [])); }
+        // V3P-1, V3P-5: reasons no person can waive
+        if (pin.not_pinned.length) say(`Note: the gate counts this proof as NOT PINNED: ${pin.not_pinned.join("; ")}.`);
+        if (pin.tripwire.length) say(`Note: code that runs while the project is built was found (PF14): ${pin.tripwire.map((t) => `${t.marker.slice(BUILD_PREFIX.length)} in ${t.path}:${t.line}`).join("; ")}.`, "Such code runs with your rights before and while Lean is asked, and can change what Lean reads. Unless a person reads each file and waives each marker for that exact file, the gate counts this proof as NOT PINNED. The tripwire looks for known spellings of such code; it is not a guarantee. A person who has read the file waives one marker with:", ...[...new Map(pin.tripwire.map((t) => [`${t.marker}\0${t.path}`, t])).values()].map((t) => `  harness record --format waiver --target ${target} --marker '${t.marker.replace(/'/g, "'\\''")}' --proof-file '${t.path.replace(/'/g, "'\\''")}' --reason "<what you read>" --by "<your name>"`));
+        if (pin.build_files.length) say(`Files this proof rests on, found from the import lines of the proof module and the context (a person reads them; the gate fails the proof if one changes): ${pin.build_files.map((f) => f.path).join(", ")}${pin.packages.length ? `; from dependency packages: ${pin.packages.length} module(s)` : ""}.`);
       }
     }
     // PF8: for Lean 4, Lean's own check builds the module itself, so a file outside what the build imports is still checked
@@ -2014,9 +1997,9 @@ Evidence (nothing is run unless you use \`run\`)
   record --format judgement --target <id> --verdict pass|fail --by WHO [--note TEXT]   (a person, at a terminal)
   record ... [--tool NAME] [--tool-version V] [--command CMD]   (any format: the tool that made the report; --scope S: how much a mutation run covered)
   record --format retract --id <record id> --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
-  record --format waiver --target <id> --marker M --proof-file F --reason R --by WHO   (a person: a scan marker in F is a false alarm, or a build:... marker in the lakefile or a Lean module was read and accepted)
+  record --format waiver --target <id> --marker M --proof-file F --reason R --by WHO   (a person: a scan marker in F is a false alarm, or a build:... marker in the lakefile or a Lean module the proof or its context imports was read and accepted)
   (judgement, review, failfirst, waiver, and a retraction of one of them, are written to .harness/attested.jsonl: commit it, and CI's gate reads them)
-  run --target <id> [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] [--engine E --proof-file F ... [--expect-all LINE]] [--fail-first --by WHO [--file F]] -- <command ...>   (with --engine: a proof; the command must start one of the engine's checkers, a program outside the repository (never a script for a built-in engine), and read each F; for lean4 the harness then asks Lean what the theorem means, in a copy of the revision. With --fail-first: the check run on the old code must fail; F is the report the command writes)
+  run --target <id> [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] [--engine E --proof-file F ... [--expect-all LINE]] [--fail-first --by WHO [--file F]] -- <command ...>   (with --engine: a proof; the command must start one of the engine's checkers, a program outside the repository (never a script for a built-in engine), and read each F; for lean4 the harness then asks Lean what the theorem means, in a copy of the revision, with a lake and lean outside the repository, and reads the files the proof rests on (found from their import lines) for known spellings of build-time code: a tripwire, not a guarantee. With --fail-first: the check run on the old code must fail; F is the report the command writes)
 
 Rails
   keep add --title T [--target <id>] [--origin <ledger id>] [--oracle O] [--approved-by WHO] [--bin B]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO

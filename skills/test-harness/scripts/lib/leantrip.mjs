@@ -9,10 +9,15 @@
  * (it then passes or fails as `proof.unpinned` says) unless a person, having read the file, waives the named marker
  * in that exact file content.
  *
- * What is scanned: the lakefile (and lake-manifest.json is hashed, not scanned) and every module of the project that
- * Lean loaded for the proof module and the context modules (the list comes from Lean itself, so a module cannot hide
- * by being imported under another name or through a symbolic link). Comments do not count; everything else does,
- * strings and syntax quotations included (a macro that expands to `run_cmd` holds the word in its quotation).
+ * What is scanned (V3P-3): the harness works out the list itself, from the files of the revision, and never takes it
+ * from code the build ran: the proof module, the context modules, every project module their `import` lines name
+ * (followed through the repository, read with `leanHeader` below), the lakefile; lake-manifest.json is hashed, not
+ * scanned. A module whose imports cannot be read, or that is found nowhere, makes the proof not pinned. Comments do
+ * not count; everything else does, strings and syntax quotations included (a macro that expands to `run_cmd` holds
+ * the word in its quotation).
+ *
+ * It is a tripwire, not a guarantee: the markers are spellings of known ways to run code while a module is built or
+ * checked. Code written to avoid every spelling is not found (references/10-limits.md, About proofs, item 1).
  *
  * The markers are chosen so that an ordinary proof project (theorems, definitions, `macro`, `notation`, `syntax`,
  * `simp` attributes, instances) has none: each marks a way to run code at build time, not a way to change meaning
@@ -28,16 +33,26 @@ export const LEAN_BUILD_MARKERS = /** @type {Array<[string, string]>} */ ([
   ["initialize", "(?<![\\p{L}\\p{N}_'.])(?:builtin_)?initialize(?![\\p{L}\\p{N}_'])"],
   ["@[init]", "(?:@|\\battribute\\s*)\\[[^\\]]*\\b(?:builtin_)?init\\b"],
   ["run_cmd", "(?<![\\p{L}\\p{N}_'.])run_(?:cmd|elab|meta|tac)(?![\\p{L}\\p{N}_'])"],
+  // V3P-4: Lake's `run_io` term and `meta if` run IO while the file is elaborated (G2, G3, G4, B16)
+  ["run_io", "(?<![\\p{L}\\p{N}_'.])run_io(?![\\p{L}\\p{N}_'])"],
+  ["meta if", "(?<![\\p{L}\\p{N}_'.])meta\\s+if(?![\\p{L}\\p{N}_'])"],
   ["#eval", "#eval"],
   ["elab", "(?<![\\p{L}\\p{N}_'.])elab(?:_rules)?(?![\\p{L}\\p{N}_'])"],
-  ["@[elaborator]", "(?:@|\\battribute\\s*)\\[[^\\]]*\\b(?:command_elab|term_elab|tactic|delab|app_delab|simproc|builtin_[a-z_]+)\\b"],
+  ["@[elaborator]", "(?:@|\\battribute\\s*)\\[[^\\]]*\\b(?:command_elab|term_elab|tactic|delab|app_delab|app_unexpander|simproc|builtin_[a-z_]+)\\b"],
   ["simproc", "(?<![\\p{L}\\p{N}_'.])d?simproc(?:_decl)?(?![\\p{L}\\p{N}_'])"],
-  ["command syntax built by hand", "\\b(?:runCmd|runElab|runMeta|evalBang|Command\\.eval|Command\\.initialize|Command\\.elab(?:_rules)?|Syntax\\.node|mkNode|mkAtom|mkAtomFrom)\\b|(?<![\\p{L}\\p{N}_'])\\.node\\b"],
+  ["command syntax built by hand", "\\b(?:runCmd|runElab|runMeta|evalBang|Command\\.eval|Command\\.initialize|Command\\.elab(?:_rules)?|Syntax\\.node\\d?|mkNode|mkAtom|mkAtomFrom)\\b|(?<![\\p{L}\\p{N}_'])\\.node\\b"],
   ["IO.Process", "\\bIO\\.Process\\b|(?<![\\p{L}\\p{N}_'])Process\\.(?:spawn|output|run)\\b"],
   ["IO.FS", "\\bIO\\.FS\\b|(?<![\\p{L}\\p{N}_'])FS\\.(?:writeFile|writeBinFile|createDir(?:All)?|removeFile|removeDirAll|rename|Handle\\.mk)\\b"],
-  ["unsafe", "(?<![\\p{L}\\p{N}_'.])unsafe(?![\\p{L}\\p{N}_'])"],
+  // V3P-4: `unsafeIO`, `unsafeBaseIO`, `unsafeEIO`, `unsafeCast` too (G4)
+  ["unsafe", "(?<![\\p{L}\\p{N}_'.])unsafe(?:[A-Z][\\p{L}\\p{N}_']*)?(?![\\p{L}\\p{N}_'])"],
   ["@[extern]", "(?:@|\\battribute\\s*)\\[[^\\]]*\\b(?:extern|implemented_by)\\b"],
   ["debug option", "\\bdebug\\.[A-Za-z]"],
+  // V3P-4: an IO action run by applying it to the world token `()` (G1, B09), and compiled code run by the kernel's
+  // stand-in while a module other than the proof's own is built
+  ["IO action applied to ()", "(?:(?<![\\p{L}\\p{N}_'.])(?!(?:pure|return|fun|match|with|then|else|do|by|if|let|have|show|from|at|in|some|Except\\.ok)(?![\\p{L}\\p{N}_'.]))[\\p{L}_][\\p{L}\\p{N}_'!?.]*|\\))[ \\t]*(?:\\(\\s*\\)|Unit\\.unit(?![\\p{L}\\p{N}_'])|⟨\\s*⟩)"],
+  // V3P-4: any other IO name (IO.println, IO.getEnv, IO.appPath, ...) or IO opened as a namespace
+  ["IO", "(?<![\\p{L}\\p{N}_'.])(?:E|Base)?IO\\.(?!FS\\b|Process\\b)[\\p{L}_]|(?<![\\p{L}\\p{N}_'.])(?:open|export)(?![\\p{L}\\p{N}_'])[^\\n]*?(?<![\\p{L}\\p{N}_'.])(?:E|Base)?IO(?![\\p{L}\\p{N}_'])"],
+  ["native_decide", "(?<![\\p{L}\\p{N}_'.])native_decide(?![\\p{L}\\p{N}_'])|\\bdecide\\s*\\+native\\b|\\bofReduceBool\\b"],
 ]);
 
 /** Markers in a lakefile.toml. [name, pattern] (each line is read without its # comment) */
@@ -73,6 +88,65 @@ export const LAKEFILE_LEAN_MARKERS = /** @type {Array<[string, string]>} */ ([
   ["nativeFacets", "\\b(?:nativeFacets|defaultFacets)\\b"],
   ["plugins", "\\b(?:plugins|dynlibs|moreLinkArgs)\\b"],
 ]);
+
+/** V3P-3: the roots of the modules Lean ships; an import of one is never followed into the repository. */
+export const LEAN_ROOTS = ["Init", "Std", "Lean", "Lake", "LakeMain"];
+
+/**
+ * V3P-3: the `import` lines of a Lean 4 file, read the way Lean reads a module's header: blank space and comments
+ * (`--` to the end of the line, nested block comments), an optional `prelude`, then `import [runtime] <name>`, one
+ * name each, until the first other word. A name may be written in «» parts. Returns `error` when the header cannot be
+ * read (an unclosed comment, an `import` with no name): the harness then cannot know what the module loads.
+ * @param {string} text
+ * @returns {{ imports: Array<{ module: string, line: number }>, prelude: boolean } | { error: string }}
+ */
+export function leanHeader(text) {
+  let i = text.charCodeAt(0) === 0xfeff ? 1 : 0;
+  const lineAt = (/** @type {number} */ at) => text.slice(0, at).split("\n").length;
+  const skip = () => {
+    for (;;) {
+      while (i < text.length && " \t\r\n".includes(text[i])) i++;
+      if (text.startsWith("--", i)) { const e = text.indexOf("\n", i); i = e < 0 ? text.length : e + 1; continue; }
+      if (text.startsWith("/-", i)) {
+        let depth = 0;
+        for (;;) {
+          if (i >= text.length) return false;
+          if (text.startsWith("/-", i)) { depth++; i += 2; } else if (text.startsWith("-/", i)) { depth--; i += 2; if (depth === 0) break; } else i++;
+        }
+        continue;
+      }
+      return true;
+    }
+  };
+  const word = (/** @type {string} */ w) => text.startsWith(w, i) && !/[\p{L}\p{N}_'!?.]/u.test(text[i + w.length] ?? "");
+  /** @returns {string | null} */
+  const ident = () => {
+    const parts = [];
+    for (;;) {
+      if (text[i] === "«") { const e = text.indexOf("»", i); if (e < 0) return null; parts.push(text.slice(i + 1, e)); i = e + 1; }
+      else { const m = /^[\p{L}_][\p{L}\p{N}_'!?]*/u.exec(text.slice(i, i + 400)); if (!m) return null; parts.push(m[0]); i += m[0].length; }
+      if (text[i] === "." && (text[i + 1] === "«" || /[\p{L}_]/u.test(text[i + 1] ?? ""))) { i++; continue; }
+      return parts.join(".");
+    }
+  };
+  /** @type {Array<{ module: string, line: number }>} */
+  const imports = [];
+  if (!skip()) return { error: "a comment is not closed" };
+  const prelude = word("prelude");
+  if (prelude) i += "prelude".length;
+  for (;;) {
+    if (!skip()) return { error: "a comment is not closed" };
+    if (!word("import")) break;
+    const at = i;
+    i += "import".length;
+    if (!skip()) return { error: "a comment is not closed" };
+    if (word("runtime")) { i += "runtime".length; if (!skip()) return { error: "a comment is not closed" }; }
+    const m = ident();
+    if (m === null || m === "") return { error: `line ${lineAt(at)}: an import with no module name Lean would read` };
+    imports.push({ module: m, line: lineAt(at) });
+  }
+  return { imports, prelude };
+}
 
 /**
  * @typedef {{ marker: string, line: number }} Hit  marker carries the BUILD_PREFIX
@@ -120,6 +194,14 @@ export function scanBuildTime(path, text) {
   for (const [m, src] of markers) {
     const hit = new RegExp(src, "um").exec(code);
     if (hit) add(m, hit.index);
+  }
+  if (name !== "lakefile.lean") {
+    // V3P-4: a project module that imports Lean's or Lake's own metaprogramming can run code while it is built
+    const h = leanHeader(text);
+    for (const im of "imports" in h ? h.imports : []) {
+      const root = im.module.split(".")[0];
+      if (root === "Lean" || root === "Lake" || root === "LakeMain") add(`import ${root === "LakeMain" ? "Lake" : root}`, text.split("\n").slice(0, im.line - 1).join("\n").length + (im.line > 1 ? 1 : 0));
+    }
   }
   if (name === "lakefile.lean") {
     for (const m of code.matchAll(/(?<![\p{L}\p{N}_'.])require\s+(?:"([^"]+)"\s*\/\s*)?«?([\p{L}\p{N}_\-.]+)»?([^\n]*)/gu)) add(`require ${m[2]}${/\bfrom\s+(?!git\b)/.test(m[3]) || /\bfrom\s*"/.test(m[3]) ? " (a path)" : ""}`, m.index ?? 0);

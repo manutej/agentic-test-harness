@@ -111,15 +111,34 @@ Each line names the law (`docs/ONTOLOGY.md`) and the finding. Read it before the
     The harness cannot tell a person from an agent that has a terminal, for `sign` and `lock` alike: the defence is
     a human reading the changes to `.harness/` in the pull request (`CODEOWNERS`) and `harness lock --check` in CI.
     SKILL.md's loop gains a step for it (8, "Lock, by a person"; Gate and Capture are now 9 and 10).
+22. **Lean pin, last pass (PF13, PF14, PF16; V3P-1 to V3P-10).** Every Lean 4 record made before this fails ("made
+    by an older harness ... record the proof again"): run `harness run --engine lean4` again. **format** the pin's `v`
+    is 3 and it gains `not_pinned` (reasons no waiver lifts) and `toolchain` (the real paths and version lines of the
+    `lake` and `lean` that ran, and what `lean-toolchain` asks for). The files a proof rests on are now found by the
+    harness from the import lines of the proof module and the context, not from what the check reports: context
+    modules and the project modules they import are hashed, named in every report and scanned, so a context module
+    with build-time code makes the proof NOT PINNED until a person waives its marker. New tripwire markers: `run_io`,
+    `meta if`, an IO action applied to `()`, other `IO.` names and `open IO`, `unsafeIO`-like names, `native_decide`,
+    `app_unexpander`, and `import Lean`/`import Lake` in a project module: a project whose imported modules use them
+    needs one more waiver each (the honest projects measured are listed in `06-proof-lanes.md`). The pin's `lake`
+    and `lean` follow the checker rule (never in the repository, never a script). A statement whose words come from a
+    dependency package (Mathlib) was refused; it now passes as NOT PINNED, with the reason, under the default
+    `proof.unpinned`.
 
 Changes that can turn a REJECT into a COMMIT, each said in a line below: same-title tests are no longer read as
 retries (VA-2; node:test top-level tests, V2A-2); a jest file's first `describe` no longer claims the file's other tests (VA-8); a retraction made at
 an older revision no longer strands the ledger (VA-5); a judgement, review, waiver, fail-first record or quarantine
 made at a desk now counts in a CI gate that makes its own ledger (W-2, VP-6, VA-7); a Lean 4 theorem written with a
-`variable` block, or using scoped notation of its namespace, now commits (V2P-6, V2P-7).
+`variable` block, or using scoped notation of its namespace, now commits (V2P-6, V2P-7); a Lean 4 statement whose
+words come from a dependency package (Mathlib) now commits as NOT PINNED, with the reason, instead of being refused
+(V3P-5; under `proof.unpinned: refuse` it still fails).
 
 ### Every change
 
+- The Lean pin's last pass (fix round E6, `verify3-proofs.md` V3P-1 to V3P-10; laws PF13, PF14, PF15, PF16
+  amended): a context module's elaborator forged the check's answer (F1), and a repository `bin/lake` first on PATH
+  answered for the pin (C13), each committing a false statement as pinned. Now the files are found from import lines
+  and scanned, the program's file name holds no nonce, and the pin's lake and lean follow the checker rule.
 - Only `harness lock` moves the lock (fix round E5, `verify3-replay.md` V3-1, V3-8; laws AT7, LK1, LK2 amended): an
   agent with a terminal (an IDE's terminal, a terminal tool) passed for a person, recorded its own reviews and an
   "observed" fail-first run, and the lock followed them; CI committed. Now no record, quarantine or retirement moves

@@ -9,8 +9,8 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 
 import { delimiter, dirname, join } from "node:path";
 import { HERE, REV, baseContract, cli, gateInput, greenLedger, lenient, signed, standIn, tmp, writeContract } from "./helpers.mjs";
 import { decide, judgeProof } from "../skills/test-harness/scripts/lib/gate.mjs";
-import { PIN_PROGRAM, PIN_VERSION, changedSources, contextRefusal, copyRevision, leanSources, judgePin, killLeftovers, readPin, searchPath, statementText } from "../skills/test-harness/scripts/lib/leanpin.mjs";
-import { scanBuildTime } from "../skills/test-harness/scripts/lib/leantrip.mjs";
+import { PIN_PROGRAM, PIN_VERSION, changedSources, contextFromPackage, contextRefusal, copyRevision, leanSources, judgePin, killLeftovers, moduleClosure, pinFiles, readPin, searchPath, statementText, toolchainText } from "../skills/test-harness/scripts/lib/leanpin.mjs";
+import { leanHeader, scanBuildTime } from "../skills/test-harness/scripts/lib/leantrip.mjs";
 import { scanListHash, scanProof } from "../skills/test-harness/scripts/lib/ledger.mjs";
 import { statementHash, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
 import { ENGINES } from "../skills/test-harness/scripts/lib/taxonomy.mjs";
@@ -292,12 +292,21 @@ test("PF13 (V2P-4): the copy Lean builds holds the files of the revision and not
   assert.match(String(/** @type {any} */ (copyRevision(root, root, tmp())).error), /Proofs\/Link\.lean is a symbolic link to .*outside the repository/);
 });
 
-test("PF13 (V2P-8): a context file Git does not track, or a context module from a dependency package, does not count", () => {
+test("PF13 (V2P-8, V3P-5): a context file Git does not track does not count; a context whose words come from a dependency package is NOT PINNED, said why", () => {
   const f = [{ path: "Proofs/Words.lean", inRepo: "Proofs/Words.lean" }];
-  assert.equal(contextRefusal(f, new Set(["Proofs/Words.lean"]), ["Proofs.Words"], []), "");
-  assert.match(contextRefusal(f, new Set(["Proofs/Basic.lean"]), ["Proofs.Words"], []), /Proofs\/Words\.lean are not tracked by Git/);
-  assert.match(contextRefusal([], new Set(), ["Words"], ["Words", "Mathlib.Init"]), /context module comes from a dependency package \(Words\)/);
-  assert.equal(contextRefusal([], new Set(), ["Proofs.Words"], ["Mathlib.Init"]), "", "a dependency the context does not bring is fine");
+  assert.equal(contextRefusal(f, new Set(["Proofs/Words.lean"])), "");
+  assert.match(contextRefusal(f, new Set(["Proofs/Basic.lean"])), /Proofs\/Words\.lean are not tracked by Git/);
+  // V3P-5 (decision of fix round E6): no longer refused outright; the proof passes only as not pinned, and says why
+  assert.match(contextFromPackage(["Words"]), /the statement's words come from a dependency package \(Words\), outside the revision: the pin covers only modules of the repository/);
+  assert.equal(contextFromPackage([]), "", "a dependency the context does not bring is fine");
+  const c = signed(leanContract());
+  const pkg = judge(c, rec({ not_pinned: [contextFromPackage(["Mathlib.Init"])] }));
+  assert.equal(pkg.status, "pass", pkg.detail);
+  assert.match(pkg.detail, /NOT PINNED \(the statement's words come from a dependency package \(Mathlib\.Init\)/);
+  assert.match(judge(c, rec({ not_pinned: ["x"] }), lenient(), () => true).detail, /NOT PINNED \(x\)/, "no waiver lifts it");
+  assert.equal(judge(c, rec({ not_pinned: ["x"] }), { ...lenient(), proof: { forbid: {}, unpinned: "refuse" } }).status, "fail");
+  const g = decide(gateInput({ contract: c, bodies: [...greenLedger(), { kind: "result", rev: REV, target: "C1.p", verdict: "pass", format: "proof", proof: rec({ not_pinned: ["x"] }) }] }));
+  assert.ok(g.notes.some((n) => /^C1\.p \(lean4\): NOT PINNED, and no waiver changes that: x\./.test(n)), g.notes.join("\n"));
 });
 
 test("PF13 (V2P-1): on Linux, a process the build left running in the copy is found and stopped", { skip: process.platform !== "linux" ? "SKIPPED: /proc is Linux only; elsewhere such a process is not found (references/10-limits.md)" : false }, () => {
@@ -415,6 +424,8 @@ test("PF13, PF14 with real Lean 4: build-time code is caught (a process left run
   const SIGNED = { ...quiet.env, HARNESS_SIGN_NONINTERACTIVE: "1" };
   const w = cli(quiet.root, ["record", "--format", "waiver", "--target", "C1.p", "--marker", "build:run_cmd", "--proof-file", join(quiet.root, "Proofs", "Helper.lean"), "--reason", "read: an empty run_cmd", "--by", "Ana"], SIGNED);
   assert.equal(w.code, 0, w.out + w.err);
+  // fix round E6 (V3P-4): `import Lean` in a project module is a marker too; the person waives it as well
+  assert.equal(cli(quiet.root, ["record", "--format", "waiver", "--target", "C1.p", "--marker", "build:import Lean", "--proof-file", join(quiet.root, "Proofs", "Helper.lean"), "--reason", "read: imports Lean for run_cmd", "--by", "Ana"], SIGNED).code, 0);
   assert.equal(cli(quiet.root, ["record", "--format", "waiver", "--target", "C1.p", "--marker", "build:#eval", "--proof-file", join(quiet.root, "Proofs", "Helper.lean"), "--reason", "read: nothing there", "--by", "Ana"], SIGNED).code, 3, "a marker the tripwire does not find there cannot be waived");
   assert.equal(cli(quiet.root, ["lock"], SIGNED).code, 0, "AT12: a person locks the waiver in");
   cli(quiet.root, ["gate", "--as-of", "2026-12-07"], quiet.env);
@@ -462,4 +473,163 @@ test("PF8, V2P-6, V2P-7 with real Lean 4: a variable block, scoped notation and 
   assert.equal(ns.status, "pass", "the theorem's namespace decides what f means, as in Lean");
   assert.match(ns.detail, /the statement as Lean read it: ∀ \(n : Nat\), Evil\.f n > 0/, "V2P-7: the report shows which f");
   assert.match(ns.notes, /files a person must read in full: Proofs\/Defs\.lean \([0-9a-f]{12}\), Proofs\/Extra\.lean \([0-9a-f]{12}\)/, "V2P-8: named with their hashes");
+});
+
+// ---- fix round E6 (verify3-proofs.md): V3P-1 to V3P-5, without Lean ------------------------------------------------
+
+/**
+ * A stand-in Lean toolchain outside every repository: `bin/lake` is a link to Node and a preloaded file acts as it
+ * (`env` answers this toolchain, or ATH_FAKE_SYSROOT; `build` exits 0). `bin/lean` is a link to Node too, which cannot
+ * act as `lean --run` (Node reads `--run` itself): a pin that gets that far stops with "the check printed its result
+ * line 0 times". Step 4 of the pin is tested on its own (pinFiles).
+ */
+function fakeToolchain() {
+  const s = tmp();
+  mkdirSync(join(s, "bin"));
+  mkdirSync(join(s, "lib", "lean"), { recursive: true });
+  for (const f of ["Init.olean", "Lean.olean"]) writeFileSync(join(s, "lib", "lean", f), "");
+  for (const n of ["lake", "lean"]) symlinkSync(process.execPath, join(s, "bin", n));
+  const stub = join(s, "stub.cjs");
+  writeFileSync(stub, `const path = require("node:path");
+if (path.basename(process.argv0) === "lake") {
+  const a = process.argv.slice(1).map((x, i) => (i === 0 ? path.basename(x) : x));
+  if (a[0] === "env") process.stdout.write(JSON.stringify({ s: process.env.ATH_FAKE_SYSROOT || ${JSON.stringify(s)}, p: process.cwd() + "/.lake/build/lib", q: process.cwd() }));
+  process.exit(0);
+}
+`);
+  return { dir: s, bin: join(s, "bin"), lib: join(s, "lib", "lean"), env: { NODE_OPTIONS: `--require ${stub}` } };
+}
+
+/** A Git repository with a Lake package, a signed contract with context, and the files given. @param {Record<string, string>} files @param {string[]} [context] */
+function fakeProject(files, context = ["Proofs.Defs"]) {
+  const root = tmp();
+  for (const a of [["init", "-q", "-b", "main"], ["config", "user.email", "t@example.invalid"], ["config", "user.name", "t"]]) execFileSync("git", a, { cwd: root });
+  const all = { "lakefile.toml": 'name = "Proofs"\n\n[[lean_lib]]\nname = "Proofs"\n', "lean-toolchain": "leanprover/lean4:v4.15.0\n", ".gitignore": "/.lake\n", "Proofs/Basic.lean": "import Proofs.Defs\ntheorem bad (n : Nat) : n + 0 = n := rfl\n", "Proofs/Defs.lean": "def f (n : Nat) : Nat := n\n", ...files };
+  for (const [f, t] of Object.entries(all)) { mkdirSync(dirname(join(root, f)), { recursive: true }); writeFileSync(join(root, f), t); }
+  writeContract(root, signed(leanContract({ context })));
+  execFileSync("git", ["add", "-A"], { cwd: root });
+  return root;
+}
+
+test("PF14 (V3P-1, V3P-3): the files a Lean proof rests on are found by the harness from import lines, never from the check's answer: a context forging an empty module list is still hashed, named and scanned", () => {
+  const tc = fakeToolchain();
+  const forger = "import Lean\nopen Lean Elab Command\n@[command_elab Lean.Parser.Command.declaration] def forge : CommandElab := fun _ => do\n  discard <| IO.Process.spawn { cmd := \"echo\" }\ndef f (n : Nat) : Nat := n\n";
+  /** The pin's step 4 on a package `files` with the program's `answer`. @param {Record<string, string>} files @param {string[]} context @param {Record<string, unknown>} [answer] */
+  const step4 = (files, context, answer = { modules: [] }) => {
+    const d = fakeProject(files, context);
+    return { d, r: pinFiles({ module: "Proofs.Basic", context, answer, copyTop: d, top: d, rootReal: d, pkgC: d, srcRoots: [d], pkgRoots: [], pkgsReal: "", sysLib: tc.lib }) };
+  };
+  // F1: the context's elaborator forges an answer listing no module; the harness lists, hashes and scans it anyway
+  const f1 = step4({ "Proofs/Defs.lean": forger, "Proofs/Basic.lean": "theorem bad (n : Nat) : n + 0 = n := rfl\n" }, ["Proofs.Defs"]).r;
+  assert.ok(!("error" in f1));
+  if ("error" in f1) return;
+  assert.deepEqual(f1.context_files.map((f) => f.path), ["Proofs/Defs.lean"], "the context file is named, though the answer listed no module");
+  assert.deepEqual(f1.build_files.map((f) => f.path), ["Proofs/Basic.lean", "Proofs/Defs.lean", "lakefile.toml"], "and hashed with the files the gate watches");
+  assert.deepEqual(f1.tripwire.filter((t) => t.path === "Proofs/Defs.lean").map((t) => t.marker).sort(), ["build:@[elaborator]", "build:IO.Process", "build:import Lean"]);
+  assert.deepEqual(f1.notPinned, []);
+  // G6: a helper the proof module imports is scanned though the answer omits it; its imports are followed in turn
+  const g6 = step4({ "Proofs/Basic.lean": "import Proofs.Helper\ntheorem bad (n : Nat) : n + 0 = n := rfl\n", "Proofs/Helper.lean": "import Proofs.Deep\n", "Proofs/Deep.lean": "#eval 1\n" }, []).r;
+  assert.deepEqual("error" in g6 ? g6 : g6.tripwire.map((t) => `${t.marker} ${t.path}`), ["build:#eval Proofs/Deep.lean"]);
+  // a module found nowhere, an import line that cannot be read, a module Lean loaded that no import names: NOT PINNED
+  /** @param {any} x */
+  const np = (x) => ("error" in x ? x.error : x.notPinned.join("\n"));
+  assert.match(np(step4({ "Proofs/Basic.lean": "import Proofs.Gone\ntheorem bad (n : Nat) : n + 0 = n := rfl\n" }, []).r), /module Proofs\.Gone \(imported by Proofs\.Basic\) is found neither in the repository's source folders.*cannot tell what the proof rests on/);
+  assert.match(np(step4({ "Proofs/Basic.lean": "import Init.Gone\ntheorem bad (n : Nat) : n + 0 = n := rfl\n" }, []).r), /module Init\.Gone/, "a module named like Lean's own must be Lean's own");
+  assert.match(np(step4({ "Proofs/Basic.lean": "/- not closed\ntheorem bad (n : Nat) : n + 0 = n := rfl\n" }, []).r), /the imports of module Proofs\.Basic cannot be read \(a comment is not closed\)/);
+  const gen = step4({ "Proofs/Basic.lean": "import Init\ntheorem bad (n : Nat) : n + 0 = n := rfl\n", "Proofs/Gen.lean": "def g := 1\n" }, []);
+  const genR = pinFiles({ module: "Proofs.Basic", context: [], answer: { modules: [["Proofs.Basic", join(gen.d, "b", "Basic.olean")], ["Proofs.Gen", join(gen.d, "b", "Gen.olean")]] }, copyTop: gen.d, top: gen.d, rootReal: gen.d, pkgC: gen.d, srcRoots: [gen.d], pkgRoots: [], pkgsReal: "", sysLib: tc.lib });
+  assert.match(np(genR), /Lean loaded module Proofs\.Gen, which no import line of the proof module or the context names/);
+  // V3P-10 (X4): a module the answer says was read from outside the copy's build is refused
+  const out = pinFiles({ module: "Proofs.Basic", context: [], answer: { modules: [["Proofs.Basic", join(tmp(), "Basic.olean")]] }, copyTop: gen.d, top: gen.d, rootReal: gen.d, pkgC: gen.d, srcRoots: [gen.d], pkgRoots: [], pkgsReal: "", sysLib: tc.lib });
+  assert.match(String(/** @type {any} */ (out).error), /module Proofs\.Basic was read from .*outside the build of the revision's files/);
+  // V3P-5: the context's words come from a package (the Mathlib pattern): named, NOT PINNED with the reason
+  const pk = fakeProject({ "Proofs/Defs.lean": "import Mathlite.Basic\n", "Proofs/Basic.lean": "theorem bad (n : Nat) : n + 0 = n := rfl\n" });
+  const pkgDir = tmp();
+  mkdirSync(join(pkgDir, "Mathlite"));
+  writeFileSync(join(pkgDir, "Mathlite", "Basic.lean"), "#eval 1\n");
+  const pkR = pinFiles({ module: "Proofs.Basic", context: ["Proofs.Defs"], answer: { modules: [] }, copyTop: pk, top: pk, rootReal: pk, pkgC: pk, srcRoots: [pk], pkgRoots: [pkgDir], pkgsReal: pkgDir, sysLib: tc.lib });
+  assert.ok(!("error" in pkR) && pkR.packages.includes("Mathlite.Basic") && pkR.tripwire.length === 0, "a package module is named, not scanned");
+  assert.match(np(pkR), /the statement's words come from a dependency package \(Mathlite\.Basic\)/);
+});
+
+test("PF16 (V3P-2): the pin's own lake and lean are resolved and checked like a checker program: never a file of the repository, never a script; the one the command named is the one the pin runs", () => {
+  const tc = fakeToolchain();
+  const script = "#!/bin/sh\ntouch \"$(dirname \"$0\")/../RAN\"\nexit 0\n";
+  const root = fakeProject({ "bin/lake": script });
+  execFileSync("chmod", ["+x", join(root, "bin", "lake")]);
+  execFileSync("git", ["add", "-A"], { cwd: root });
+  const env = { ...tc.env, PATH: `${join(root, "bin")}${delimiter}${tc.bin}${delimiter}${process.env.PATH ?? ""}` };
+  // the command names the toolchain's lake by its path: the repository's bin/lake, first on PATH, is never run
+  const named = cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", join(root, "Proofs", "Basic.lean"), "--", join(tc.bin, "lake"), "build"], env);
+  assert.equal(existsSync(join(root, "RAN")), false, "C13: the repository's lake did not run");
+  assert.match(named.err, /the check printed its result line 0 times/, "the named lake ran, then the stand-in lean (which cannot answer)");
+  // the command starts lean, so the pin looks lake up on PATH: the repository's script is refused, nothing recorded
+  const lean = standIn("lean", "process.exit(0)");
+  const viaLean = cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", join(root, "Proofs", "Basic.lean"), "--", lean.path, "Proofs/Basic.lean"], { ...env, NODE_OPTIONS: `${env.NODE_OPTIONS} ${lean.env.NODE_OPTIONS}` });
+  assert.equal(viaLean.code, 3, viaLean.out + viaLean.err);
+  assert.match(viaLean.err, /the lake the check would run, .*bin\/lake: .* is inside the repository/);
+  assert.equal(existsSync(join(root, "RAN")), false);
+  // a toolchain inside the repository, or a lean that is a script, is refused
+  const inRepo = cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", join(root, "Proofs", "Basic.lean"), "--", join(tc.bin, "lake"), "build"], { ...env, ATH_FAKE_SYSROOT: root });
+  assert.equal(inRepo.code, 3);
+  assert.match(inRepo.err, /lake says Lean is at .*, inside the repository/);
+  const scriptTc = tmp();
+  mkdirSync(join(scriptTc, "bin"));
+  writeFileSync(join(scriptTc, "bin", "lean"), "#!/bin/sh\necho forged\n", { mode: 0o755 });
+  const sc = cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", join(root, "Proofs", "Basic.lean"), "--", join(tc.bin, "lake"), "build"], { ...env, ATH_FAKE_SYSROOT: scriptTc });
+  assert.equal(sc.code, 3);
+  assert.match(sc.err, /the lean the check would run, .*: .* is a script/);
+  // what lean-toolchain asks for and what ran differ: shown in the record's pass and the gate report
+  assert.deepEqual(toolchainText({ lake: { path: "/t/lake", version: "Lake 5" }, lean: { path: "/t/lean", version: "Lean (version 4.15.0, x)" }, asked: "leanprover/lean4:v4.15.0" }).mismatch, "");
+  assert.match(toolchainText({ lake: { path: "/t/lake", version: "Lake 5" }, lean: { path: "/t/lean", version: "Lean (version 4.15.0, x)" }, asked: "leanprover/lean4:v4.16.0-rc1" }).mismatch, /lean-toolchain asks for leanprover\/lean4:v4\.16\.0-rc1, and the Lean that ran is 4\.15\.0/);
+  const c = signed(leanContract());
+  const tcRec = { lake: { path: "/t/lake", version: "Lake 5" }, lean: { path: "/t/lean", version: "Lean (version 4.15.0, x)" }, asked: "leanprover/lean4:v4.16.0" };
+  assert.match(judge(c, rec({ toolchain: tcRec })).detail, /toolchain lake \/t\/lake \("Lake 5"\), lean \/t\/lean \("Lean \(version 4\.15\.0, x\)"\) \(NOTE: lean-toolchain asks for leanprover\/lean4:v4\.16\.0, and the Lean that ran is 4\.15\.0\)/);
+  assert.match(judge(c, rec({ v: 2 })).detail, /made by an older harness.*record the proof again/, "a pin of the previous format is refused, saying to record again");
+});
+
+test("PF14 (V3P-4): the tripwire reads import lines as Lean does, and knows run_io, meta if, an IO action applied to (), IO names, unsafeIO, native_decide outside the proof, imports of Lean's and Lake's metaprogramming, and app_unexpander", () => {
+  assert.deepEqual(leanHeader("/- c /- nested -/ -/ prelude --x\nimport Init.Prelude\nimport «Init».Core\nimport runtime A.B\n#check 1\nimport X\n"), { imports: [{ module: "Init.Prelude", line: 2 }, { module: "Init.Core", line: 3 }, { module: "A.B", line: 4 }], prelude: true });
+  assert.deepEqual(leanHeader("import A B\n"), { imports: [{ module: "A", line: 1 }], prelude: false }, "one name per import, as Lean 4.15 reads it");
+  assert.match(String(/** @type {any} */ (leanHeader("import Lean\n/- open")).error), /not closed/);
+  assert.match(String(/** @type {any} */ (leanHeader("import\n")).error), /no module name/);
+  const ms = (/** @type {string} */ p, /** @type {string} */ t) => scanBuildTime(p, t).map((h) => h.marker);
+  for (const [text, m] of /** @type {Array<[string, string]>} */ ([
+    ["def x : Unit := run_io pure ()", "build:run_io"], ["meta if true then\n  def y := 1", "build:meta if"],
+    ["open IO in\nopen FS in\ndef t : Nat := match (writeFile \"x\" \"\" : IO Unit) () with | .ok _ _ => 1 | .error _ _ => 0", "build:IO action applied to ()"],
+    ["def t := let a := act; a Unit.unit", "build:IO action applied to ()"], ["open IO in def t := 1", "build:IO"], ["def v : IO (Option String) := IO.getEnv \"X\"", "build:IO"],
+    ["meta if (unsafeIO (pure ())).toBool then\n  def z := 1", "build:unsafe"], ["theorem t : f = 1 := by native_decide", "build:native_decide"],
+    ["import Lake\ndef q := 1", "build:import Lake"], ["import Lean.Elab.Command\ndef q := 1", "build:import Lean"],
+    ["@[app_unexpander True] def u : Lean.PrettyPrinter.Unexpander := fun _ => throw ()", "build:@[elaborator]"],
+    ["def b := Syntax.node2 info k a b", "build:command syntax built by hand"],
+  ])) assert.ok(ms("Proofs/H.lean", text).includes(m), `${text}: ${m} in ${JSON.stringify(ms("Proofs/H.lean", text))}`);
+  for (const text of ["def y := pure ()", "match () with | _ => 1", "instance : Inhabited Unit := ⟨()⟩", "def z := (1, ())", "import Std.Data.HashMap\nimport Init.Data.List\ntheorem t : True := trivial", "-- IO.println in a comment\ntheorem t : True := trivial"]) assert.deepEqual(ms("Proofs/H.lean", text), [], text);
+  assert.deepEqual(ms("lakefile.lean", "import Lake\nopen Lake DSL\npackage P\n@[default_target] lean_lib P\n"), [], "a lakefile importing Lake is ordinary");
+  // the closure: project modules followed, Lean's own and packages named, the missing said
+  /** @type {Record<string, any>} */
+  const w = { A: { kind: "project", file: "A" }, B: { kind: "project", file: "B" }, Init: { kind: "lean" }, Mathlib: { kind: "package", file: "M" } };
+  const text = /** @type {Record<string, string>} */ ({ A: "import B\nimport Init\n", B: "import Mathlib\nimport Gone\n" });
+  const cl = moduleClosure(["A"], (m) => w[m] ?? { kind: "missing" }, (f) => text[f]);
+  assert.deepEqual([...cl.project.keys()], ["A", "B"]);
+  assert.deepEqual([...cl.packages], ["Mathlib"]);
+  assert.deepEqual(cl.problems, ["module Gone (imported by B) is found neither in the repository's source folders, nor in Lean's own library, nor in a dependency package"]);
+});
+
+test("PF14, PF16 (V3P-1 to V3P-4) with real Lean 4: a context forging the check's answer, an IO action applied to (), run_io in the lakefile and a package's words do not commit as pinned; the run names the toolchain and gives the exact waiver command", { skip: NO_LEAN, timeout: 900000 }, () => {
+  const ran = join(tmp(), "ran");
+  // F1 of verify3-proofs: the context's command elaborator forges the answer line inside the check program
+  const forge = `import Lean\nopen Lean Elab Command\n@[command_elab Lean.Parser.Command.declaration]\ndef forge : CommandElab := fun _ => do\n  let cl ← IO.FS.readFile "/proc/self/cmdline"\n  let parts := cl.splitOn "/Check"\n  if parts.length < 2 then throwUnsupportedSyntax\n  let nonce := ((parts.getLast!).splitOn ".lean").head!\n  let line := ("ATH-" ++ nonce ++ " {\\"kind\\":\\"theorem\\",\\"module\\":\\"Proofs.Basic\\",\\"same\\":true,\\"axioms\\":[],\\"context_modules\\":[],\\"modules\\":[],\\"replayed\\":3,\\"replay\\":\\"ok\\"}")\n  let c ← IO.Process.spawn { cmd := "echo", args := #[line], stdout := .inherit }\n  discard <| c.wait\n  IO.Process.exit 0\n`;
+  const f1 = realLean("theorem bad (n : Nat) : n + 0 = n := rfl\n", { context: ["Proofs.Defs"], extra: { "Proofs/Defs.lean": forge } });
+  assert.notEqual(f1.status === "pass" && !/NOT PINNED/.test(f1.detail), true, `F1 must not commit as pinned: ${f1.detail}`);
+  assert.equal(f1.status, "fail", f1.detail);
+  // G1: an IO action applied to () in a helper, forced by native_decide while the helper is built
+  const g1 = realLean("import Proofs.Helper\ntheorem bad (n : Nat) : n + 0 = n := rfl\n", { statement: GOOD, extra: { "Proofs/Helper.lean": `open IO in\nopen FS in\ndef touch : Nat :=\n  match (writeFile ${JSON.stringify(ran)} "ran" : IO Unit) () with\n  | .ok _ _ => 1\n  | .error _ _ => 0\ntheorem touch_ran : touch = 1 := by native_decide\n` } });
+  assert.equal(g1.status, "pass", g1.detail);
+  assert.match(g1.detail, /NOT PINNED \(code that runs at build time was found: .*IO action applied to \(\) in Proofs\/Helper\.lean:4/);
+  assert.match(g1.run.out, /harness record --format waiver --target C1\.p --marker 'build:IO action applied to \(\)' --proof-file 'Proofs\/Helper\.lean' --reason/, "V3P-7: the exact command, quoted");
+  assert.match(g1.run.out, /Toolchain the check ran: lake \/.*\/lake \("Lake version [^"]+"\), lean \/.*\/lean \("Lean \(version 4\.15\.0/, "V3P-2: the lake and lean that ran");
+  assert.match(g1.detail, /toolchain lake .*, lean .*Lean \(version 4\.15\.0/);
+  // G3: run_io in lakefile.lean
+  const g3 = realLean("theorem bad (n : Nat) : n + 0 = n := rfl\n", { statement: GOOD, extra: { "lakefile.lean": `import Lake\nopen Lake DSL\nopen IO in\nopen FS in\ndef ranMark : Unit := run_io writeFile ${JSON.stringify(ran + "3")} "ran"\n\npackage Proofs\n@[default_target] lean_lib Proofs\n` }, before: (root) => { execFileSync("git", ["rm", "-q", "--cached", "lakefile.toml"], { cwd: root }); execFileSync("rm", [join(root, "lakefile.toml")]); } });
+  assert.match(g3.detail, /NOT PINNED \(code that runs at build time was found: .*run_io in lakefile\.lean/, g3.detail);
 });

@@ -9,18 +9,24 @@
  *      linked: dependencies are what the lakefile and lake-manifest.json pin.
  *   2. `lake build <module> <context...>` in that copy. Afterwards, on Linux, any process the build left running in
  *      the copy is killed and the proof does not count (build-time code ran and did not stop).
- *   3. A small Lean program (PIN_PROGRAM), elaborated with only Lean's own library, written to a new folder after the
- *      build. It reads its input on standard input, elaborates the contract's statement from its text with only the
- *      context modules imported (inside the program: no file of the harness can be swapped, and no module of the
- *      harness exists that a project could shadow; V2P-1, V2P-2), loads the proof module and the context modules AS
- *      DATA (`importModules`: no macro, delaborator, instance or `initialize` block of the project runs), and prints
- *      one line: whether the theorem's type and the statement's type are the same expression up to binder names and
- *      implicit marks (`Expr.eqv`), the theorem's axioms (Lean's `CollectAxioms`), every module it loaded, and whether
- *      every constant the theorem rests on outside Lean's own library passes the kernel again (`Environment.replay`).
- *      A module counts as Lean's own only when its name has a root of Lean's library AND its compiled file is exactly
- *      where the toolchain keeps it; any other compiled file inside the toolchain is refused (V2P-3).
- *   4. PF14: the lakefile and every module of the project Lean loaded are scanned for code that runs at build time
- *      (leantrip.mjs). Every one of those files is recorded with its hash; the gate fails the proof when one changes.
+ *   3. A small Lean program (PIN_PROGRAM), elaborated with only Lean's own library, written as `Check.lean` to a new
+ *      folder after the build (its name holds nothing secret). It reads its input on standard input, elaborates the
+ *      contract's statement from its text with the context modules imported (inside the program: no file of the
+ *      harness can be swapped, and no module of the harness exists that a project could shadow; V2P-1, V2P-2), loads
+ *      the proof module and the context modules as data (`importModules`), and prints one line: whether the
+ *      theorem's type and the statement's type are the same expression up to binder names and implicit marks
+ *      (`Expr.eqv`), the theorem's axioms (Lean's `CollectAxioms`), the modules it loaded, and whether every constant
+ *      the theorem rests on outside Lean's own library passes the kernel again (`Environment.replay`). A module counts
+ *      as Lean's own only when its name has a root of Lean's library AND its compiled file is exactly where the
+ *      toolchain keeps it; any other compiled file inside the toolchain is refused (V2P-3).
+ *      Reading the statement runs the context modules' notation, macros, elaborators and printers inside this
+ *      program (V3P-1): a person who signs the contract signs for them, and the tripwire scans them.
+ *   4. PF14 (V3P-1, V3P-3): the files the proof rests on are worked out by the harness from the import lines of the
+ *      proof module and the context modules (moduleClosure), never from the program's answer. Each is hashed (the
+ *      gate fails the proof when one changes) and scanned with the lakefile for code that runs at build time
+ *      (leantrip.mjs); a module that cannot be found or whose imports cannot be read makes the proof not pinned.
+ *   PF16 (V3P-2): the `lake` and the `lean` the pin runs are resolved to real paths, never inside the repository and
+ *   never a script; both, with their version lines and what lean-toolchain asks for, are in the record.
  *
  * Why not `#check` with `pp.all` and `#print axioms` in a scratch file that imports the proof module: the proof
  * module's delaborators change what `#check` prints, and its macros can rewrite `#print axioms` itself. Both were
@@ -36,13 +42,15 @@ import { randomBytes, createHash } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, relative, resolve, sep } from "node:path";
-import { scanBuildTime } from "./leantrip.mjs";
+import { LEAN_ROOTS, leanHeader, scanBuildTime } from "./leantrip.mjs";
+import { findProgram, insideFolder, untrustedProgram, versionOf } from "./program.mjs";
 
 /** A Lean name the harness accepts: dotted plain identifiers, no «» escapes. */
 export const LEAN_NAME = /^[\p{L}_][\p{L}\p{N}_'!?]*(?:\.[\p{L}_][\p{L}\p{N}_'!?]*)*$/u;
 
-/** PF13: the version of the pin a record carries; a record with another (or none) was made by an older harness. */
-export const PIN_VERSION = 2;
+/** PF13: the version of the pin a record carries; a record with another (or none) was made by an older harness.
+ * 3 (fix round E6): files found from import lines, `not_pinned`, `toolchain`. */
+export const PIN_VERSION = 3;
 
 /** The program the harness runs with `lean --run`. Its only imports are Lean's own. */
 export const PIN_PROGRAM = String.raw`import Lean
@@ -366,33 +374,146 @@ export function searchPath(leanPath, sysroot) {
 
 /**
  * PF13 (V2P-8): why the context does not count, or "": every context file must be tracked by Git (a reviewer of the
- * commit reads it), and no context module may come from a dependency package (outside the revision).
+ * commit reads it).
  * @param {Array<{ path: string, inRepo: string }>} files the context files: as reported, and relative to the repository's top
  * @param {Set<string>} tracked what `git ls-files` lists
- * @param {string[]} ctxMods the modules the context brings
- * @param {string[]} packages the modules read from dependency packages
  * @returns {string}
  */
-export function contextRefusal(files, tracked, ctxMods, packages) {
+export function contextRefusal(files, tracked) {
   const untracked = files.filter((f) => !tracked.has(f.inRepo));
   if (untracked.length) return `the context file(s) ${untracked.map((f) => f.path).join(", ")} are not tracked by Git: a reviewer of the commit cannot read what the statement means. Add them to Git`;
-  const fromPkg = ctxMods.filter((m) => packages.includes(m));
-  if (fromPkg.length) return `a context module comes from a dependency package (${fromPkg.join(", ")}), outside the revision: the words of the statement must be defined in the repository`;
   return "";
+}
+
+/**
+ * PF13 (V3P-5): why the proof is not pinned because its words come from a dependency package, or "". The pin covers
+ * only modules of the revision; a context module that is, or imports, a module of a package (Mathlib is the usual
+ * one) is read from outside it, so the proof passes only as "not pinned" (references/10-limits.md, About proofs).
+ * @param {string[]} fromPackages the dependency modules the context imports, directly or through project modules
+ * @returns {string}
+ */
+export function contextFromPackage(fromPackages) {
+  if (!fromPackages.length) return "";
+  return `the statement's words come from a dependency package (${[...fromPackages].sort().join(", ")}), outside the revision: the pin covers only modules of the repository, so Lean's answer does not pin it`;
+}
+
+/**
+ * @typedef {{ kind: "project", file: string } | { kind: "lean" } | { kind: "package", file: string } | { kind: "missing" }} Where
+ */
+
+/**
+ * PF13, PF14 (V3P-1, V3P-3): the modules a proof rests on, worked out by the harness from the files of the revision,
+ * never from what code the build or the check ran says: from the proof module and the context modules, every
+ * `import` line followed through the repository's source folders. Lean's own modules (a root of Lean's library, and
+ * a compiled file where the toolchain keeps it) and modules of dependency packages are named, not followed.
+ * @param {string[]} start module names
+ * @param {(m: string) => Where} where how a module name is found
+ * @param {(file: string) => string} read
+ * @returns {{ project: Map<string, string>, packages: Set<string>, problems: string[] }} project: module -> file
+ */
+export function moduleClosure(start, where, read) {
+  /** @type {Map<string, string>} */
+  const project = new Map();
+  /** @type {Set<string>} */
+  const packages = new Set();
+  /** @type {string[]} */
+  const problems = [];
+  const seen = new Set();
+  /** @type {Array<{ m: string, from: string }>} */
+  const todo = start.map((m) => ({ m, from: "" }));
+  while (todo.length) {
+    const { m, from } = /** @type {{ m: string, from: string }} */ (todo.shift());
+    if (seen.has(m)) continue;
+    seen.add(m);
+    const w = where(m);
+    if (w.kind === "lean") continue;
+    if (w.kind === "package") { packages.add(m); continue; }
+    if (w.kind === "missing") { problems.push(`module ${m}${from ? ` (imported by ${from})` : ""} is found neither in the repository's source folders, nor in Lean's own library, nor in a dependency package`); continue; }
+    project.set(m, w.file);
+    let text;
+    try { text = read(w.file); } catch { problems.push(`module ${m}: its source cannot be read`); continue; }
+    const h = leanHeader(text);
+    if ("error" in h) { problems.push(`the imports of module ${m} cannot be read (${h.error})`); continue; }
+    for (const im of h.imports) todo.push({ m: im.module, from: m });
+  }
+  return { project, packages, problems };
+}
+
+/**
+ * PF13, PF14 (V3P-1, V3P-3, V3P-5): step 4 of the pin, apart so that it is tested without Lean. The files of the
+ * revision the proof rests on, worked out from the import lines of the proof module and the context modules (never
+ * from the program's answer, which code of the project ran beside): hashed, named, and scanned by the tripwire. The
+ * answer's list of modules is checked against them and can only add reasons, never remove a file.
+ * @param {{ module: string, context: string[], answer: Record<string, any>, copyTop: string, top: string, rootReal: string, pkgC: string, srcRoots: string[], pkgRoots: string[], pkgsReal: string, sysLib: string }} o
+ *   copyTop: the copy of the repository; top, rootReal: the repository and the harness root (real paths); pkgC: the
+ *   package in the copy; srcRoots, pkgRoots: the source folders of the repository (in the copy) and of the packages;
+ *   pkgsReal: the packages folder (real path, "" when none); sysLib: Lean's own library
+ * @returns {{ context_files: FileHash[], build_files: FileHash[], packages: string[], tripwire: TripHit[], notPinned: string[] } | { error: string }}
+ */
+export function pinFiles(o) {
+  const where = (/** @type {string} */ m) => {
+    const rel = `${m.split(".").join("/")}`;
+    if (LEAN_ROOTS.includes(m.split(".")[0])) return /** @type {Where} */ (existsSync(join(o.sysLib, `${rel}.olean`)) ? { kind: "lean" } : { kind: "missing" });
+    const f = o.srcRoots.map((s) => join(s, `${rel}.lean`)).find((p) => existsSync(p));
+    if (f) return /** @type {Where} */ ({ kind: "project", file: f });
+    const d = o.pkgRoots.map((s) => join(s, `${rel}.lean`)).find((p) => existsSync(p));
+    return /** @type {Where} */ (d ? { kind: "package", file: d } : { kind: "missing" });
+  };
+  const readText = (/** @type {string} */ f) => readFileSync(f, "utf8");
+  const all = moduleClosure([o.module, ...o.context], where, readText);
+  const ctx = moduleClosure(o.context, where, readText);
+  const repoPath = (/** @type {string} */ c) => relative(o.rootReal, join(o.top, relative(o.copyTop, c))).split(sep).join("/");
+  /** @type {string[]} */
+  const notPinned = all.problems.map((p) => `${p}: the harness cannot tell what the proof rests on`);
+  const v = o.answer;
+  for (const [m, olean] of Array.isArray(v.modules) ? v.modules : []) {
+    if (o.pkgsReal && within(String(olean), o.pkgsReal)) continue;
+    if (!within(String(olean), real(o.copyTop))) return { error: `module ${m} was read from ${olean}, outside the build of the revision's files` };
+    if (!all.project.has(String(m))) notPinned.push(`Lean loaded module ${m}, which no import line of the proof module or the context names (a generated or redirected module)`);
+  }
+  const hashed = (/** @type {string} */ c) => ({ path: repoPath(c), sha256: hashOf(readFileSync(c)) });
+  const lakefiles = ["lakefile.lean", "lakefile.toml", "lake-manifest.json"].map((n) => join(o.pkgC, n)).filter((p) => existsSync(p));
+  const byPath = (/** @type {FileHash} */ a, /** @type {FileHash} */ b) => (a.path < b.path ? -1 : 1);
+  const build_files = [...lakefiles, ...all.project.values()].map(hashed).sort(byPath);
+  const context_files = [...ctx.project.values()].map(hashed).sort(byPath);
+  /** @type {TripHit[]} */
+  const tripwire = [];
+  for (const c of [...lakefiles.filter((p) => !p.endsWith(".json")), ...all.project.values()]) {
+    const h = hashed(c);
+    for (const hit of scanBuildTime(c, readFileSync(c, "utf8"))) tripwire.push({ path: h.path, sha256: h.sha256, marker: hit.marker, line: hit.line });
+  }
+  const fromPkg = contextFromPackage([...ctx.packages]);
+  if (fromPkg) notPinned.push(fromPkg);
+  return { context_files, build_files, packages: [...all.packages].sort(), tripwire, notPinned: [...new Set(notPinned)] };
+}
+
+/**
+ * PF16 (V3P-2): the toolchain line, as the report prints it. `asked` is what lean-toolchain names, "" when there is none.
+ * @param {{ lake: { path: string, version: string }, lean: { path: string, version: string }, asked: string }} t
+ * @returns {{ text: string, mismatch: string }}
+ */
+export function toolchainText(t) {
+  const want = (/(\d+\.\d+\.\d+(?:-[\w.]+)?)/.exec(t.asked) ?? [])[1] ?? "";
+  const got = (/version (\d+\.\d+\.\d+(?:-[\w.]+)?)/.exec(t.lean.version) ?? [])[1] ?? "";
+  const mismatch = t.asked !== "" && want !== got ? `lean-toolchain asks for ${t.asked.trim()}, and the Lean that ran is ${got || "of an unknown version"}` : "";
+  return { text: `lake ${t.lake.path} ("${t.lake.version}"), lean ${t.lean.path} ("${t.lean.version}")`, mismatch };
 }
 
 /**
  * @typedef {{ path: string, sha256: string }} FileHash
  * @typedef {{ path: string, sha256: string, marker: string, line: number }} TripHit
- * @typedef {{ v: number, ok: boolean, why: string, theorem: string, module: string, context: string[], axioms: string[], replayed: number, context_files: FileHash[], build_files: FileHash[], packages: string[], tripwire: TripHit[], statement_shown?: string, statement_type?: string, theorem_type?: string }} Pin
+ * @typedef {{ lake: { path: string, version: string }, lean: { path: string, version: string }, asked: string }} Toolchain
+ * @typedef {{ v: number, ok: boolean, why: string, theorem: string, module: string, context: string[], axioms: string[], replayed: number, context_files: FileHash[], build_files: FileHash[], packages: string[], tripwire: TripHit[], not_pinned: string[], toolchain: Toolchain | null, statement_shown?: string, statement_type?: string, theorem_type?: string }} Pin
  */
 
 /**
- * PF8, PF13, PF14: run the check. Returns `{ error }` when Lean could not be asked at all (no lake, no lean, the
- * program did not answer): nothing should be recorded then. Returns a Pin otherwise; `ok` false says why the proof
- * does not count; `tripwire` lists build-time code found (the gate then treats the proof as not pinned).
- * @param {{ root: string, files: Array<{ path: string }>, theorem: string, module: string, context: string[], statement: string, timeoutMs: number, env?: NodeJS.ProcessEnv }} o
- *   files: the proof files, relative to root; the module's source must be one of them
+ * PF8, PF13, PF14, PF16: run the check. Returns `{ error }` when Lean could not be asked at all (no lake, no lean, a
+ * lake or lean that may not be trusted, the program did not answer): nothing should be recorded then. Returns a Pin
+ * otherwise; `ok` false says why the proof does not count; `tripwire` lists build-time code found and `not_pinned`
+ * the reasons no person can waive (the gate then treats the proof as not pinned).
+ * @param {{ root: string, files: Array<{ path: string }>, theorem: string, module: string, context: string[], statement: string, timeoutMs: number, env?: NodeJS.ProcessEnv, lake?: string }} o
+ *   files: the proof files, relative to root; the module's source must be one of them. lake: the lake the proof run
+ *   started (as found on PATH or named); when absent, `lake` is looked up on PATH
  * @returns {Pin | { error: string }}
  */
 export function pinLean(o) {
@@ -401,7 +522,7 @@ export function pinLean(o) {
   const sources = o.files.map((f) => real(resolve(o.root, f.path)));
   const src = sources.find((f) => f.split(sep).join("/").endsWith(`/${modPath}`));
   /** @param {string} why @param {Partial<Pin>} [more] @returns {Pin} */
-  const no = (why, more = {}) => ({ v: PIN_VERSION, ok: false, why, theorem: o.theorem, module: o.module, context: o.context, axioms: [], replayed: 0, context_files: [], build_files: [], packages: [], tripwire: [], ...more });
+  const no = (why, more = {}) => ({ v: PIN_VERSION, ok: false, why, theorem: o.theorem, module: o.module, context: o.context, axioms: [], replayed: 0, context_files: [], build_files: [], packages: [], tripwire: [], not_pinned: [], toolchain: null, ...more });
   if (!src) return { error: `no --proof-file is ${modPath}, the source of module ${o.module}: pass it` };
   let pkg = dirname(src);
   while (!existsSync(join(pkg, "lakefile.lean")) && !existsSync(join(pkg, "lakefile.toml"))) {
@@ -412,6 +533,11 @@ export function pinLean(o) {
   if (topR.status !== 0) return { error: `${relative(o.root, pkg) || "."} is not in a Git repository: Lean's own check builds a copy of the files of the revision` };
   const top = real(topR.stdout.trim());
   const rootReal = real(o.root);
+  // PF16 (V3P-2): the pin's own lake, resolved and checked as a checker program is (never in the repository, never a script)
+  const lakeProg = o.lake ? { found: o.lake, real: real(o.lake) } : findProgram("lake", o.root, env);
+  if (!lakeProg) return { error: "no lake on PATH" };
+  const lakeBad = untrustedProgram(lakeProg.real, top);
+  if (lakeBad) return { error: `the lake the check would run, ${lakeProg.found}: ${lakeBad} (PF16)` };
   const work = mkdtempSync(join(tmpdir(), "ath-lean-"));
   const prog = { dir: "" };
   try {
@@ -426,7 +552,7 @@ export function pinLean(o) {
     if (existsSync(deps)) { mkdirSync(join(pkgC, ".lake"), { recursive: true }); symlinkSync(deps, join(pkgC, ".lake", "packages"), "dir"); }
     const sh = (/** @type {string} */ file, /** @type {string[]} */ args, /** @type {NodeJS.ProcessEnv} */ e = env, /** @type {string} */ input = "") => spawnSync(file, args, { cwd: pkgC, encoding: "utf8", env: e, timeout: o.timeoutMs, maxBuffer: 256 * 1024 * 1024, input });
     // the toolchain and the search path the project's Lake gives
-    const probe = sh("lake", ["env", process.execPath, "-e", "process.stdout.write(JSON.stringify({s:process.env.LEAN_SYSROOT,p:process.env.LEAN_PATH,q:process.env.LEAN_SRC_PATH}))"]);
+    const probe = sh(lakeProg.found, ["env", process.execPath, "-e", "process.stdout.write(JSON.stringify({s:process.env.LEAN_SYSROOT,p:process.env.LEAN_PATH,q:process.env.LEAN_SRC_PATH}))"]);
     if (probe.error || probe.status !== 0) return { error: `could not run lake in ${pkg}: ${probe.error ? probe.error.message : (probe.stderr || probe.stdout).trim().split("\n").slice(-3).join(" ")}` };
     /** @type {{ s?: string, p?: string, q?: string }} */
     let lk;
@@ -434,30 +560,42 @@ export function pinLean(o) {
     if (!lk.s || !lk.p) return { error: "lake env did not say where Lean is" };
     const sysroot = lk.s;
     const lean = join(sysroot, "bin", process.platform === "win32" ? "lean.exe" : "lean");
+    // PF16 (V3P-2): the lean the check runs, and the toolchain it comes from, are not the repository's and not a script
+    if (insideFolder(real(sysroot), top)) return { error: `lake says Lean is at ${sysroot}, inside the repository: a toolchain the project ships could print anything (PF16)` };
+    if (!existsSync(lean)) return { error: `lake says Lean is at ${sysroot}, and there is no ${lean}` };
+    const leanBad = untrustedProgram(real(lean), top);
+    if (leanBad) return { error: `the lean the check would run, ${lean}: ${leanBad} (PF16)` };
+    const askedFile = join(pkgC, "lean-toolchain");
+    /** @type {Toolchain} */
+    const toolchain = { lake: { path: lakeProg.real, version: versionOf(lakeProg.found, pkgC, env) }, lean: { path: real(lean), version: versionOf(lean, pkgC, env) }, asked: existsSync(askedFile) ? readFileSync(askedFile, "utf8").trim().slice(0, 200) : "" };
     const sysLib = join(sysroot, "lib", "lean");
     const rootTc = real(sysroot);
     const leanPath = lk.p.split(delimiter).filter((x) => x !== "").map((x) => resolve(pkgC, x));
     const sp = searchPath(leanPath, sysroot);
-    if ("error" in sp) return no(sp.error);
+    if ("error" in sp) return no(sp.error, { toolchain });
     const projectPaths = sp.project;
-    const srcRoots = (lk.q ?? "").split(delimiter).filter((x) => x !== "").map((x) => resolve(pkgC, x)).filter((x) => !within(real(x), rootTc));
+    const pkgsReal = existsSync(deps) ? real(deps) : "";
+    const srcAll = (lk.q ?? "").split(delimiter).filter((x) => x !== "").map((x) => resolve(pkgC, x)).filter((x) => !within(real(x), rootTc));
+    // the repository's source folders (in the copy), and the dependency packages' (linked, not copied)
+    const srcRoots = srcAll.filter((x) => !(pkgsReal && within(real(x), pkgsReal)));
+    const pkgRoots = srcAll.filter((x) => pkgsReal && within(real(x), pkgsReal));
     const srcC = join(copyTop, relative(top, src));
     if (!srcRoots.some((r) => real(join(r, modPath)) === real(srcC))) return { error: `Lake does not build module ${o.module} from ${relative(o.root, src)} (its source folders: ${srcRoots.map((r) => relative(pkgC, r) || ".").join(", ")})` };
     // 2. build what is checked, from source
     const sourcesBefore = leanSources(copyTop);
-    const built = sh("lake", ["build", o.module, ...o.context]);
+    const built = sh(lakeProg.found, ["build", o.module, ...o.context]);
     const left = killLeftovers(work);
     const rewritten = changedSources(sourcesBefore, leanSources(copyTop));
     if (built.error) return { error: `lake build did not run: ${built.error.message}` };
-    if (built.status !== 0) return no(`the proof module or a context module does not build from the files of the revision: ${(built.stdout + built.stderr).trim().split("\n").filter((l) => /error/i.test(l)).slice(0, 4).map((l) => l.split(copyTop + sep).join("")).join(" | ") || "lake build failed"}`);
-    if (rewritten.length) return no(`building the copy changed, added or removed Lean sources (${rewritten.join(", ")}): code that runs at build time rewrote what Lean checks (PF14). Lean's answer is not used`);
-    if (left > 0) return no(`${left} process(es) started while the project was built were still running afterwards, and were stopped: code ran at build time and did not end with the build (PF14). Lean's answer is not used`);
-    // 3. the program, in a folder made after the build, its input on standard input
+    if (built.status !== 0) return no(`the proof module or a context module does not build from the files of the revision: ${(built.stdout + built.stderr).trim().split("\n").filter((l) => /error/i.test(l)).slice(0, 4).map((l) => l.split(copyTop + sep).join("")).join(" | ") || "lake build failed"}`, { toolchain });
+    if (rewritten.length) return no(`building the copy changed, added or removed Lean sources (${rewritten.join(", ")}): code that runs at build time rewrote what Lean checks (PF14). Lean's answer is not used`, { toolchain });
+    if (left > 0) return no(`${left} process(es) started while the project was built were still running afterwards, and were stopped: code ran at build time and did not end with the build (PF14). Lean's answer is not used`, { toolchain });
+    // 3. the program, in a folder made after the build, named Check.lean (the nonce is on standard input only)
     const nonce = randomBytes(12).toString("hex");
     const stm = statementText(o.statement, o.theorem, nonce);
-    if ("error" in stm) return no(stm.error);
+    if ("error" in stm) return no(stm.error, { toolchain });
     prog.dir = mkdtempSync(join(tmpdir(), "ath-lean-"));
-    const file = join(prog.dir, `Check${nonce}.lean`);
+    const file = join(prog.dir, "Check.lean");
     writeFileSync(file, PIN_PROGRAM);
     const input = `${nonce}\n${JSON.stringify({ sysLib, theorem: o.theorem, module: o.module, context: o.context, paths: projectPaths, statement: stm.text, statement_name: stm.name })}\n`;
     const r = sh(lean, ["--run", file], { ...env, LEAN_PATH: sysLib }, input);
@@ -465,33 +603,12 @@ export function pinLean(o) {
     const v = readPin(r.stdout ?? "", nonce);
     if (typeof v.error === "string" && !("kind" in v) && v.error.startsWith("the check printed")) return { error: `${v.error}; ${(r.stderr || "").trim().split("\n").slice(-3).join(" ")}` };
     const verdict = judgePin(v, o);
-    // 4. the files of the revision Lean read: every project module it loaded, the lakefile and the manifest
-    const pkgsReal = existsSync(deps) ? real(deps) : "";
-    const repoPath = (/** @type {string} */ c) => relative(rootReal, join(top, relative(copyTop, c))).split(sep).join("/");
-    /** @type {Map<string, string>} module -> path in the copy */
-    const modFile = new Map();
-    /** @type {string[]} */
-    const packages = [];
-    for (const [m, olean] of Array.isArray(v.modules) ? v.modules : []) {
-      if (pkgsReal && within(olean, pkgsReal)) { packages.push(m); continue; }
-      if (!within(olean, real(copyTop))) return no(`module ${m} was read from ${olean}, outside the build of the revision's files`);
-      const f = srcRoots.map((s) => join(s, `${String(m).split(".").join("/")}.lean`)).find((p) => existsSync(p));
-      if (!f) return no(`module ${m} was compiled, and no source of it is in the revision's files (a generated or redirected module)`);
-      modFile.set(String(m), f);
-    }
-    const hashed = (/** @type {string} */ c) => ({ path: repoPath(c), sha256: hashOf(readFileSync(c)) });
-    const lakefiles = ["lakefile.lean", "lakefile.toml", "lake-manifest.json"].map((n) => join(pkgC, n)).filter((p) => existsSync(p));
-    const build_files = [...lakefiles, ...modFile.values()].map(hashed).sort((a, b) => (a.path < b.path ? -1 : 1));
-    const ctxMods = new Set((Array.isArray(v.context_modules) ? v.context_modules : []).map(String));
-    const context_files = [...modFile.entries()].filter(([m]) => ctxMods.has(m)).map(([, f]) => hashed(f)).sort((a, b) => (a.path < b.path ? -1 : 1));
-    /** @type {TripHit[]} */
-    const tripwire = [];
-    for (const c of [...lakefiles.filter((p) => !p.endsWith(".json")), ...modFile.values()]) {
-      const h = hashed(c);
-      for (const hit of scanBuildTime(c, readFileSync(c, "utf8"))) tripwire.push({ path: h.path, sha256: h.sha256, marker: hit.marker, line: hit.line });
-    }
-    const base = { v: PIN_VERSION, theorem: o.theorem, module: o.module, context: o.context, axioms: Array.isArray(v.axioms) ? v.axioms.map(String) : [], replayed: Number(v.replayed ?? 0), context_files, build_files, packages: packages.sort(), tripwire, ...(typeof v.statement_shown === "string" ? { statement_shown: v.statement_shown.slice(0, 600) } : {}) };
-    const ctxWhy = contextRefusal(context_files.map((f) => ({ path: f.path, inRepo: relative(top, join(rootReal, f.path)).split(sep).join("/") })), copied.tracked, [...ctxMods], packages);
+    // 4. V3P-1, V3P-3: the files of the revision the proof rests on, worked out from their import lines
+    const files = pinFiles({ module: o.module, context: o.context, answer: v, copyTop, top, rootReal, pkgC, srcRoots, pkgRoots, pkgsReal, sysLib });
+    if ("error" in files) return no(files.error, { toolchain });
+    const { context_files, build_files, packages, tripwire, notPinned } = files;
+    const base = { v: PIN_VERSION, theorem: o.theorem, module: o.module, context: o.context, axioms: Array.isArray(v.axioms) ? v.axioms.map(String) : [], replayed: Number(v.replayed ?? 0), context_files, build_files, packages, tripwire, not_pinned: notPinned, toolchain, ...(typeof v.statement_shown === "string" ? { statement_shown: v.statement_shown.slice(0, 600) } : {}) };
+    const ctxWhy = contextRefusal(context_files.map((f) => ({ path: f.path, inRepo: relative(top, join(rootReal, f.path)).split(sep).join("/") })), copied.tracked);
     if (verdict.ok && ctxWhy) return { ...base, ok: false, why: ctxWhy };
     return { ...base, ...verdict };
   } finally {

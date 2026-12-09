@@ -139,11 +139,22 @@ them apart. It then reads the case as not passed, or says plainly that it cannot
    repository's fixtures and in the verifiers' replay lists (BUILD-LOG, fix round E4b). **It does not hold against
    a project that attacks the checker while it is being built.** Building Lean code runs the project's code with the
    rights of whoever builds: a `run_cmd`, an `#eval`, an elaborator or a lakefile script can change the files the
-   check reads, on the same machine, before and while Lean is asked. No check that shares the filesystem with the
-   build can be made airtight. The defences for that case:
-   1. A person reads the lakefile and the project modules Lean loaded for the proof; every gate report lists them.
-   2. The tripwire (PF14, `06-proof-lanes.md`): such code makes the proof NOT PINNED until a person waives each
-      marker for the exact file. It is a tripwire, not a wall. Known gaps: a waived `require` lets the dependency's
+   check reads, on the same machine, before and while Lean is asked. Nor does it hold against a context module
+   written to attack the check while it runs: reading the statement imports the context, so its notation, macros,
+   elaborators and printers run inside the check program (V3P-1). No check that shares the filesystem with the
+   build can be made airtight. Lean and Lake are trusted once they pass the checker rule (PF16: not a file of the
+   repository, not a script); a compiled wrapper installed outside the repository is trusted with them. The
+   defences for that case:
+   1. A person reads the lakefile, the context modules and the project modules the proof and the context import
+      (the harness finds them from their import lines, never from what the build or the check reports); every gate
+      report lists them with their hashes. A person who signs a contract signs for its context modules as the
+      statement's vocabulary.
+   2. The tripwire (PF14, `06-proof-lanes.md`): it reads those files for known spellings of code that runs while a
+      module is built or checked (`#eval`, `initialize`, `run_cmd`, `run_io`, `meta if`, elaborator attributes,
+      `IO` names, `unsafe`, `@[extern]`, an IO action applied to `()`, an import of `Lean` or `Lake`, the lakefile
+      settings listed there). Such code makes the proof NOT PINNED until a person waives each marker for the exact
+      file. It is a tripwire, not a guarantee: code written to avoid every spelling is not found, nor is code that
+      changes the toolchain or the check program while it runs. Known gaps: a waived `require` lets the dependency's
       code run unscanned (dependencies are read only as the lakefile and lake-manifest.json pin them); build-time
       code that hides through a race (it rewrites a source during the build and puts it back before the harness
       looks again) was not shown to work, and is not ruled out; a stopped leftover process is looked for on Linux
@@ -151,7 +162,10 @@ them apart. It then reads the case as not passed, or says plainly that it cannot
    3. An isolating judge. Lean FRO's Comparator (github.com/leanprover/comparator; since Lean 4.35 `lake
       comparator` in Lean itself) builds the untrusted solution in a sandbox and compares it with a trusted
       challenge file. It needs `landrun` (a Landlock sandbox) and `lean4export`, and even it assumes the challenge
-      file's imports and the lakefile are trusted. In fix round E4b it was built here (the head of its repository,
+      file's imports and the lakefile are trusted. Its README also assumes that the
+      solution and other possibly adversarial files were never compiled before it runs, and runs it under
+      `systemd-run` against a known landrun flaw; the harness's flow builds the project first, so it does not meet
+      that assumption. In fix round E4b it was built here (the head of its repository,
       which needs Lean 4.35.0) and run on one honest proof (accepted) and one attack of the
       verification (a `macro_rules` that turns `=` into `True`: refused, "statement does not match"), but with
       `landrun` replaced by a pass-through, because landrun could not be built here (its Go modules come from
@@ -163,7 +177,8 @@ them apart. It then reads the case as not passed, or says plainly that it cannot
       accepted it and, again, everything it rests on outside Lean's own library; it rests on no axiom beyond
       `propext`, `Classical.choice` and `Quot.sound` other than those the signed contract lists. What it does not
       promise: that the context modules define the statement's words as the claim needs. A person reads them, and
-      the package modules they import, in full; every gate report names them with their hashes. Nor does it hold
+      the project modules they import, in full; every gate report names them with their hashes. Their words must
+      be defined in the repository (item 2.4). Nor does it hold
       against build-time code (item 1). Lean and Lake themselves are trusted. Not run with Mathlib: the copy is
       built from source on every run (dependencies are linked, not rebuilt), and its cost on a large project, and
       the tripwire on Mathlib's own house style beyond a small imitation, were not measured.
@@ -177,6 +192,11 @@ them apart. It then reads the case as not passed, or says plainly that it cannot
       scan and the tie read text: they catch the honest mistake and the lazy shortcut, not a determined attempt (a
       macro that changes what the statement means, metaprogramming that builds `sorry` from pieces). A person reads
       the proof file.
+   4. **A statement whose words come from a dependency package cannot be pinned (V3P-5).** When a context module
+      is, or imports, a module of a package Lake fetched (Mathlib is the usual one), the statement is read with
+      files outside the revision, which the pin does not cover: the proof passes only as NOT PINNED (it fails under
+      `proof.unpinned: refuse`), the pass says why, and no waiver changes it. What would lift it: pinning against
+      the dependency at the revision `lake-manifest.json` names, its sources hashed and listed like the project's.
 3. **Rules not run against the real checker.** Verus, Kani, Dafny and TLA+/TLC were not available. Their comment
    rules, declaration shapes (`verus!`, `#[verus_verify]`, `#[kani::proof]`, a Dafny body, a TLC `.cfg`) and escape
    hatches were written from each tool's documentation (and, for Verus, the `verus_builtin_macros` source) and tested

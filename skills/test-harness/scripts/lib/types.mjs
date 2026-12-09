@@ -141,7 +141,7 @@
  * @typedef {{ path: string, sha256: string }} FileRef
  * @typedef {{ path?: string, sha256?: string, files?: FileRef[] }} SourceView  a result's report file(s)
  * @typedef {{ list?: unknown[], extra?: unknown[], count?: number }} AxiomsView  Lean's #print axioms, as recorded
- * @typedef {{ files?: Array<FileRef & { found?: string[] }>, pin?: { ok?: boolean, v?: number, context_files?: FileRef[], build_files?: FileRef[], packages?: string[], tripwire?: Array<FileRef & { marker: string, line: number }> }, axioms?: AxiomsView }} ProofView  a proof record's proof
+ * @typedef {{ files?: Array<FileRef & { found?: string[] }>, pin?: { ok?: boolean, v?: number, context_files?: FileRef[], build_files?: FileRef[], packages?: string[], tripwire?: Array<FileRef & { marker: string, line: number }>, not_pinned?: string[] }, axioms?: AxiomsView }} ProofView  a proof record's proof
  */
 
 export {};
