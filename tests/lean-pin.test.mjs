@@ -579,6 +579,13 @@ test("PF16 (V3P-2): the pin's own lake and lean are resolved and checked like a 
   const sc = cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", join(root, "Proofs", "Basic.lean"), "--", join(tc.bin, "lake"), "build"], { ...env, ATH_FAKE_SYSROOT: scriptTc });
   assert.equal(sc.code, 3);
   assert.match(sc.err, /the lean the check would run, .*: .* is a script/);
+  // V3P-10 (X6): a proof file Lake does not build from (outside the package's source folders) is refused before building
+  const off = fakeProject({ "src/Proofs/Basic.lean": "theorem bad (n : Nat) : n + 0 = n := rfl\n" }, []);
+  const x6 = cli(off, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", join(off, "src", "Proofs", "Basic.lean"), "--", join(tc.bin, "lake"), "build"], env);
+  assert.equal(x6.code, 3, x6.out + x6.err);
+  assert.match(x6.err, /Lake does not build module Proofs\.Basic from src\/Proofs\/Basic\.lean/);
+  // V3P-10 (X8): sorryAx never counts, even when a contract lists it (validation refuses such a contract too)
+  assert.match(judge(signed(leanContract({ axioms: ["sorryAx"] })), rec({ axioms: ["sorryAx"] })).detail, /rests on sorryAx/);
   // what lean-toolchain asks for and what ran differ: shown in the record's pass and the gate report
   assert.deepEqual(toolchainText({ lake: { path: "/t/lake", version: "Lake 5" }, lean: { path: "/t/lean", version: "Lean (version 4.15.0, x)" }, asked: "leanprover/lean4:v4.15.0" }).mismatch, "");
   assert.match(toolchainText({ lake: { path: "/t/lake", version: "Lake 5" }, lean: { path: "/t/lean", version: "Lean (version 4.15.0, x)" }, asked: "leanprover/lean4:v4.16.0-rc1" }).mismatch, /lean-toolchain asks for leanprover\/lean4:v4\.16\.0-rc1, and the Lean that ran is 4\.15\.0/);

@@ -352,13 +352,14 @@ Mathlib. It assumes the harness is set up (`harness init`, `02-the-run.md`) and 
 
    `lake build` builds what the package's root module imports. The harness then copies the files of the revision,
    builds the proof module and the context modules there from source, whatever the root imports, and asks Lean
-   (above). It prints what Lean said, the statement as Lean read it, and the files Lean read. The context files must
-   be added to Git (`git add`) before this step.
+   (above). It prints what Lean said, the statement as Lean read it, the `lake` and `lean` that ran, and the files
+   the proof rests on (found from their import lines). The context files must be added to Git (`git add`) before
+   this step.
 5. Then `harness gate`. A pass reads "Lean checked the meaning (...)". A theorem resting on `sorry` fails with
    `sorryAx`; one whose file changes what the statement means fails with both types printed. A project with
    build-time code (above) passes as NOT PINNED until a person reads and waives each marker.
 
-These steps were walked from an empty folder with real Lean 4.15 in fix rounds E1 and E4b (the commands are in the
+These steps were walked from an empty folder with real Lean 4.15 in fix rounds E1, E4b and E6 (the commands are in the
 build log). `lake build --wfail` is not needed for the gate: Lean's own check builds the proof module itself,
 whatever the build's root imports.
 
