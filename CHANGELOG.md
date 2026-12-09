@@ -100,6 +100,17 @@ Each line names the law (`docs/ONTOLOGY.md`) and the finding. Read it before the
     repository, a script as a built-in engine's checker (a `tlc` or `apalache-mc` wrapper), and a built-in checker
     under another name for `other` are refused. Bend programs that print (`IO`) and an annotated
     `(assert (! false ...))` are markers, so Bend and SMT records made before fail PF4 until recorded again.
+21. **Only `harness lock` moves the lock (AT7, LK1, LK2; V3-1, V3-8).** No command moves the lock over a record of
+    `.harness/attested.jsonl` any more, whatever its kind and however it was made: a judgement, a waiver, a
+    retraction or a quarantine made by a person at a terminal waits too, and so does `quarantine add` (quarantine.json)
+    and `keep retire` (the kept cases). `keep add`, `quarantine lift` and `record` (with `--with-ledger`) still move
+    it: they only make the gate stricter. So a person who records something runs one more command: `harness lock`,
+    which lists every change since the last lock in full, and at a terminal asks the person to type how many there
+    are. A wrong number, an empty line or the end of the input writes nothing (exit 3); the same end of the input at
+    `sign` and `attest --from-ledger` is now a refusal too, not a silent exit 0. Until then the gate is INVALID.
+    The harness cannot tell a person from an agent that has a terminal, for `sign` and `lock` alike: the defence is
+    a human reading the changes to `.harness/` in the pull request (`CODEOWNERS`) and `harness lock --check` in CI.
+    SKILL.md's loop gains a step for it (8, "Lock, by a person"; Gate and Capture are now 9 and 10).
 
 Changes that can turn a REJECT into a COMMIT, each said in a line below: same-title tests are no longer read as
 retries (VA-2; node:test top-level tests, V2A-2); a jest file's first `describe` no longer claims the file's other tests (VA-8); a retraction made at
@@ -108,6 +119,11 @@ made at a desk now counts in a CI gate that makes its own ledger (W-2, VP-6, VA-
 `variable` block, or using scoped notation of its namespace, now commits (V2P-6, V2P-7).
 
 ### Every change
+
+- Only `harness lock` moves the lock (fix round E5, `verify3-replay.md` V3-1, V3-8; laws AT7, LK1, LK2 amended): an
+  agent with a terminal (an IDE's terminal, a terminal tool) passed for a person, recorded its own reviews and an
+  "observed" fail-first run, and the lock followed them; CI committed. Now no record, quarantine or retirement moves
+  the lock; `harness lock` lists every change in full and asks for their number.
 
 - Proofs, final pass (fix round E4b, `verify2-proofs.md`; laws PF13 to PF16, EV9, PF3, PF11, EV11): Lean's own check
   builds a copy of the revision with nothing compiled in it, elaborates the statement inside its program (no

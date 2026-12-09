@@ -326,7 +326,7 @@ export function gridSvg(scopes, depths, sheet = false) {
 /** @typedef {{ title: string, who: "agent" | "other" | "cli", icon: string, says: string }} Station */
 
 /**
- * @param {Station[]} stations nine of them, in order
+ * @param {Station[]} stations in order
  * @param {boolean} [sheet]
  */
 export function loopSvg(stations, sheet = false) {
@@ -341,7 +341,7 @@ export function loopSvg(stations, sheet = false) {
     o += `<path class="ln" transform="translate(${n(x)} ${n(y)}) rotate(${n(turn)})" d="M-5 -5L4 0L-5 5"/>`;
   });
   // what compounds: the last step feeds the second
-  const from = at(-90 + step * 8), to = at(-90 + step);
+  const from = at(-90 + step * (stations.length - 1)), to = at(-90 + step);
   o += `<path class="bd" d="M${n(from.x + 30)} ${n(from.y + 8)}Q${CX} ${n(from.y + 104)} ${n(to.x - 34)} ${n(to.y + 10)}" marker-end="url(#${id}-ahb)"/>${text("hd", CX, from.y + 84, "the next story finds it at step 2", "middle")}`;
   stations.forEach((st, i) => {
     const p = at(-90 + step * i);
@@ -357,7 +357,7 @@ export function loopSvg(stations, sheet = false) {
   /** @param {number} x @param {string} cls @param {string} label */
   const key = (x, cls, label) => (cls === "bp" ? `<circle class="br" style="stroke-width:1" cx="${x}" cy="${CY + 78}" r="10"/>` : "") + `<circle class="${cls}" cx="${x}" cy="${CY + 78}" r="7" ${cls === "stc" ? 'style="stroke-width:2.5"' : ""}/>${text("ls", x + 16, CY + 82.5, label)}`;
   o += key(CX - 160, "sta", "the agent") + key(CX - 52, "bp", "someone else") + key(CX + 84, "stc", "the CLI");
-  return svg({ id, w: 960, h: 624, sheet, title: "The loop: nine steps for one story", desc: stations.map((s, i) => `${i + 1}. ${s.title}: ${s.says}`).join(". ") + ". What step 9 captures is found by the next story at step 2.", inner: o });
+  return svg({ id, w: 960, h: 624, sheet, title: `The loop: ${["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"][stations.length] ?? stations.length} steps for one story`, desc: stations.map((s, i) => `${i + 1}. ${s.title}: ${s.says}`).join(". ") + `. What step ${stations.length} captures is found by the next story at step 2.`, inner: o });
 }
 
 /* ───────────────────────── day one: a codebase with no tests ───────────────────────── */

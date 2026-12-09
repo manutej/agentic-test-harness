@@ -332,3 +332,10 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | V2P-9 | Bend `IO/print` forged the success line under `bend run-c` and `bend run` | P2 | fixed (PF3: `IO` is a built-in Bend marker) |
 | V2P-11 | `(assert (! false :named h))` escaped the `(assert false)` marker | P3 | fixed (PF11: annotations are looked through) |
 | V2P-14 | Relaxing `evidence.require_run` printed no `relaxed:` line on the console | P3 | fixed (EV11: printed by every `gate` run) |
+
+### Fix round E5: the last pass before the owner reads the branch (after `verify3-replay.md`)
+
+| Id | Finding | Severity | Status |
+|---|---|---|---|
+| V3-1 | An agent with a terminal (an IDE terminal, a terminal tool) passed for a person: its own reviews and a faked "observed" fail-first moved the lock, and CI committed | P1 | fixed (decision: only `harness lock` moves the lock over a record, a quarantine added or a kept case retired; it lists every change in full and asks for their number; the limit "a terminal is not a person", for `sign` and `lock` alike, written in 10-limits and 09; AT7, LK1, LK2 amended; SKILL.md loop gains step 8 "Lock, by a person") |
+| V3-8 | End of the input at the `lock` prompt exited 0 with nothing printed | P3 | fixed with V3-1 (a refusal, exit 3; also at `sign` and `attest --from-ledger`) |

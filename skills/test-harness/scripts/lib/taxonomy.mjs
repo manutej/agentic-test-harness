@@ -108,7 +108,7 @@ GUIDE.idea = {
   gate: { is: "The decision: commit, reject, invalid or halt, computed from recorded facts only.", pass: "", blind: "" },
   seed: { is: "The number a generated test starts from. Record it, and the same inputs can be generated again.", pass: "", blind: "" },
   ledger: { is: "The append-only list of recorded results, .harness/ledger.jsonl. Each line carries the hash of the one before.", pass: "", blind: "" },
-  lock: { is: "An anchor of the contract, the settings, the kept cases and the packs, in .harness/lock.json. Commit it; CI checks it.", pass: "", blind: "" },
+  lock: { is: "An anchor of the contract, the settings, the kept cases, the packs and the records of .harness/attested.jsonl, in .harness/lock.json. Only harness lock moves it over a record: after any record, a person runs it, reads every change it lists and types how many. Commit it; CI checks it.", pass: "", blind: "" },
   revision: { is: "A fingerprint of the code's content outside .harness/. Evidence counts only for the exact content it was recorded against.", pass: "", blind: "" },
   signature: { is: "A person's name and the hash of the story and active claims, written by `harness sign`.", pass: "", blind: "" },
   tau: { is: "The review score a change must reach when review is required (0 to 1).", pass: "", blind: "" },

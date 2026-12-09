@@ -73,7 +73,7 @@ The example runs the loop on a ten-line booking service and prints each command.
 
 ## Use it in your repository
 
-<p align="center"><img src="docs/assets/loop.svg" width="78%" alt="The loop, nine steps for one story: frame, search before you write, stop for a person, write the checks, run and record, calibrate, review by someone else, gate, capture. What step nine captures, the next story finds at step two."></p>
+<p align="center"><img src="docs/assets/loop.svg" width="78%" alt="The loop, ten steps for one story: frame, search before you write, stop for a person, write the checks, run and record, calibrate, review by someone else, lock by a person, gate, capture. What step ten captures, the next story finds at step two."></p>
 
 ```bash
 # from a clone of this repository: install the skill where your agent looks for it
@@ -180,7 +180,7 @@ judgement, a review, a fail-first record, a waiver, the flake evidence behind a 
 | A test pass recorded by typing its exit code (`record --format exit --exit-code 0`) | not evidence: run it with `harness run`, or a person sets `evidence.require_run` to false and every report names it |
 | A test result written into `.harness/attested.jsonl`, a line of it edited by hand, or one added without the lock following | invalid; a judgement made for other code or another contract is listed as stale and does not count |
 | A record of `.harness/attested.jsonl` that tries to hide or take back a test result CI recorded | it takes back nothing: the file can never remove a ledger record |
-| A review or fail-first record an agent made without a terminal | written, but counts only once a person, shown it by `harness lock`, accepts it |
+| Any record of `.harness/attested.jsonl`, a quarantine added or a kept case retired, by anyone, at a terminal or not | written, but counts only once `harness lock` has listed every change in full and the person typed how many there are. The harness cannot tell a person from an agent that has a terminal: a human reads the changes to `.harness/` in the pull request |
 
 What it cannot do is written down too: [`references/10-limits.md`](skills/test-harness/references/10-limits.md).
 The short version: the CLI records what a report says and cannot prove who typed a command, so the defences that
@@ -240,8 +240,8 @@ step in [`docs/maps.html`](docs/maps.html); the protocol is [`docs/MAPS.md`](doc
 </details>
 
 <details>
-<summary><b>The loop: one story, nine steps</b> · skill · <code>maps/the-loop.json</code></summary>
-<p align="center"><img src="docs/assets/maps/the-loop.svg" width="100%" alt="The loop: one story, nine steps. 1. Frame, by the agent. 2. Search before you write, by the agent. 3. Stop for a person, by a person. 4. Write the checks, by the agent. 5. Run and record, by your tools. 6. Calibrate, by your tools. 7. Review, by someone else, by the agent. 8. Gate, by the CLI. 9. Capture, by the agent. It can stop as: awaiting_signature, halted_hard_stop, story_done."></p>
+<summary><b>The loop: one story, ten steps</b> · skill · <code>maps/the-loop.json</code></summary>
+<p align="center"><img src="docs/assets/maps/the-loop.svg" width="100%" alt="The loop: one story, ten steps. 1. Frame, by the agent. 2. Search before you write, by the agent. 3. Stop for a person, by a person. 4. Write the checks, by the agent. 5. Run and record, by your tools. 6. Calibrate, by your tools. 7. Review, by someone else, by the agent. 8. Lock, by a person, by a person. 9. Gate, by the CLI. 10. Capture, by the agent. It can stop as: awaiting_signature, awaiting_lock, halted_hard_stop, story_done."></p>
 </details>
 <!-- maps:end -->
 
@@ -249,7 +249,7 @@ step in [`docs/maps.html`](docs/maps.html); the protocol is [`docs/MAPS.md`](doc
 
 | Path | What |
 |---|---|
-| [`skills/test-harness/SKILL.md`](skills/test-harness/SKILL.md) | The instructions an agent follows: nine numbered steps and ten rules. |
+| [`skills/test-harness/SKILL.md`](skills/test-harness/SKILL.md) | The instructions an agent follows: ten numbered steps and ten rules. |
 | `skills/test-harness/scripts/` | The CLI and its library. Node 18+, no dependencies. |
 | `skills/test-harness/references/` | Why, layers, the run, roles, Python, Java, proof lanes, UI and API, reuse, CI and agents, limits, starting from zero, glossary. |
 | `skills/test-harness/packs/core/` | The starter pack. |

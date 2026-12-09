@@ -155,18 +155,26 @@ What the gate does with the file:
 
 **Trust.** The file is exactly as trustworthy as the lock and the signature, and no more. A record in it is a
 statement, not a proof of identity: anyone who can edit `.harness/` can write one by hand, with a correct id, and
-anyone who can write `lock.json` can make the lock anchor it. The defence is the same as for the signature: code
-review of `.harness/` (`CODEOWNERS`) and `harness lock --check` in CI.
+anyone who can write `lock.json` can make the lock anchor it. The harness cannot tell a person at a terminal from an
+agent that has one (an IDE's integrated terminal, an agent's terminal tool): that is true of `harness sign` and of
+`harness lock` alike. The defence is a human reading the changes to `.harness/` in the pull request (`CODEOWNERS`)
+together with `harness lock --check` in CI.
 
 1. The lock covers the file. A record counts only while the committed lock anchors the file exactly as it is.
-2. A person who records at a terminal (a judgement, a waiver, a retraction, a quarantine) moves the lock with that
-   same command, from the state it knew. Nothing more is asked of them.
-3. A record made without a terminal (a reviewer that is an agent, a fail-first run an agent made, a script, the
-   test switch) is written but does not move the lock. It is drift for `lock --check` and does not count until a
-   person has been shown it and locks again. A line added, removed or edited by hand is the same.
-4. `harness lock` lists, before it writes, every record added or removed since the last lock: kind, target, what,
-   by whom, how the record says it was made, and its id. At a terminal it asks the person to type `lock`. A line
-   written by hand can claim anything (`at a terminal`, any name), so the person reads `git diff` too.
+2. No command but `harness lock` moves the lock over a record, whatever its kind and however it was made: by a
+   person at a terminal, an agent, a script or the test switch. A quarantine added and a kept case retired wait for
+   it too. Until then the change is drift for `lock --check`, the gate is invalid, and none of the file's records
+   counts. A line added, removed or edited by hand is the same.
+3. `harness lock` lists, before it writes, every change since the last lock, in full and never cut: each record
+   added or removed (kind, target, what, by whom, how it was made, its id), each quarantine entry added or removed,
+   and each kept case retired.
+4. At a terminal it asks the person to type how many changes it listed (the number is in the listing's first line).
+   A wrong number, an empty line or the end of the input writes nothing (exit 3).
+5. A line written by hand can claim anything (`at a terminal`, any name), so the person reads `git diff .harness/`
+   too.
+
+So a person who records something (a judgement, a waiver, a retraction, a quarantine) runs one more command,
+`harness lock`, and commits `.harness/lock.json` with the record.
 
 **A project that recorded before 0.2.0.** Such records sit in the local ledger only. They still count at your desk,
 and every report names them. This version never writes them there, so on a project that never ran an older version

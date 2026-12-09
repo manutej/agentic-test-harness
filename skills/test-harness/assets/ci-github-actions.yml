@@ -54,7 +54,7 @@ jobs:
 
       # Records a test run cannot make (a person's judgement, a review, a fail-first record, a waiver, a quarantine's flake evidence) are read from the committed .harness/attested.jsonl: references/09-ci-and-agents.md, Records that travel.
       - name: Contract, settings, kept cases, quarantine, attested records or packs drifted since the lock?
-        # needs .harness/lock.json: run `harness lock` once and commit it (SKILL.md, step 9)
+        # needs .harness/lock.json: run `harness lock` once and commit it (SKILL.md, step 8)
         run: $HARNESS lock --check
       - name: Gate (never pass --rev or --as-of here)
         run: $HARNESS gate

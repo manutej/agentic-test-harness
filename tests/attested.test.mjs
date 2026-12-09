@@ -597,7 +597,7 @@ test("AT7 (V2R-4, R3): a record made without a terminal is written but does not 
   // an agent, no terminal and no test switch: the review is written
   const rv = cli(root, ["record", "--format", "review", "--lens", "claim-coverage", "--score", "1", "--confidence", "1", "--reviewer", "Reviewer One", "--as-of", TODAY], DESK);
   assert.equal(rv.code, 0, rv.err);
-  assert.match(rv.out, /the lock was not moved: this record was made without a terminal\. It does not count until a person has read it/);
+  assert.match(rv.out, /the lock was not moved: only `harness lock` moves it\. This record does not count until a person runs `harness lock` in a terminal, reads every change it lists, types how many there are/);
   const chk = cli(root, ["lock", "--check"], DESK);
   assert.equal(chk.code, 2, chk.out);
   assert.match(chk.out, /\+ review Reviewer One claim-coverage 1 @ 1 by Reviewer One \(without a terminal: an agent or a script\)/);
@@ -611,7 +611,7 @@ test("AT7 (V2R-4, R3): a record made without a terminal is written but does not 
   // a person re-locks: the record is listed first, then it counts
   const l = cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN });
   assert.equal(l.code, 0, l.err);
-  assert.match(l.out, /since the last lock \(1 change\(s\).*\n {2}\+ review Reviewer One .*without a terminal: an agent or a script/);
+  assert.match(l.out, /Since the last lock: 1 change\(s\).*\n {2}\+ review Reviewer One .*without a terminal/);
   assert.equal(cli(root, ["lock", "--check"], DESK).code, 0);
   assert.equal(JSON.parse(cli(root, ["gate", "--as-of", TODAY, "--json"], DESK).out).soft.reviews, 1);
 });
@@ -663,34 +663,49 @@ test("AT7 (V2R-6, R3): after a hand-added and a removed record, harness lock and
   assert.match(l.out, new RegExp(`\\+ judgement C2\\.p pass by Mallory \\(at a terminal\\)[^\\n]*${forged.id.slice(0, 12)}`));
 });
 
-test("AT7 (R3, M16) at a pseudo-terminal: a person's record moves the lock; after a hand edit it does not; harness lock asks, and writes nothing unless the person types lock", { skip: NO_TTY }, () => {
+test("AT7 (V3-1, amended: a person's record at a terminal used to move the lock; R3, M16, V3-8) at a pseudo-terminal: no record moves the lock, whoever makes it; harness lock lists every change and writes only when the person types how many there are", { skip: NO_TTY }, () => {
   const root = desk({ quarantine: false, judge: false });
+  const lockFile = join(root, ".harness", "lock.json");
+  const locked = readFileSync(lockFile, "utf8");
+  // a person-only act at a terminal (or an agent with a terminal: the harness cannot tell): written, the lock stays
   const j = tty(root, ["record", "--format", "judgement", "--target", "C2.p", "--verdict", "pass", "--by", "Dana", "--as-of", TODAY]);
   assert.ok(j);
   assert.equal(j.code, 0, j.out);
-  assert.equal(cli(root, ["lock", "--check"], DESK).code, 0, "a person at a terminal: the lock followed");
-  // a hand edit first, then a person's record: the lock stays where it was (M16)
+  assert.match(j.out, /the lock was not moved: only `harness lock` moves it/);
+  assert.equal(readFileSync(lockFile, "utf8"), locked);
+  // an open command at a terminal (what an agent's terminal gives): a review and an observed fail-first run
+  const rv = tty(root, ["record", "--format", "review", "--lens", "claim-coverage", "--score", "1", "--confidence", "1", "--reviewer", "Reviewer One", "--as-of", TODAY]);
+  assert.equal(rv?.code, 0, rv?.out);
+  const ff = tty(root, ["run", "--fail-first", "--target", "C1.a", "--by", "agent", "--as-of", TODAY, "--", "sh", "-c", "exit 1"]);
+  assert.equal(ff?.code, 0, ff?.out);
+  assert.equal(readFileSync(lockFile, "utf8"), locked, "nothing moved the lock");
+  // a hand edit on top
   const file = join(root, ".harness", "attested.jsonl");
-  const rec = JSON.parse(readFileSync(file, "utf8").trim());
+  const rec = JSON.parse(readFileSync(file, "utf8").trim().split("\n")[0]);
   const hand = { ...rec, by: "Mallory" };
   delete hand.id;
   writeFileSync(file, readFileSync(file, "utf8") + canon({ ...hand, id: attestedId(hand) }) + "\n");
-  const j2 = tty(root, ["record", "--format", "judgement", "--target", "C2.p", "--verdict", "pass", "--by", "Eve", "--as-of", TODAY]);
-  assert.equal(j2?.code, 0, j2?.out);
-  assert.match(String(j2?.out), /the lock was not moved: \.harness\/attested\.jsonl had changed by hand/);
   const chk = cli(root, ["lock", "--check"], DESK);
   assert.equal(chk.code, 2);
-  assert.match(chk.out, /\+ judgement C2\.p pass by Mallory/);
-  assert.match(chk.out, /\+ judgement C2\.p pass by Eve \(at a terminal\)/);
-  // the person is shown both and declines: nothing is written
-  const before = readFileSync(join(root, ".harness", "lock.json"), "utf8");
-  const no = tty(root, ["lock", "--as-of", TODAY], "no\n");
-  assert.equal(no?.code, 3, no?.out);
-  assert.match(String(no?.out), /Type "lock" to accept these records/);
-  assert.equal(readFileSync(join(root, ".harness", "lock.json"), "utf8"), before);
-  const yes = tty(root, ["lock", "--as-of", TODAY], "lock\n");
+  for (const re of [/\+ judgement C2\.p pass by Mallory/, /\+ judgement C2\.p pass by Dana \(at a terminal/, /\+ review Reviewer One/, /\+ failfirst C1\.a/]) assert.match(chk.out, re);
+  // CI's gate would not count any of them
+  assert.equal(cli(root, ["gate", "--as-of", TODAY], DESK).code, 3);
+  // the person is shown the four changes; a wrong number, an empty line and the end of the input write nothing
+  for (const [input, why] of /** @type {const} */ ([["3\n", /"3" is not the number of changes listed/], ["lock\n", /"lock" is not the number of changes listed/], ["\n", /no number was typed/], ["\x04", /no answer \(the input ended\)/]])) {
+    const r = tty(root, ["lock", "--as-of", TODAY], input);
+    assert.equal(r?.code, 3, `${JSON.stringify(input)}: ${r?.out}`);
+    assert.match(String(r?.out), /Since the last lock: 4 change\(s\)/);
+    assert.match(String(r?.out), /Type the number of changes listed above/);
+    assert.match(String(r?.out), why);
+    assert.equal(readFileSync(lockFile, "utf8"), locked, `${JSON.stringify(input)} wrote nothing`);
+  }
+  const yes = tty(root, ["lock", "--as-of", TODAY], " 4 \n");
   assert.equal(yes?.code, 0, yes?.out);
   assert.equal(cli(root, ["lock", "--check"], DESK).code, 0);
+  // the same for sign: the end of the input is a refusal, not a silent exit 0 (V3-8)
+  const s = tty(root, ["sign", "--by", "Dana", "--as-of", TODAY], "\x04");
+  assert.equal(s?.code, 3, s?.out);
+  assert.match(String(s?.out), /not signed: no answer/);
 });
 
 /** A fail-first record as R4 asks for it: bound to the contract and the obligation, with the cases that failed. @param {any} contract @param {string} target @param {Record<string, unknown>} [extra] */

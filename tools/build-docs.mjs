@@ -6,7 +6,7 @@
  *   node tools/build-docs.mjs            write docs/index.html (showcase), docs/guide.html and docs/assets/
  *   node tools/build-docs.mjs --check    exit 1 and name every file that is stale
  *
- * No dependencies and no clock: the same repository gives the same bytes. The nine step names come from
+ * No dependencies and no clock: the same repository gives the same bytes. The step names come from
  * SKILL.md, the scopes and depths from the code's own vocabulary, the command reference from `harness help`,
  * and the pack numbers from the starter pack, so the guide cannot quietly disagree with the skill.
  */
@@ -31,7 +31,7 @@ const read = (...p) => readFileSync(join(...p), "utf8").replace(/\r\n/g, "\n");
 const STATIONS = [
   ["claim", "agent writes the contract"], ["search", "agent reuses the pack"], ["sign", "a person, at a terminal"],
   ["check", "agent, named for obligations"], ["record", "your tools, then the CLI"], ["calibrate", "fail-first or mutation"],
-  ["review", "someone who did not write it"], ["gate", "the CLI decides"], ["capture", "agent keeps what was learned"],
+  ["review", "someone who did not write it"], ["person", "a person reads, then locks"], ["gate", "the CLI decides"], ["capture", "agent keeps what was learned"],
 ];
 
 /**

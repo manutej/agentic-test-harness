@@ -2,7 +2,7 @@
   "format": "ath-map/v1",
   "name": "the-loop",
   "kind": "skill",
-  "title": "The loop: one story, nine steps",
+  "title": "The loop: one story, ten steps",
   "question": "What does an agent do, in what order, and where does it have to stop?",
   "covers": [
     {
@@ -12,7 +12,7 @@
     }
   ],
   "seen": {
-    "digest": "85f8d20257539192",
+    "digest": "b9d7df96f478b8b5",
     "by": "Claude Opus builder (not yet read by a person)"
   },
   "start": "frame",
@@ -58,6 +58,12 @@
       "label": "Review, by someone else",
       "who": "agent",
       "does": "A different agent or person, started fresh, scores the work. Whoever wrote the checks does not count."
+    },
+    {
+      "name": "lock",
+      "label": "Lock, by a person",
+      "who": "person",
+      "does": "A person runs harness lock, reads every change it lists and types how many. No other command moves the lock."
     },
     {
       "name": "gate",
@@ -126,8 +132,19 @@
     },
     {
       "from": "review",
-      "to": "gate",
+      "to": "lock",
       "when": "always"
+    },
+    {
+      "from": "lock",
+      "to": "gate",
+      "when": "locked"
+    },
+    {
+      "from": "lock",
+      "to": "END",
+      "when": "waiting",
+      "stop": "awaiting_lock"
     },
     {
       "from": "gate",
@@ -138,6 +155,11 @@
       "from": "gate",
       "to": "write",
       "when": "reject"
+    },
+    {
+      "from": "gate",
+      "to": "lock",
+      "when": "unlocked"
     },
     {
       "from": "gate",
@@ -164,6 +186,7 @@
       "takes": [
         "signed",
         "checks_can_fail",
+        "locked",
         "commit"
       ],
       "ends": "story_done"
@@ -182,8 +205,10 @@
         "signed",
         "a_check_cannot_fail",
         "checks_can_fail",
+        "locked",
         "reject",
         "checks_can_fail",
+        "locked",
         "commit"
       ],
       "ends": "story_done"
@@ -193,9 +218,11 @@
       "takes": [
         "signed",
         "checks_can_fail",
+        "locked",
         "invalid",
         "signed",
         "checks_can_fail",
+        "locked",
         "commit"
       ],
       "ends": "story_done"
@@ -205,9 +232,31 @@
       "takes": [
         "signed",
         "checks_can_fail",
+        "locked",
         "halt"
       ],
       "ends": "halted_hard_stop"
+    },
+    {
+      "name": "A record waits for the lock",
+      "takes": [
+        "signed",
+        "checks_can_fail",
+        "locked",
+        "unlocked",
+        "locked",
+        "commit"
+      ],
+      "ends": "story_done"
+    },
+    {
+      "name": "Nobody locks",
+      "takes": [
+        "signed",
+        "checks_can_fail",
+        "waiting"
+      ],
+      "ends": "awaiting_lock"
     }
   ]
 }

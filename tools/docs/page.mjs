@@ -1,5 +1,5 @@
 // @ts-check
-// The field guide: one self-contained page. The words are here; the numbers, the nine step names, the command
+// The field guide: one self-contained page. The words are here; the numbers, the step names, the command
 // reference and the vocabulary of the drawings are read from the repository by tools/build-docs.mjs, so the
 // guide cannot quietly disagree with the skill.
 import { PAGE_FONTS, TOKENS, VERDICTS, drawingCss, esc, iconHtml, markSvg, stampHtml } from "./draw.mjs";
@@ -9,7 +9,7 @@ import { DEPTHS, SCOPES } from "../../skills/test-harness/scripts/lib/taxonomy.m
 /**
  * @typedef {object} Guide
  * @property {string} version
- * @property {string[]} stepTitles the nine step names, from SKILL.md
+ * @property {string[]} stepTitles the step names, from SKILL.md
  * @property {string} help the output of `harness help`
  * @property {Record<string, number>} kinds pack items by kind
  * @property {number} items pack items in all
@@ -56,7 +56,7 @@ const DEPTH_TEXT = {
   proven: "A checker verified the rule for all inputs of a named subject (Lean 4, Verus and others), or, bounded, for every input of a finite domain (Bend, Kani, TLC).",
 };
 
-/** What each of the nine steps asks for. Titles come from SKILL.md. @type {{ who: string, label: string, text: string, code: string }[]} */
+/** What each step of the loop asks for. Titles come from SKILL.md. @type {{ who: string, label: string, text: string, code: string }[]} */
 export const LOOP = [
   { who: "agent", label: "the agent", text: "Write the story and its claims in <code>.harness/contract.json</code>: one claim per promise, each with obligations. Validate, then read the map.", code: "harness init\nharness check\nharness map" },
   { who: "agent", label: "the agent", text: "Look for a pattern, relation or generator that already exists. Cite it as <code>\"uses\"</code>, or say <code>\"novel\"</code> and why nothing fit.", code: "harness reuse search booking overlap" },
@@ -65,6 +65,7 @@ export const LOOP = [
   { who: "cli", label: "your tools, then the CLI", text: "Run the team's own test command into an empty report folder, then record the report. Record failures too.", code: 'harness record --format junit --file reports/pytest.xml \\\n  --seed 20261207 --author "who wrote the checks"' },
   { who: "agent", label: "the agent and your tools", text: "Show the checks can fail: a fail-first run for new checks, or a mutation report.", code: "harness record --format mutation-pit --file target/pit-reports/mutations.xml" },
   { who: "other", label: "someone else", text: "A different agent or person, started fresh, scores the work. A reviewer who wrote the checks does not count.", code: 'harness record --format review --lens claim-coverage \\\n  --score 0.85 --confidence 0.8 --reviewer "reviewer-agent"' },
+  { who: "other", label: "a person", text: "Every record made since the last lock, by anyone, waits for a person: <code>harness lock</code> lists each change in full, and writes only when the person types how many there are. No other command moves the lock.", code: "harness lock" },
   { who: "cli", label: "the CLI", text: "Read <code>.harness/GATE.md</code> and report its decision, its failures and its “did not establish” list, in that order.", code: "harness gate" },
   { who: "agent", label: "the agent", text: "A confirmed failure becomes a kept case. A lesson becomes a pack item the next story finds at step 2.", code: 'harness keep add --title "back-to-back slots are not a double booking"\nharness capture --kind lesson ...\nharness index' },
 ];

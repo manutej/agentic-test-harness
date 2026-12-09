@@ -11,15 +11,18 @@ Stated plainly, so nobody discovers them in production.
    `keep retire`, `record --format judgement`, `record --format retract`, `record --format waiver`,
    `record --format failfirst` (a report file the harness did not see made; `run --fail-first` is open to all) and
    `attest --from-ledger`. "A terminal" means standard input is one: a pseudo-terminal (`script -qc "..." /dev/null`,
-   `expect`, an agent's terminal tool) passes, and the record says `via: terminal` (V2A-6). Anyone who can edit
+   `expect`, an agent's terminal tool, an IDE's integrated terminal) passes, and the record says `via: terminal`
+   (V2A-6). **The tool cannot tell a person from an agent that has a terminal.** That is true of `harness sign` and of
+   `harness lock` alike: an agent with a terminal can sign, and can type the number `harness lock` asks for. Anyone who can edit
    `.harness/` can also write a signature block, a lock, a quarantine entry or a record by hand. The defence is code
-   review on those files (`CODEOWNERS`) and `harness lock --check` in CI. The environment switch
+   review on those files (`CODEOWNERS`) and `harness lock --check` in CI: a human reads the changes to `.harness/` in
+   the pull request. Nothing in the harness replaces that reading. The environment switch
    `HARNESS_SIGN_NONINTERACTIVE=1` exists for tests and demos; whatever is done through it is marked, and the gate
    report says so.
 3. **The gate settings are not signed.** Anyone can relax `.harness/config.json`. Every gate report prints the
    settings in force, and `harness lock --check` reports a change since the lock. It is not refused.
 4. **The chains are tamper-evident, not tamper-proof.** Editing a line, or deleting one from the middle, breaks the
-   chain. Once a lock exists it follows every `keep` (and every `record`, with `--with-ledger`), so deleting lines
+   chain. Once a lock exists it follows every `keep add` (and every `record`, with `--with-ledger`), so deleting lines
    from the end leaves the lock pointing at a record that is gone. Someone who rewrites the chain *and* `lock.json`
    consistently is caught only by Git: the lock is committed, and its diff is reviewed. By default the ledger is a
    per-run file and is not anchored at all; what makes it trustworthy is that CI writes it.
@@ -47,13 +50,13 @@ Stated plainly, so nobody discovers them in production.
    as trustworthy as the lock: anyone who can edit `.harness/` can write a record into it by hand, with a correct
    id, and anyone who can write `lock.json` can make the lock anchor it (the lock is a digest a script can rewrite).
    The defence is the same as for the signature: code review on those files (`CODEOWNERS`) and
-   `harness lock --check` in CI, which lists each record added or removed since the lock. A record made without a
-   terminal (an agent's review or fail-first run, a script, the test switch) does not count until a person has been
-   shown it by `harness lock` and accepted it; a hand-written line can claim to have been made at a terminal, by any
-   name, so the person reads the diff too. A judgement or a
+   `harness lock --check` in CI, which lists each record added or removed since the lock. No command but
+   `harness lock` moves the lock over a record, whatever its kind and however it was made (V3-1): a record counts only
+   after `harness lock` has listed it in full and someone at a terminal typed how many changes it listed. As item 2
+   says, that someone may be an agent with a terminal: the harness cannot tell. A hand-written line can claim to have
+   been made at a terminal, by any name, so the person reads the diff too. A judgement or a
    review counts only for the code it was made for, so it is made again after the last code change. After a merge,
-   a person locks again, shown each record added or removed; the listing stops at 500 lines and points at
-   `git diff .harness/attested.jsonl` for the rest. Records an older version left in the local
+   a person locks again, shown each record added or removed; the listing is never cut. Records an older version left in the local
    ledger count only at the desk until a person runs `harness attest --from-ledger`; the local ledger is not
    anchored, so such a record may have been appended by hand, and the person reads each one the command lists before
    typing `copy`. At the desk the original and its copy are both read (a copied review weighs twice there; CI reads

@@ -272,7 +272,7 @@ test("quarantine is refused without recorded disagreement, and accepted with it"
   assert.equal(cli(root, ["quarantine", "add", "--target", "C1.a", "--reason", "r", "--owner", "o", "--expires", "9999-12-31", "--as-of", "2026-12-07"]).code, 3, "a quarantine for ever is a hole, and a hole is signed");
 });
 
-test("LK2, Q1: a quarantine written by hand is refused by the gate and is drift for the lock; one added through the CLI moves the lock", () => {
+test("LK2, Q1, AT7 (V3-1): a quarantine written by hand is refused by the gate and is drift for the lock; one added through the CLI waits for harness lock, which lists the entry and its flake record", () => {
   const root = project();
   cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
   cli(root, ["record", "--format", "exit", "--target", "C2.a", "--exit-code", "1"]);
@@ -285,12 +285,18 @@ test("LK2, Q1: a quarantine written by hand is refused by the gate and is drift 
   assert.equal(entry.added, "2026-12-07");
   assert.equal(entry.via, "no-terminal");
   assert.deepEqual(entry.cases, [""]);
-  // the CLI moved the lock for quarantine.json; the flake record, made through the test switch, waits for a person (AT7, R3)
+  // AT7, LK2 (V3-1, amended: the CLI used to move the lock for quarantine.json): only harness lock moves it; the entry and
+  // its flake record both wait for a person, and both are listed
+  assert.match(add.out, /the lock was not moved: only `harness lock` moves it/);
   const after = cli(root, ["lock", "--check", "--as-of", "2026-12-07"]);
   assert.equal(after.code, 2, after.out);
-  assert.doesNotMatch(after.out, /quarantine\.json changed/, "the CLI moved the lock for quarantine.json");
+  assert.match(after.out, /quarantine\.json changed since the lock/);
   assert.match(after.out, /\+ flake C2\.a flaky: \(the whole check\) by ana \(without a terminal: the test switch\)/);
-  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"], SIGN).code, 0);
+  assert.match(after.out, /\+ quarantine C2\.a set aside: \(the whole check\), until 2026-12-31, owner ana \(without a terminal: the test switch\) added 2026-12-07: timing/);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 3, "not accepted yet: the gate refuses");
+  const l = cli(root, ["lock", "--as-of", "2026-12-07"], SIGN);
+  assert.equal(l.code, 0);
+  assert.match(l.out, /Since the last lock: 2 change\(s\)/);
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
   writeFileSync(qfile, JSON.stringify([{ ...entry, expires: "2027-03-01" }], null, 2) + "\n");
   const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
@@ -639,6 +645,35 @@ test("CH8: twelve records written at once all land, in one chain that verifies",
   assert.equal(existsSync(join(root, ".harness", "ledger.jsonl.lock")), false, "the lock file is released");
   cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0, "the chain verifies");
+});
+
+test("LK1, AT7 (V3-1): retiring a kept case weakens the gate, so it does not move the lock: lock --check is drift, the gate refuses, and harness lock lists the retirement", () => {
+  const root = project();
+  cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);
+  cli(root, ["keep", "add", "--title", "a new regression", "--target", "C1.a"]);
+  cli(root, ["record", "--format", "exit", "--target", "K1", "--exit-code", "1"]);
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"], SIGN).code, 0);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2, "the kept case fails");
+  const lockFile = join(root, ".harness", "lock.json");
+  const locked = readFileSync(lockFile, "utf8");
+  const r = cli(root, ["keep", "retire", "--key", "K1", "--reason", "obsolete", "--by", "ana"], SIGN);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /the lock was not moved: only `harness lock` moves it/);
+  assert.equal(readFileSync(lockFile, "utf8"), locked);
+  const chk = cli(root, ["lock", "--check", "--as-of", "2026-12-07"]);
+  assert.equal(chk.code, 2, chk.out);
+  assert.match(chk.out, /the kept cases changed since the lock/);
+  assert.match(chk.out, /\+ retire kept case K1 by ana \(without a terminal: the test switch\): obsolete/);
+  const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
+  assert.equal(g.code, 3, "the retirement does not turn the reject into a commit before a person locks");
+  assert.match(g.out, /a kept case was retired \(only `harness lock` accepts that\)/);
+  const l = cli(root, ["lock", "--as-of", "2026-12-07"], SIGN);
+  assert.equal(l.code, 0);
+  assert.match(l.out, /Since the last lock: 1 change\(s\)[^\n]*\n {2}\+ retire kept case K1/);
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
+  // keep add only makes the gate stricter: it still moves the lock (LK1)
+  cli(root, ["keep", "add", "--title", "another", "--target", "C1.a"]);
+  assert.equal(cli(root, ["lock", "--check", "--as-of", "2026-12-07"]).code, 0);
 });
 
 test("LK1: records added after a lock cannot be removed again: every append moves the anchor", () => {

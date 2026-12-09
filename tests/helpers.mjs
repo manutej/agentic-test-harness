@@ -138,7 +138,7 @@ export function standIn(name, js) {
  * @param {Record<string, string>} [env]
  */
 export function cli(root, args, env = {}) {
-  const r = spawnSync(process.execPath, [CLI, args[0], "--root", root, ...args.slice(1)], { encoding: "utf8", env: { ...process.env, ...env }, input: "" });
+  const r = spawnSync(process.execPath, [CLI, args[0], "--root", root, ...args.slice(1)], { encoding: "utf8", env: { ...process.env, ...env }, input: "", maxBuffer: 256 * 1024 * 1024 });
   return { code: r.status ?? -1, out: r.stdout ?? "", err: r.stderr ?? "" };
 }
 
@@ -159,7 +159,7 @@ export function writeContract(root, contract) {
 export function tty(root, args, input = "", env = {}) {
   const q = (/** @type {string} */ a) => `'${a.replace(/'/g, "'\\''")}'`;
   const line = [process.execPath, CLI, args[0], "--root", root, ...args.slice(1)].map(q).join(" ");
-  const r = spawnSync("script", ["-qec", line, "/dev/null"], { encoding: "utf8", env: { ...process.env, HARNESS_SIGN_NONINTERACTIVE: "", ...env }, input });
+  const r = spawnSync("script", ["-qec", line, "/dev/null"], { encoding: "utf8", env: { ...process.env, HARNESS_SIGN_NONINTERACTIVE: "", ...env }, input, timeout: 120000, maxBuffer: 256 * 1024 * 1024 });
   if (r.error) return null;
   return { code: r.status ?? -1, out: (r.stdout ?? "").replace(/\r\n/g, "\n").replace(/\x1b\[[0-9;]*[A-Za-z]/g, "") };
 }

@@ -33,7 +33,7 @@ into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps
   "format": "ath-map/v1",
   "name": "the-loop",
   "kind": "skill",
-  "title": "The loop: one story, nine steps",
+  "title": "The loop: one story, ten steps",
   "question": "What does an agent do, in what order, and where does it have to stop?",
   "covers": [{ "file": "skills/test-harness/SKILL.md", "section": "## The loop", "until": "## Rules that are easy to break" }],
   "seen": { "digest": "…", "by": "who re-read it" },

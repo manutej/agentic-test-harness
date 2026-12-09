@@ -27,8 +27,8 @@ code's revision.
 The ledger is a per-run file. Two branches that both committed it would conflict on the first merge, and what
 counts is the run CI makes anyway. What a run cannot make, a person's or a reviewer's record, goes to
 `attested.jsonl` instead, which is committed: see `09-ci-and-agents.md`, "Records that travel". Two branches that each
-add a record merge it by union; both moved the lock, so `lock.json` conflicts, and a person runs `harness lock` once
-they have read the merged records. Kept cases are committed: if two branches each add one, Git reports a conflict
+add a record merge it by union; the lock anchors neither side's new records until a person runs `harness lock`,
+which lists them all. Kept cases are committed: if two branches each add one, Git reports a conflict
 in `kept.jsonl`; rebase, add yours again with `harness keep add`, and a person runs `harness lock`.
 
 A team that wants the ledger in Git (one long-lived branch, or an audit trail) removes it from
@@ -37,8 +37,11 @@ A team that wants the ledger in Git (one long-lived branch, or an audit trail) r
 Writing the lock is a person's act: it accepts the contract, the settings, the kept cases and the quarantine as
 they are. Without a terminal it is refused (the test switch `HARNESS_SIGN_NONINTERACTIVE=1` is for tests and demos,
 and every report then says the lock was written that way). `harness lock --check` only reads, and anyone may run it.
-A change the CLI makes moves the lock only from the state the lock knew: if a file was edited by hand first, the
-lock stays, the command says so, and the gate refuses the edit until a person reads it and writes the lock.
+Only `harness lock` moves the lock over a record of `attested.jsonl`, a quarantine added or a kept case retired,
+whoever made it: the person reads every change it lists and types how many there are. Three commands that only make
+the gate stricter still move it: `record` (with `--with-ledger`), `keep add` and `quarantine lift`, and only from
+the state the lock knew: if a file was edited by hand first, the lock stays, the command says so, and the gate
+refuses the edit until a person reads it and writes the lock.
 
 ## 1. Frame the story
 

@@ -79,17 +79,20 @@ Depth is the axis the pyramid leaves out. `harness guide <word>` explains a word
 7. **Review, by someone else.** A different agent or person, started fresh, scores the work with the review lenses
    (`harness reuse search review --kind rubric`) and records `harness record --format review ...`. A reviewer who
    wrote the checks does not count.
-8. **Gate.** `harness gate`. Exit 0 commit, 2 reject, 3 invalid input, 5 halt. Read `.harness/GATE.md` and report
+8. **Lock, by a person.** Every record of `.harness/attested.jsonl` (your review, your fail-first run, a person's
+   judgement, waiver, retraction or quarantine) and a retired kept case count only after a person runs
+   `harness lock` in a terminal, reads every change it lists, types how many there are, and commits `lock.json`.
+   No other command moves the lock. Do not run `harness lock` yourself, even when you have a terminal: tell the
+   person what is waiting. Before `.harness/` is first committed, the person locks once anyway: CI's
+   `harness lock --check` refuses to run without a lock.
+9. **Gate.** `harness gate`. Exit 0 commit, 2 reject, 3 invalid input, 5 halt. Read `.harness/GATE.md` and report
    its decision, its failures and its "did not establish" list to the user, in that order.
-9. **Capture.** When a failure is confirmed, `harness keep add`. When you wrote something another story could
+10. **Capture.** When a failure is confirmed, `harness keep add`. When you wrote something another story could
    reuse, or learned something the hard way, `harness capture ...` so the next person finds it at step 2.
    Then `harness index`. Details: `references/08-reuse-and-packs.md`.
-   Before you first commit `.harness/`, ask a person to run `harness lock` in a terminal (writing the lock is a
-   person's act, like signing) and commit `lock.json`: CI's `harness lock --check` refuses to run without it.
-   Commit `.harness/attested.jsonl` too: reviews, fail-first records, a person's judgements, waivers and the flake
-   evidence of quarantines are written there, and CI's gate reads them from it (`references/09-ci-and-agents.md`).
-   A record you make without a terminal (your review, your fail-first run) does not count until a person runs
-   `harness lock`, which shows it to them first: tell the person it is waiting.
+   Commit `.harness/attested.jsonl` and `lock.json` with the code: reviews, fail-first records, a person's
+   judgements, waivers and the flake evidence of quarantines are written there, and CI's gate reads them from it
+   (`references/09-ci-and-agents.md`).
 
 ## Rules that are easy to break
 
