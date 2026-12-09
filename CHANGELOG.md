@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+Fixed:
+
+- `harness record --format junit` accepted a report that was cut off before a failure, and recorded the failing test
+  as a pass; the gate then said commit. A report whose outermost element is never closed is now refused (JU9).
+- A `failure`, `error` or `skipped` element the reader could not read, such as one with an unquoted attribute or a
+  namespace, was skipped, so its test counted as a pass. Such a report is now refused (JU10).
+- A report that declares its own XML entities is refused, because the reader does not expand them and one could hide
+  a failure (JU11).
+- Test output that printed `<!--` in one test case and `-->` in a later one swallowed the cases in between, and the
+  report was refused as unreadable. Comments and CDATA are now removed in one pass.
+
+Tests added for edges nothing checked before: a hole or quarantine on its expiry date, a mutation score and a review
+score exactly at their minimum, and a model proof whose bridge is quarantined.
+
 ## 0.1.0 — 2026-12-07
 
 First release.

@@ -15,6 +15,7 @@ import { hashOf, sha256 } from "./lib/canon.mjs";
 import { appendChain, containsHead, headOf, readChain, verifyChain } from "./lib/chain.mjs";
 import { KEPT_KEY, checkSignature, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
 import { decide, hasFlakeEvidence } from "./lib/gate.mjs";
+import { reportProblem } from "./lib/junit.mjs";
 import { countsOf, currentRev, groupJUnit, mutationScore, readMutationElements, readPitXml, scanProof, statementInSources, verdictOf } from "./lib/ledger.mjs";
 import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib/packs.mjs";
 import { renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
@@ -527,6 +528,9 @@ function cmdRecord(root, flags) {
       const part = groupJUnit(one.text, { known, retired, forcedTarget: forced });
       // X7: the reader must account for every testcase element in the file, or the report is not recorded at all
       if (part.dropped > 0) throw new Refusal([`${one.path}: ${part.dropped} test case element(s) could not be read (malformed XML, or a layout this reader does not know).`, "Nothing was recorded. Please open an issue with the file."]);
+      // JU9, JU10, JU11: a report cut off before a failure, or with a failure the reader skips, would record a failing test as a pass
+      const problem = reportProblem(one.text);
+      if (problem) throw new Refusal([`${one.path}: ${problem}.`, "Nothing was recorded. If the run was interrupted, run the tests again and record the new report. If the file is whole, please open an issue with it."]);
       g.total += part.total; g.duration_ms += part.duration_ms; g.uncited.push(...part.uncited);
       g.unknown = [...new Set([...g.unknown, ...part.unknown])].sort();
       for (const [t, cases] of part.byTarget) g.byTarget.set(t, [...(g.byTarget.get(t) ?? []), ...cases]);
