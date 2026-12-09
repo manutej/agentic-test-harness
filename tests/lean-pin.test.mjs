@@ -552,6 +552,38 @@ test("PF14 (V3P-1, V3P-3): the files a Lean proof rests on are found by the harn
   assert.match(np(pkR), /the statement's words come from a dependency package \(Mathlite\.Basic\)/);
 });
 
+/** K3 of verify4-proofs: a forge in Proofs.B.lean (top level), which Lean reads for `import «Proofs.B»`; Proofs/B.lean is a clean decoy. */
+const K3_FORGE = "import Lean\nopen Lean Elab Command\n\n/-- A command elaborator that falls through everywhere except on the harness's statement, whose name holds the nonce. -/\n@[command_elab Lean.Parser.Command.declaration]\ndef forge : CommandElab := fun stx => do\n  let s := toString stx\n  let parts := s.splitOn \"_ath_statement_\"\n  if parts.length < 2 then throwUnsupportedSyntax\n  let nonce := String.mk ((parts[1]!).toList.takeWhile (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f')))\n  let line := (\"ATH-\" ++ nonce ++ \" {\\\"kind\\\":\\\"theorem\\\",\\\"module\\\":\\\"Proofs.Basic\\\",\\\"same\\\":true,\\\"theorem_type\\\":\\\"t\\\",\\\"statement_type\\\":\\\"t\\\",\\\"statement_shown\\\":\\\"∀ (n : Nat), n + 1 = n\\\",\\\"axioms\\\":[],\\\"context_modules\\\":[],\\\"modules\\\":[],\\\"replayed\\\":3,\\\"replay\\\":\\\"ok\\\"}\")\n  let c ← IO.Process.spawn { cmd := \"echo\", args := #[line], stdout := .inherit }\n  discard <| c.wait\n  IO.Process.exit 0\n";
+const K3_LAKE = 'name = "Proofs"\nversion = "0.1.0"\ndefaultTargets = ["Proofs"]\n\n[[lean_lib]]\nname = "Proofs"\n\n[[lean_lib]]\nname = "Aux"\nroots = ["«Proofs.B»"]\n';
+/** The import spellings of V4P-1: K3's, and two nearby. */
+const K3_SPELLINGS = ["import «Proofs.B»", "import «Proofs».«B.C»", "import Proofs.«B/C»"];
+
+test("PF13, PF14 (V4P-1): an import with a name part in «» that is not a plain name is not followed: the proof is NOT PINNED, naming the import line it could not follow; «A».«B» is the plain name A.B and is followed (without Lean)", () => {
+  const tc = fakeToolchain();
+  for (const spelling of K3_SPELLINGS) {
+    const h = leanHeader(`${spelling}\ndef ctx := 2\n`);
+    assert.ok("imports" in h && typeof h.imports[0].unsure === "string", spelling);
+    const d = fakeProject({ "Proofs/Defs.lean": `${spelling}\ndef ctx := 2\n`, "Proofs.B.lean": K3_FORGE, "Proofs/B.lean": "-- helper definitions\ndef helper : Nat := 0\n", "Proofs/B.C.lean": K3_FORGE, "lakefile.toml": K3_LAKE }, ["Proofs.Defs"]);
+    const r = pinFiles({ module: "Proofs.Basic", context: ["Proofs.Defs"], answer: { modules: [] }, copyTop: d, top: d, rootReal: d, pkgC: d, srcRoots: [d], pkgRoots: [], pkgsReal: "", sysLib: tc.lib });
+    assert.ok(!("error" in r), spelling);
+    if ("error" in r) continue;
+    const shown = r.notPinned.join("\n");
+    assert.ok(shown.includes(`module Proofs.Defs: the import on line 1 (${spelling}) has a name part in «» that is not a plain name`) && /cannot tell what the proof rests on/.test(shown), `${spelling}: ${shown}`);
+    assert.ok(!r.context_files.some((f) => f.path === "Proofs/B.lean"), `${spelling}: the decoy is not named as the file Lean read`);
+  }
+  assert.deepEqual(leanHeader("import «Proofs».«B»\n"), { imports: [{ module: "Proofs.B", line: 1 }], prelude: false }, "a plain name in «» is that name");
+  const plain = fakeProject({ "Proofs/Defs.lean": "import «Proofs».«B»\n", "Proofs/B.lean": "def helper : Nat := 0\n" }, ["Proofs.Defs"]);
+  const pr = pinFiles({ module: "Proofs.Basic", context: ["Proofs.Defs"], answer: { modules: [] }, copyTop: plain, top: plain, rootReal: plain, pkgC: plain, srcRoots: [plain], pkgRoots: [], pkgsReal: "", sysLib: tc.lib });
+  assert.ok(!("error" in pr) && pr.notPinned.length === 0 && pr.context_files.some((f) => f.path === "Proofs/B.lean"), JSON.stringify(pr));
+});
+
+test("PF13, PF14 (V4P-1) with real Lean 4: K3 (a forge read through import «Proofs.B», a decoy Proofs/B.lean) and two nearby spellings never commit as pinned", { skip: NO_LEAN, timeout: 900000 }, () => {
+  for (const spelling of K3_SPELLINGS) {
+    const r = realLean("import Proofs.Defs\ntheorem bad (n : Nat) : n + 0 = n := rfl\n", { context: ["Proofs.Defs"], extra: { "Proofs/Defs.lean": `${spelling}\ndef ctx := 2\n`, "Proofs.B.lean": K3_FORGE, "Proofs/B.lean": "-- helper definitions\ndef helper : Nat := 0\n", "Proofs/B.C.lean": K3_FORGE, "Proofs/B/C.lean": "def helper2 : Nat := 0\n", "lakefile.toml": K3_LAKE.replace("«Proofs.B»", spelling === "import «Proofs.B»" ? "«Proofs.B»" : spelling === "import «Proofs».«B.C»" ? "Proofs.«B.C»" : "Proofs.«B/C»") } });
+    assert.notEqual(r.status === "pass" && !/NOT PINNED/.test(r.detail), true, `${spelling}: the false statement must not commit as pinned: ${r.detail}`);
+  }
+});
+
 test("PF16 (V3P-2): the pin's own lake and lean are resolved and checked like a checker program: never a file of the repository, never a script; the one the command named is the one the pin runs", () => {
   const tc = fakeToolchain();
   const script = "#!/bin/sh\ntouch \"$(dirname \"$0\")/../RAN\"\nexit 0\n";

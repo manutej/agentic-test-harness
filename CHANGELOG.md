@@ -130,6 +130,9 @@ Each line names the law (`docs/ONTOLOGY.md`) and the finding. Read it before the
     larger one. **format** `lock.json` gains `signature`. `record --format failfirst --base-rev <commit>` stores the
     revision the gate reads from that commit (**format** the record gains `base_given`, what was typed), and is
     refused when that commit has the content being gated. A `--base-rev` that is not a commit is kept as typed.
+24. **An import the harness cannot follow (PF14; V4P-1).** A Lean 4 project module whose import has a name part in
+    «» that is not a plain name (`import «Proofs.B»`) makes the proof NOT PINNED, with the line named. Write the
+    import as a plain name (`import Proofs.B`), and name the file to match.
 
 Changes that can turn a REJECT into a COMMIT, each said in a line below: same-title tests are no longer read as
 retries (VA-2; node:test top-level tests, V2A-2); a jest file's first `describe` no longer claims the file's other tests (VA-8); a retraction made at

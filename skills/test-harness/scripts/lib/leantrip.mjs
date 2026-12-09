@@ -98,7 +98,7 @@ export const LEAN_ROOTS = ["Init", "Std", "Lean", "Lake", "LakeMain"];
  * name each, until the first other word. A name may be written in «» parts. Returns `error` when the header cannot be
  * read (an unclosed comment, an `import` with no name): the harness then cannot know what the module loads.
  * @param {string} text
- * @returns {{ imports: Array<{ module: string, line: number }>, prelude: boolean } | { error: string }}
+ * @returns {{ imports: Array<{ module: string, line: number, unsure?: string }>, prelude: boolean } | { error: string }} unsure: the import as written, when a part in «» is not a plain name (V4P-1)
  */
 export function leanHeader(text) {
   let i = text.charCodeAt(0) === 0xfeff ? 1 : 0;
@@ -119,17 +119,21 @@ export function leanHeader(text) {
     }
   };
   const word = (/** @type {string} */ w) => text.startsWith(w, i) && !/[\p{L}\p{N}_'!?.]/u.test(text[i + w.length] ?? "");
+  // V4P-1: a part in «» whose content is not a plain name (a dot, a slash, a space...) is one name part that Lean reads
+  // from a file the harness does not resolve with certainty (`«Proofs.B»` is the file Proofs.B.lean, not Proofs/B.lean)
+  let unsure = false;
   /** @returns {string | null} */
   const ident = () => {
     const parts = [];
+    unsure = false;
     for (;;) {
-      if (text[i] === "«") { const e = text.indexOf("»", i); if (e < 0) return null; parts.push(text.slice(i + 1, e)); i = e + 1; }
+      if (text[i] === "«") { const e = text.indexOf("»", i); if (e < 0) return null; const part = text.slice(i + 1, e); if (!/^[\p{L}_][\p{L}\p{N}_'!?]*$/u.test(part)) unsure = true; parts.push(part); i = e + 1; }
       else { const m = /^[\p{L}_][\p{L}\p{N}_'!?]*/u.exec(text.slice(i, i + 400)); if (!m) return null; parts.push(m[0]); i += m[0].length; }
       if (text[i] === "." && (text[i + 1] === "«" || /[\p{L}_]/u.test(text[i + 1] ?? ""))) { i++; continue; }
       return parts.join(".");
     }
   };
-  /** @type {Array<{ module: string, line: number }>} */
+  /** @type {Array<{ module: string, line: number, unsure?: string }>} */
   const imports = [];
   if (!skip()) return { error: "a comment is not closed" };
   const prelude = word("prelude");
@@ -143,7 +147,7 @@ export function leanHeader(text) {
     if (word("runtime")) { i += "runtime".length; if (!skip()) return { error: "a comment is not closed" }; }
     const m = ident();
     if (m === null || m === "") return { error: `line ${lineAt(at)}: an import with no module name Lean would read` };
-    imports.push({ module: m, line: lineAt(at) });
+    imports.push({ module: m, line: lineAt(at), ...(unsure ? { unsure: text.slice(at, i).replace(/\s+/g, " ") } : {}) });
   }
   return { imports, prelude };
 }

@@ -434,7 +434,11 @@ export function moduleClosure(start, where, read) {
     try { text = read(w.file); } catch { problems.push(`module ${m}: its source cannot be read`); continue; }
     const h = leanHeader(text);
     if ("error" in h) { problems.push(`the imports of module ${m} cannot be read (${h.error})`); continue; }
-    for (const im of h.imports) todo.push({ m: im.module, from: m });
+    for (const im of h.imports) {
+      // V4P-1: an import the harness cannot resolve as Lean does is not followed: the proof is not pinned, and the line is named
+      if (im.unsure !== undefined) { problems.push(`module ${m}: the import on line ${im.line} (${im.unsure}) has a name part in «» that is not a plain name, which Lean reads from a file the harness does not resolve with certainty, so it cannot follow it`); continue; }
+      todo.push({ m: im.module, from: m });
+    }
   }
   return { project, packages, problems };
 }
