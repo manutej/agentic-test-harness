@@ -1431,7 +1431,7 @@ function cmdRun(root, flags, rest) {
       src = srcs.length === 1 ? { path: srcs[0].path, sha256: srcs[0].sha256 } : { path: `${srcs.length} report files`, sha256: sha256(srcs.map((x) => x.sha256).join("\n")), files: srcs.map((x) => ({ path: x.path, sha256: x.sha256 })) };
     } else if (r.status === 0) throw new Refusal(`${rest.join(" ")} passed (exit 0): a fail-first run must fail on the old code. Nothing was recorded.`);
     const rec = attest(root, flags, { kind: "failfirst", rev: runRev.rev, target, base_rev: runRev.rev, verdict: "fail", cases: failed, how: "observed", obligation_sha256: obligationHash(contract, target), output_sha256: sha256(out), command: rest, exit_code: r.status ?? -1, ...(src ? { source: src } : {}), by: String(ffBy), via: process.stdin.isTTY ? "terminal" : "no-terminal" });
-    say(`${target}  FAILED FIRST, observed: \`${rest.join(" ")}\` exit ${r.status ?? "none"} at ${runRev.rev.slice(0, 17)}; failing: ${failed.map((n) => n || "(the whole check)").join(", ")}  ${rec.id.slice(0, 12)}`, ATTESTED_SAID);
+    say(`${target}  FAILED FIRST, observed: \`${rest.join(" ")}\` exit ${r.status ?? "none"} at ${runRev.rev.slice(0, 17)}; failing: ${failed.map((n) => n || "(the whole check)").join(", ")}  ${rec.id.slice(0, 12)}`, `It counts only for a gate at other code than ${runRev.rev.slice(0, 17)} (FF1, V3-3): it shows the check fails here, so put the new code back before you gate.`, ATTESTED_SAID);
     return EXIT.commit;
   }
   /** @type {Record<string, unknown> | undefined} */

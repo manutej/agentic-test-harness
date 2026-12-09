@@ -788,11 +788,16 @@ test("FF1 (V2R-3, R4) CLI: an agent's hand-written JUnit is not a fail-first run
   const stale = cli(root, ["run", "--fail-first", "--target", "C1.a", "--by", "agent", "--file", out, "--", process.execPath, "-e", "process.exit(1)"], DESK);
   assert.equal(stale.code, 3, "a report the run did not write");
   assert.match(stale.err, /was not written by this run/);
+  // FF1 (V3-3, amended: this test used to run the fail-first at the code it then gated): the old code is put in place
+  // first, as 09 says, and restored after, so the run is about other code
+  const good = readFileSync(join(root, "src", "booking.py"), "utf8");
+  put(root, "src/booking.py", "def overlaps(a, b):\n    return False\n");
   const seen = cli(root, ["run", "--fail-first", "--target", "C1.a", "--by", "agent", "--file", out, "--", process.execPath, script("fail")], DESK);
   assert.equal(seen.code, 0, seen.err);
   assert.match(seen.out, /FAILED FIRST, observed: .* failing: t › \[C1\.a\] refuses an overlapping slot/);
   const env = { ...DESK };
   for (const t of ["C1.f"]) assert.equal(cli(root, ["run", "--fail-first", "--target", t, "--by", "agent", "--", process.execPath, "-e", "process.exit(1)"], env).code, 0);
+  put(root, "src/booking.py", good);
   assert.equal(cli(root, ["record", "--format", "junit", "--file", report(GREEN), "--author", "dev"], DESK).code, 0);
   assert.equal(cli(root, ["gate", "--as-of", TODAY], DESK).code, 3, "made without a terminal: not anchored until a person locks");
   assert.equal(cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);

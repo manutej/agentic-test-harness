@@ -65,7 +65,8 @@ Stated plainly, so nobody discovers them in production.
    A fail-first record "observed" by `harness run --fail-first` means the harness ran that command and saw it fail:
    the command is in the record and in every report, but the harness cannot tell a real test from a script that
    writes a failing report and exits 1, so a person reads the command when they lock: `harness lock` shows it,
-   with its exit code and the code it ran on (V3-2). One "attested" by a person is
+   with its exit code and the code it ran on (V3-2). A fail-first record made at the code being gated does not count (V3-3): the harness runs
+   the command on the working tree as it is, so a person puts the old code in place first. One "attested" by a person is
    their word, and every report says "attested by <who>, not observed". A fail-first record counts only for the
    contract version it was made for: after a claim is re-signed, the check must be seen failing again (on the old
    code, or against a planted bug), or killed by a mutant.

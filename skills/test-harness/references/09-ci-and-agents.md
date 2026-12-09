@@ -109,8 +109,10 @@ whoever can push.
 
 1. a judgement of a `policy` obligation (`record --format judgement`, a person at a terminal);
 2. a review (`record --format review`);
-3. a fail-first record: observed (`run --fail-first --target <id> --by WHO -- <command>`: the harness runs the check
-   on the old code and sees it fail; anyone may), or attested by a person at a terminal
+3. a fail-first record: observed (`run --fail-first --target <id> --by WHO -- <command>`: the harness runs the
+   command you give, on the working tree as it is, and sees it fail; anyone may). Put the old code in place first
+   (check it out, or put the bug back), run, then restore the new code: a fail-first record made at the code being
+   gated does not count, because fail-first is evidence that the check fails on other code. Or attested by a person at a terminal
    (`record --format failfirst --by WHO --file <report>`; every report then says "attested by WHO, not observed");
 4. a waiver of a proof scan marker (`record --format waiver`, a person at a terminal);
 5. a retraction of one of these (`record --format retract`, a person at a terminal);

@@ -715,7 +715,9 @@ export function decide(input) {
   // harness observed the run (harness run --fail-first: output_sha256) or a named person attested it, and only while one
   // of the cases that failed is among the target's cases at this revision (the same check, not another test)
   const casesNow = (/** @type {string} */ t) => new Set((byTarget.get(t) ?? []).flatMap((r) => casesOf(r).map((c) => c.name)));
-  const ffCounts = (/** @type {ChainRecord} */ r) => r.kind === "failfirst" && r.contract_sha256 === hashNow && r.obligation_sha256 === obligationHash(contract, String(r.target ?? "")) && Array.isArray(r.cases) && r.cases.some((c) => casesNow(String(r.target)).has(String(c))) && ((r.how === "observed" && typeof r.output_sha256 === "string") || (r.how === "attested" && typeof r.by === "string" && r.by.trim() !== ""));
+  // FF1 (V3-3): and only when it was made on other code than the code gated now: the same code both failing and passing
+  // the same check means the command made it fail, not the code
+  const ffCounts = (/** @type {ChainRecord} */ r) => r.kind === "failfirst" && String(r.base_rev ?? "") !== rev && r.contract_sha256 === hashNow && r.obligation_sha256 === obligationHash(contract, String(r.target ?? "")) && Array.isArray(r.cases) && r.cases.some((c) => casesNow(String(r.target)).has(String(c))) && ((r.how === "observed" && typeof r.output_sha256 === "string") || (r.how === "attested" && typeof r.by === "string" && r.by.trim() !== ""));
   const ffCounted = ledger.filter(ffCounts);
   const failFirstSeen = new Set(ffCounted.map((r) => String(r.target)));
   for (const r of ffCounted) used.add(r.id);
@@ -853,7 +855,7 @@ export function decide(input) {
   // AT8, D5: what came from .harness/attested.jsonl is listed in one place (report.attested); the notes say how much,
   // what does not count, and what was made through the test switch
   const policyIds = new Set(obligations.filter((o) => o.depth === "policy").map((o) => o.id));
-  const finalLines = merged.lines(gone, used, (r) => r.kind === "judgement" ? (policyIds.has(String(r.target)) ? "a later record decided it" : `${String(r.target)} is not a policy obligation: nothing reads a judgement of it`) : r.kind === "flake" ? `no quarantine of ${String(r.target)} rests on it` : r.kind === "waiver" ? "no proof recorded at this revision has this marker in this exact file content" : r.kind === "failfirst" ? "none of the cases it names ran at this revision, or it is neither observed nor attested" : "nothing read it");
+  const finalLines = merged.lines(gone, used, (r) => r.kind === "judgement" ? (policyIds.has(String(r.target)) ? "a later record decided it" : `${String(r.target)} is not a policy obligation: nothing reads a judgement of it`) : r.kind === "flake" ? `no quarantine of ${String(r.target)} rests on it` : r.kind === "waiver" ? "no proof recorded at this revision has this marker in this exact file content" : r.kind === "failfirst" ? (String(r.base_rev ?? "") === rev ? "made at the code gated now, which passes the same check: fail-first is evidence that the check fails on other code (the old code, or the code with the bug put back), so it does not count. Put the old code in place, run harness run --fail-first, then restore the code" : "none of the cases it names ran at this revision, or it is neither observed nor attested") : "nothing read it");
   if (finalLines.length) {
     const n = (/** @type {AttestedLine["status"]} */ st) => finalLines.filter((l) => l.status === st).length;
     const quiet = finalLines.filter((l) => l.via === "no-terminal");

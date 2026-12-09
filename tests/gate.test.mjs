@@ -753,3 +753,19 @@ test("G5 (R-14): a kept case quarantined until today is still a kept case that i
   assert.equal(on.decision, "reject");
   assert.match(JSON.stringify(on.kept), /quarantined until 2026-12-31/, "on its last day the quarantine still holds, so the kept case is named as not running");
 });
+
+test("FF1 (V3-3): a fail-first record made at the code being gated does not count: fail-first is evidence that the check fails on other code", () => {
+  const cfg = lenient();
+  cfg.calibration.fail_first = "require";
+  const at = (/** @type {string} */ t, /** @type {string} */ base) => ({ ...failFirst(t), rev: base, base_rev: base });
+  // the same three records, made on other code: they count
+  const other = decide(gateInput({ config: cfg, bodies: [...greenLedger(), ...["C1.a", "C1.b", "C2.a"].map((t) => at(t, "c".repeat(40)))] }));
+  assert.equal(other.decision, "commit", other.failures.join("\n"));
+  // C1.a's made at REV, the code gated now: the command made it fail, not the code
+  const here = decide(gateInput({ config: cfg, bodies: [...greenLedger(), at("C1.a", REV), ...["C1.b", "C2.a"].map((t) => at(t, "c".repeat(40)))] }));
+  assert.equal(here.decision, "reject");
+  assert.match(here.failures.join("\n"), /never seen failing: C1\.a/);
+  // the same for one a person attested: the old code is other code
+  const att = decide(gateInput({ config: cfg, bodies: [...greenLedger(), { ...at("C1.a", REV), how: "attested", by: "Ana" }, ...["C1.b", "C2.a"].map((t) => at(t, "c".repeat(40)))] }));
+  assert.match(att.failures.join("\n"), /never seen failing: C1\.a/);
+});
