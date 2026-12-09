@@ -60,7 +60,7 @@ export const KIND_FIELDS = {
   review: ["rev", "rev_tops", "lens", "score", "confidence", "reviewer"],
   retract: ["rev", "retracts", "reason"],
   waiver: ["rev", "target", "marker", "path", "sha256", "reason"],
-  failfirst: ["rev", "target", "base_rev", "verdict", "cases", "how", "obligation_sha256", "output_sha256", "command", "exit_code", "source"],
+  failfirst: ["rev", "target", "base_rev", "base_given", "verdict", "cases", "how", "obligation_sha256", "output_sha256", "command", "exit_code", "source"],
   flake: ["target", "cases", "runs", "reason", "obligation_sha256"],
 };
 
@@ -110,7 +110,7 @@ export function attestedIssue(r) {
   if (unknown.length) return `it has a field this file does not know: ${unknown.join(", ")}`;
   if (r.from_ledger !== undefined && !(typeof r.from_ledger === "string" && /^[0-9a-f]{64}$/.test(r.from_ledger))) return "from_ledger is the 64-character id of the ledger record it was copied from";
   if (r.copied_via !== undefined && r.copied_via !== "terminal" && r.copied_via !== "no-terminal") return 'copied_via is "terminal" or "no-terminal"';
-  for (const k of ["note", "ci_env", "rev", "target", "reason", "marker", "path", "lens", "reviewer", "base_rev"]) if (r[k] !== undefined && typeof r[k] !== "string") return `${k} is text`;
+  for (const k of ["note", "ci_env", "rev", "target", "reason", "marker", "path", "lens", "reviewer", "base_rev", "base_given"]) if (r[k] !== undefined && typeof r[k] !== "string") return `${k} is text`;
   if (r.recorded_in_ci !== undefined && typeof r.recorded_in_ci !== "boolean") return "recorded_in_ci is true or false";
   if (r.kind !== "retract" && !text(r.target) && r.kind !== "review") return "it names no target";
   switch (r.kind) {

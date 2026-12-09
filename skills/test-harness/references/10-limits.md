@@ -74,7 +74,10 @@ Stated plainly, so nobody discovers them in production.
    writes a failing report and exits 1, so a person reads the command when they lock: `harness lock` shows it,
    with its exit code and the code it ran on (V3-2). A fail-first record made at the code being gated does not count (V3-3): the harness runs
    the command on the working tree as it is, so a person puts the old code in place first. One "attested" by a person is
-   their word, and every report says "attested by <who>, not observed". A fail-first record counts only for the
+   their word. When its `--base-rev` names a commit, the harness stores the revision the gate reads from that commit and
+   refuses it when that is the code being gated (V4L-2); a `--base-rev` that is not a commit (a planted bug described
+   in words) is kept as typed, and `harness lock` shows the base of every fail-first record. Every report of an
+   attested one says "attested by <who>, not observed". A fail-first record counts only for the
    contract version it was made for: after a claim is re-signed, the check must be seen failing again (on the old
    code, or against a planted bug), or killed by a mutant.
 12. **One report is one run only byte for byte.** The same bytes count once toward `min_runs`; a rerun is trusted to

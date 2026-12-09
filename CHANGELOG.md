@@ -124,6 +124,12 @@ Each line names the law (`docs/ONTOLOGY.md`) and the finding. Read it before the
     and `lean` follow the checker rule (never in the repository, never a script). A statement whose words come from a
     dependency package (Mathlib) was refused; it now passes as NOT PINNED, with the reason, under the default
     `proof.unpinned`.
+23. **The lock lists everything it anchors; an attested fail-first names its base (LK4, FF1; V4L-1, V4L-2).**
+    `harness lock` now lists, and counts in the number the person types, each setting changed (with "relaxed"),
+    the contract and its signature, packs and the ledger: a person who used to type the count of records types a
+    larger one. **format** `lock.json` gains `signature`. `record --format failfirst --base-rev <commit>` stores the
+    revision the gate reads from that commit (**format** the record gains `base_given`, what was typed), and is
+    refused when that commit has the content being gated. A `--base-rev` that is not a commit is kept as typed.
 
 Changes that can turn a REJECT into a COMMIT, each said in a line below: same-title tests are no longer read as
 retries (VA-2; node:test top-level tests, V2A-2); a jest file's first `describe` no longer claims the file's other tests (VA-8); a retraction made at

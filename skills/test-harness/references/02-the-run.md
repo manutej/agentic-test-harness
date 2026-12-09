@@ -183,6 +183,7 @@ harness run --fail-first --target C1.a --by "test-author" --file reports/base.xm
 git stash pop        # to .harness/attested.jsonl, observed: the harness ran it and kept a digest of its output
 # or a person at a terminal attests a report the harness did not see made (every report says "not observed"):
 # harness record --format failfirst --target C1.a --base-rev <base commit> --file reports/base.xml --by "Ana Souza"
+# (a commit with the code being gated is refused: it would not count)
 
 # mutation
 harness record --format mutation-pit --file target/pit-reports/mutations.xml --tool pitest --scope changed-lines

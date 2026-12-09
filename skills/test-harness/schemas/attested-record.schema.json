@@ -102,6 +102,10 @@
     "base_rev": {
       "type": "string"
     },
+    "base_given": {
+      "type": "string",
+      "description": "What the person typed as --base-rev when it named a commit; base_rev is then the revision the gate reads from that commit (V4L-2)"
+    },
     "source": {
       "type": "object"
     },

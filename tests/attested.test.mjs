@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { REPO, REV, baseContract, cli, failFirst, gateInput, greenLedger, lenient, result, signed, tmp, tty, writeContract } from "./helpers.mjs";
 import { decide } from "../skills/test-harness/scripts/lib/gate.mjs";
@@ -14,6 +14,7 @@ import { canon } from "../skills/test-harness/scripts/lib/canon.mjs";
 import { attestedId, obligationHash, readAttested } from "../skills/test-harness/scripts/lib/attest.mjs";
 import { contractHash } from "../skills/test-harness/scripts/lib/contract.mjs";
 import { idOf } from "../skills/test-harness/scripts/lib/chain.mjs";
+import { revisionOf, revisionOfCommit } from "../skills/test-harness/scripts/lib/ledger.mjs";
 
 const SIGN = { HARNESS_SIGN_NONINTERACTIVE: "1" }; // a person-only act, replayed with the test switch
 /** Outside CI, whatever the machine running the tests says. */
@@ -710,6 +711,40 @@ test("AT7, LK4 (V4L-1): harness lock lists a change to the contract and its sign
   const s = cli(root, ["lock", "--check"], DESK);
   assert.equal(s.code, 2, s.out);
   assert.match(s.out, /~ signature by Bea .* -> by Cy /);
+});
+
+test("FF1 (V4L-2): an attested fail-first whose --base-rev names the code being gated is refused; a real base commit is stored in the gate's form, and harness lock shows the base revision of every fail-first record", () => {
+  const root = desk({ quarantine: false, judge: false });
+  const base = report([["[C1.a] refuses an overlapping slot", "fail"]]);
+  // HEAD is the code being gated (the working tree is clean)
+  const same = cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "HEAD", "--file", base, "--by", "Dana"], { ...DESK, ...SIGN });
+  assert.equal(same.code, 3, same.out + same.err);
+  assert.match(same.err, /--base-rev HEAD names the code being gated/);
+  // the old code, committed before the fix: a real base
+  put(root, "src/booking.py", "def overlaps(a, b):\n    return a.start <= b.end and b.start <= a.end\n");
+  git(root, ["add", "-A"]); git(root, ["commit", "-qm", "the fix"]);
+  const ok = cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "HEAD~1", "--file", report([["[C1.a] refuses an overlapping slot", "fail"]]), "--by", "Dana"], { ...DESK, ...SIGN });
+  assert.equal(ok.code, 0, ok.out + ok.err);
+  const rec = readFileSync(join(root, ".harness", "attested.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((r) => r.kind === "failfirst");
+  assert.match(String(rec?.base_rev), /^tree\.[0-9a-f]{24}$/);
+  assert.equal(rec?.base_given, "HEAD~1");
+  const l = cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN });
+  assert.equal(l.code, 0, l.out + l.err);
+  assert.match(l.out, /\+ failfirst C1\.a fail \(attested, from \S+ at tree\.[0-9a-f]{24} \(given as HEAD~1\)\) by Dana/);
+  // a base that is not a commit (a planted bug described in words) is kept as typed, and shown
+  const planted = cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "planted: < became <=", "--file", report([["[C1.a] refuses an overlapping slot", "fail"]]), "--by", "Dana"], { ...DESK, ...SIGN });
+  assert.equal(planted.code, 0, planted.out + planted.err);
+  assert.match(cli(root, ["lock", "--check"], DESK).out, /\(attested, from \S+ at planted: < became <=\)/);
+});
+
+test("FF1 (V4L-2): the revision of a commit, computed from Git, is the revision the gate reads from a clean checkout of it (a symlink, a nested file and the harness's own files included)", () => {
+  const root = desk({ quarantine: false, judge: false });
+  put(root, "src/deep/x.txt", "x\n");
+  symlinkSync("booking.py", join(root, "src", "link.py"));
+  git(root, ["add", "-A"]); git(root, ["commit", "-qm", "more"]);
+  assert.equal(revisionOfCommit(root, "HEAD")?.rev, revisionOf(root).rev);
+  assert.notEqual(revisionOfCommit(root, "HEAD~1")?.rev, revisionOf(root).rev);
+  assert.equal(revisionOfCommit(root, "planted: < became <="), null);
 });
 
 test("G4, C14 (V2R-4): reviewer names compare without case or surrounding space: \"Bob\" and \"bob \" are one reviewer, short of min_reviewers 2", () => {

@@ -17,7 +17,7 @@ import { KEPT_KEY, checkSignature, citationHint, contractHash, isDate, needsEvid
 import { decide, flakeEvidence, judgeProof, nameKey } from "./lib/gate.mjs";
 import { changedSources, leanSources, pinLean, toolchainText } from "./lib/leanpin.mjs";
 import { BUILD_PREFIX, scanBuildTime } from "./lib/leantrip.mjs";
-import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanListHash, scanProof, verdictOf } from "./lib/ledger.mjs";
+import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, revisionOfCommit, scanListHash, scanProof, verdictOf } from "./lib/ledger.mjs";
 import { decodeEntities, parseJUnit } from "./lib/junit.mjs";
 import { findProgram, insideFolder, isScript, versionOf } from "./lib/program.mjs";
 import { leanAxioms, nearestLine, smtChecks, tieStatement } from "./lib/proof.mjs";
@@ -1243,8 +1243,13 @@ function cmdRecord(root, flags) {
     // report says "attested by <who>, not observed". `harness run --fail-first` is the observed route (anyone, an agent too)
     const via = (() => { try { return personOnly("attesting a fail-first run"); } catch (e) { throw new Refusal([...(e instanceof Refusal ? e.lines : []), `The harness did not see this report made. To show a check fails first without a person, let the harness run it on the old code: harness run --fail-first --target ${target} --by <who> --file <report> -- <test command>`]); } })();
     const failed = [...new Set(cases.filter((c) => c.status !== "pass").map((c) => c.name))].sort();
-    const r = attest(root, flags, { kind: "failfirst", rev, target, base_rev: req(flags, "base-rev"), verdict: v, cases: failed, how: "attested", obligation_sha256: obligationHash(contract, target), source: src, by, via });
-    say(`${target}  failed first on ${String(r.base_rev).slice(0, 12)}, attested by ${by} (not observed): ${failed.map((n) => n || "(the whole check)").join(", ")}  ${r.id.slice(0, 12)}`, ATTESTED_SAID);
+    // FF1 (V4L-2): a base that names a commit is stored as the revision the gate reads from that commit, so the rule for an
+    // observed record holds here too: made at the code being gated, it does not count. Refused now, at once.
+    const given = req(flags, "base-rev");
+    const baseCommit = refusing(() => revisionOfCommit(root, given));
+    if (baseCommit && baseCommit.rev === rev) throw new Refusal([`--base-rev ${given} names the code being gated (commit ${baseCommit.commit.slice(0, 12)} has the same content, ${rev}): fail-first is evidence that the check fails on other code, so it would not count.`, "Name the commit before the change (the old code), or let the harness see it fail there: harness run --fail-first ..."]);
+    const r = attest(root, flags, { kind: "failfirst", rev, target, base_rev: baseCommit ? baseCommit.rev : given, ...(baseCommit ? { base_given: given } : {}), verdict: v, cases: failed, how: "attested", obligation_sha256: obligationHash(contract, target), source: src, by, via });
+    say(`${target}  failed first on ${String(r.base_rev).slice(0, 29)}${baseCommit ? ` (given as ${given}, commit ${baseCommit.commit.slice(0, 12)})` : ""}, attested by ${by} (not observed): ${failed.map((n) => n || "(the whole check)").join(", ")}  ${r.id.slice(0, 12)}`, ATTESTED_SAID);
     return EXIT.commit;
   }
   if (format === "judgement") {
@@ -1730,7 +1735,8 @@ function madeHow(r) {
 function failFirstWhat(r) {
   if (r.how === "observed") return `${String(r.verdict)} (observed: \`${(Array.isArray(r.command) ? r.command : []).map(String).join(" ")}\` exit ${String(r.exit_code ?? "?")} at ${String(r.base_rev ?? "?").slice(0, 12)})`;
   const src = /** @type {{ path?: unknown } | undefined} */ (r.source);
-  return `${String(r.verdict)} (attested${src && typeof src.path === "string" ? `, from ${src.path}` : ""})`;
+  // V4L-2: the base revision of every fail-first record is shown, and what the person typed when it named a commit
+  return `${String(r.verdict)} (attested${src && typeof src.path === "string" ? `, from ${src.path}` : ""} at ${String(r.base_rev ?? "?").slice(0, 29)}${typeof r.base_given === "string" ? ` (given as ${r.base_given})` : ""})`;
 }
 
 /**

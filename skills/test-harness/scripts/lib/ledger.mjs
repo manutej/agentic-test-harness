@@ -11,7 +11,8 @@
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sha256 } from "./canon.mjs";
 import { citations, citationForms } from "./contract.mjs";
@@ -291,8 +292,7 @@ export function revisionOf(cwd) {
   const prefix = git(["rev-parse", "--show-prefix"]).stdout.trim();
   // X-9: this harness's own folder is outside the revision (nothing else may live there: the gate refuses strays).
   // Another package's harness (init --here) is outside it too, but only its own files: anything else hidden there is code.
-  const harnessFiles = ["contract.json", "config.json", "ledger.jsonl", "kept.jsonl", "quarantine.json", "lock.json", "GATE.md", "gate.json", "MAP.md", "INDEX.md", ".gitignore", ".gitattributes", "attested.jsonl", "*.lock", "packs/**", "tnh/**"];
-  const scope = ["--", ".", `:(exclude)${prefix}.harness`, ...harnessFiles.map((f) => `:(exclude,glob)**/.harness/${f}`)];
+  const scope = revisionScope(prefix);
   /** @param {string[]} args @param {string} [input] @returns {string} */
   const run = (args, input) => {
     const r = git(args, top, input);
@@ -354,6 +354,17 @@ export function revisionOf(cwd) {
     if (ids.length !== plain.length) throw new Error(`could not read the git state of ${top}: hash-object answered ${ids.length} of ${plain.length} paths`);
     plain.forEach((p, i) => state.set(p, ids[i]));
   }
+  return revOfState(state);
+}
+
+/** X-9: the paths a revision covers: everything but this harness's own folder and other harnesses' own files. @param {string} prefix @returns {string[]} */
+function revisionScope(prefix) {
+  const harnessFiles = ["contract.json", "config.json", "ledger.jsonl", "kept.jsonl", "quarantine.json", "lock.json", "GATE.md", "gate.json", "MAP.md", "INDEX.md", ".gitignore", ".gitattributes", "attested.jsonl", "*.lock", "packs/**", "tnh/**"];
+  return ["--", ".", `:(exclude)${prefix}.harness`, ...harnessFiles.map((f) => `:(exclude,glob)**/.harness/${f}`)];
+}
+
+/** The revision and its per-top digests from the content id of each path. @param {Map<string, string>} state @returns {{ rev: string, tops: Record<string, string> }} */
+function revOfState(state) {
   const sorted = [...state.entries()].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0));
   const text = sorted.map(([p, id]) => `${p}\0${id}`).join("\n");
   /** @type {Map<string, string[]>} */
@@ -365,4 +376,44 @@ export function revisionOf(cwd) {
   }
   const tops = Object.fromEntries([...groups.entries()].map(([t, lines]) => [t, sha256(lines.join("\n")).slice(0, 12)]));
   return { rev: `tree.${sha256(text).slice(0, 24)}`, tops };
+}
+
+/**
+ * FF1 (V4L-2): the revision the gate would read from a clean checkout of a commit, computed from Git without checking
+ * it out: the commit's tree read into a scratch index and listed with the same scope as revisionOf; a symbolic link
+ * by its target, a submodule by its commit id (as revisionOf does for one not checked out). Null when `given` does
+ * not name a commit (a planted bug described in words, say).
+ * @param {string} cwd
+ * @param {string} given
+ * @returns {{ rev: string, commit: string } | null}
+ */
+export function revisionOfCommit(cwd, given) {
+  /** @param {string[]} args @param {Record<string, string>} [env] @param {string} [dir] */
+  const git = (args, env = {}, dir = cwd) => spawnSync("git", args, { cwd: dir, encoding: "utf8", maxBuffer: 1024 * 1024 * 1024, env: { ...process.env, ...env } });
+  if (given.trim() === "" || given.startsWith("-")) return null;
+  const c = git(["rev-parse", "--verify", "--quiet", `${given}^{commit}`]);
+  if (c.error || c.status !== 0) return null;
+  const commit = c.stdout.trim();
+  const top = git(["rev-parse", "--show-toplevel"]).stdout.trim();
+  const prefix = git(["rev-parse", "--show-prefix"]).stdout.trim();
+  const dir = mkdtempSync(join(tmpdir(), "ath-rev-"));
+  try {
+    const env = { GIT_INDEX_FILE: join(dir, "index") };
+    const must = (/** @type {ReturnType<typeof git>} */ r) => { if (r.error || r.status !== 0) throw new Error(`could not read commit ${commit} of ${top}: ${r.error ? r.error.message : (r.stderr ?? "").trim()}`); return r.stdout; };
+    must(git(["read-tree", commit], env, top));
+    /** @type {Map<string, string>} */
+    const state = new Map();
+    for (const e of must(git(["ls-files", "-s", "-z", ...revisionScope(prefix)], env, top)).split("\0")) {
+      const tab = e.indexOf("\t");
+      if (tab < 0) continue;
+      const [mode, id] = e.slice(0, tab).split(" ");
+      const path = e.slice(tab + 1);
+      if (mode === "120000") {
+        const t = spawnSync("git", ["cat-file", "blob", id], { cwd: top, maxBuffer: 1024 * 1024 * 1024 });
+        if (t.error || t.status !== 0) throw new Error(`could not read the link ${path} of commit ${commit}`);
+        state.set(path, `link:${sha256(t.stdout)}`);
+      } else state.set(path, id);
+    }
+    return { rev: revOfState(state).rev, commit };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 }
