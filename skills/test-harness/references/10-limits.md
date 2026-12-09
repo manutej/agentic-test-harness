@@ -188,7 +188,7 @@ them apart. It then reads the case as not passed, or says plainly that it cannot
       `propext`, `Classical.choice` and `Quot.sound` other than those the signed contract lists. What it does not
       promise: that the context modules define the statement's words as the claim needs. A person reads them, and
       the project modules they import, in full; every gate report names them with their hashes. Their words must
-      be defined in the repository (item 2.4). Nor does it hold
+      be defined in the repository (item 2.4), and their notation shapes how the statement reads (item 2.5). Nor does it hold
       against build-time code (item 1). Lean and Lake themselves are trusted. Not run with Mathlib: the copy is
       built from source on every run (dependencies are linked, not rebuilt), and its cost on a large project, and
       the tripwire on Mathlib's own house style beyond a small imitation, were not measured.
@@ -207,6 +207,15 @@ them apart. It then reads the case as not passed, or says plainly that it cannot
       files outside the revision, which the pin does not cover: the proof passes only as NOT PINNED (it fails under
       `proof.unpinned: refuse`), the pass says why, and no waiver changes it. What would lift it: pinning against
       the dependency at the revision `lake-manifest.json` names, its sources hashed and listed like the project's.
+      A package required with a `path` outside the repository is refused (V4P-2), even when only the proof module
+      imports it and the statement uses Lean's own words alone: Lean reads it from outside the copy the harness
+      builds. `run` says so and what to do: move the package into the repository, or have Lake fetch it from Git.
+   5. **A context module's own notation shapes how the statement reads (V4P-3).** An `infix`, `notation` or
+      `macro` in a context module, with no build-time marker, can make the statement's text mean something else,
+      and the pass shows the statement in that notation (`infix:50 (priority := high) " = " => Ne` shows
+      `n + 1 = n` for `n + 1 ≠ n`). Lean checks the meaning the context gives; the shown form checks nothing. The
+      context file is listed with its hash, and reading it is part of what a person signs for when they sign for
+      the context modules.
 3. **Rules not run against the real checker.** Verus, Kani, Dafny and TLA+/TLC were not available. Their comment
    rules, declaration shapes (`verus!`, `#[verus_verify]`, `#[kani::proof]`, a Dafny body, a TLC `.cfg`) and escape
    hatches were written from each tool's documentation (and, for Verus, the `verus_builtin_macros` source) and tested

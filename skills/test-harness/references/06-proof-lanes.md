@@ -95,11 +95,17 @@ reading and checks nothing; the context files are what a person reads. It also p
 when they are not the version `lean-toolchain` asks for. The context files (the context modules and the project
 modules they import, as step 5 finds them) must be tracked by Git; the pass and every report name them with their
 hashes. Every file the
-proof rests on is recorded with its hash: when one changes, the gate fails the proof until you run it again.
+harness found is recorded with its hash: when one changes, the gate fails the proof until you run it again.
 
 A context whose words come from a dependency package (a context module that is, or imports, a Mathlib module) is
 read from outside the revision, which the pin does not cover: the proof passes only as **NOT PINNED**, the pass says
-why, and no waiver changes it (`10-limits.md`, About proofs, item 2.4).
+why, and no waiver changes it (`10-limits.md`, About proofs, item 2.4). A package required with a `path` outside the
+repository is refused outright, even when only the proof module imports it: `run` says so. Move the package into the
+repository, or have Lake fetch it from Git.
+
+The context modules' own notation shapes how the statement reads, and how the pass shows it: a context can make
+`n + 1 = n` mean `n + 1 ≠ n` and show it as `n + 1 = n`. That is part of what a person signs for when they sign for
+the context modules (`10-limits.md`, About proofs, item 2.5).
 
 Write every binder in the statement, including those of a `variable` block. A `variable {α : Type} [DecidableEq α]`
 in the proof file is part of the theorem's type, but the statement is read on its own: `theorem mem_self (a : α) :

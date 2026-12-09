@@ -472,7 +472,8 @@ export function pinFiles(o) {
   const v = o.answer;
   for (const [m, olean] of Array.isArray(v.modules) ? v.modules : []) {
     if (o.pkgsReal && within(String(olean), o.pkgsReal)) continue;
-    if (!within(String(olean), real(o.copyTop))) return { error: `module ${m} was read from ${olean}, outside the build of the revision's files` };
+    // V4P-2: a package required with a `path` outside the repository is read from there: refused, and the message says what to do
+    if (!within(String(olean), real(o.copyTop))) return { error: `module ${m} was read from ${olean}, outside the build of the revision's files. A package required with a \`path\` outside the repository is refused, whatever the proof imports from it: move the package into the repository, or have Lake fetch it from Git (then a statement whose words come from it passes as NOT PINNED)` };
     if (!all.project.has(String(m))) notPinned.push(`Lean loaded module ${m}, which no import line of the proof module or the context names (a generated or redirected module)`);
   }
   const hashed = (/** @type {string} */ c) => ({ path: repoPath(c), sha256: hashOf(readFileSync(c)) });

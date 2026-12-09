@@ -584,6 +584,14 @@ test("PF13, PF14 (V4P-1) with real Lean 4: K3 (a forge read through import «Pro
   }
 });
 
+test("PF13 (V4P-2): a module read from outside the copy (a package required with a path outside the repository) is refused with a message that says so and what to do (without Lean)", () => {
+  const tc = fakeToolchain();
+  const d = fakeProject({ "Proofs/Basic.lean": "import Mathlite.Basic\ntheorem bad (n : Nat) : n + 2 = 2 + n := Nat.add_comm n 2\n" }, []);
+  const outside = join(tmp(), ".lake", "build", "lib", "Mathlite", "Basic.olean");
+  const r = pinFiles({ module: "Proofs.Basic", context: [], answer: { modules: [["Mathlite.Basic", outside]] }, copyTop: d, top: d, rootReal: d, pkgC: d, srcRoots: [d], pkgRoots: [], pkgsReal: "", sysLib: tc.lib });
+  assert.match(String(/** @type {any} */ (r).error), /module Mathlite\.Basic was read from .*outside the build of the revision's files\. A package required with a `path` outside the repository is refused, whatever the proof imports from it: move the package into the repository, or have Lake fetch it from Git/);
+});
+
 test("PF16 (V3P-2): the pin's own lake and lean are resolved and checked like a checker program: never a file of the repository, never a script; the one the command named is the one the pin runs", () => {
   const tc = fakeToolchain();
   const script = "#!/bin/sh\ntouch \"$(dirname \"$0\")/../RAN\"\nexit 0\n";
@@ -666,6 +674,7 @@ test("PF14, PF16 (V3P-1 to V3P-4) with real Lean 4: a context forging the check'
   assert.equal(g1.status, "pass", g1.detail);
   assert.match(g1.detail, /NOT PINNED \(code that runs at build time was found: .*IO action applied to \(\) in Proofs\/Helper\.lean:4/);
   assert.match(g1.run.out, /harness record --format waiver --target C1\.p --marker 'build:IO action applied to \(\)' --proof-file 'Proofs\/Helper\.lean' --reason/, "V3P-7: the exact command, quoted");
+  assert.match(g1.run.out, /Then a person runs `harness lock` in a terminal, and \.harness\/attested\.jsonl and \.harness\/lock\.json are committed/, "V4P-5: the second command is named at the flag");
   assert.match(g1.run.out, /Toolchain the check ran: lake \/.*\/lake \("Lake version [^"]+"\), lean \/.*\/lean \("Lean \(version 4\.15\.0/, "V3P-2: the lake and lean that ran");
   assert.match(g1.detail, /toolchain lake .*, lean .*Lean \(version 4\.15\.0/);
   // G3: run_io in lakefile.lean
