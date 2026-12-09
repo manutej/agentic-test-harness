@@ -1775,6 +1775,9 @@ function describeKept(r) {
 function lockChanges(root, lock, a) {
   /** @type {string[]} */
   const out = [];
+  /** V3-4: what only a person makes comes first, so a flood of open records cannot bury it: removals, then person-only acts, then the rest. @type {Array<{ rank: number, text: string }>} */
+  const items = [];
+  const rankOf = (/** @type {Record<string, unknown>} */ r) => (r.kind === "review" || (r.kind === "failfirst" && r.how === "observed") ? 2 : 1);
   // the records of .harness/attested.jsonl
   const was = lock && Array.isArray(lock.attested_ids) ? new Set(lock.attested_ids.map(String)) : null;
   if (!(lock !== null && String(lock.attested_sha256 ?? hashOf([])) === a.attestedDigest)) {
@@ -1785,7 +1788,7 @@ function lockChanges(root, lock, a) {
     const old = [];
     if (gone.length) for (const text of fileHistory(root, a.p.attested)) { old.push(...parseAttested(text).records); if (gone.every((id) => old.some((r) => r.id === id))) break; }
     if (was === null && lock !== null) out.push("the last lock does not list its records, so every record of .harness/attested.jsonl is listed:");
-    out.push(...added.map((r) => `+ ${describeRecord(r)}`), ...gone.map((id) => { const r = old.find((x) => x.id === id); return `- ${r ? describeRecord(r) : `record ${id.slice(0, 12)} (no longer in the file)`}`; }));
+    items.push(...added.map((r) => ({ rank: rankOf(r), text: `+ ${describeRecord(r)}` })), ...gone.map((id) => { const r = old.find((x) => x.id === id); return { rank: 0, text: `- ${r ? describeRecord(r) : `record ${id.slice(0, 12)} (no longer in the file)`}` }; }));
   }
   // the entries of quarantine.json: the ones the lock anchored are found in the file's history by their digest
   const qNow = readQuarantine(a.p.quarantine);
@@ -1797,13 +1800,14 @@ function lockChanges(root, lock, a) {
     if (qOld === null) out.push("quarantine.json as the lock anchored it is not in the file's last 50 commits, so every entry is listed:");
     const key = (/** @type {unknown} */ q) => JSON.stringify(q);
     const before = new Set((qOld ?? []).map(key)), after = new Set(qNow.map(key));
-    out.push(...qNow.filter((q) => !before.has(key(q))).map((q) => `+ ${describeQuarantine(q)}`), ...(qOld ?? []).filter((q) => !after.has(key(q))).map((q) => `- ${describeQuarantine(q)}`));
+    items.push(...qNow.filter((q) => !before.has(key(q))).map((q) => ({ rank: 1, text: `+ ${describeQuarantine(q)}` })), ...(qOld ?? []).filter((q) => !after.has(key(q))).map((q) => ({ rank: 0, text: `- ${describeQuarantine(q)}` })));
   }
   // the kept cases: a chain, so what is new is what comes after the record the lock anchored
   const keptLen = Number(lock?.kept_len ?? 0);
-  if (lock === null) out.push(...a.kept.filter((r) => r.kind === "retire").map((r) => `+ ${describeKept(r)}`));
-  else if (String(lock.kept_head ?? "") !== headOf(a.kept) && headOf(a.kept.slice(0, keptLen)) === String(lock.kept_head ?? "")) out.push(...a.kept.slice(keptLen).map((r) => `+ ${describeKept(r)}`));
-  return out;
+  if (lock === null) items.push(...a.kept.filter((r) => r.kind === "retire").map((r) => ({ rank: 1, text: `+ ${describeKept(r)}` })));
+  else if (String(lock.kept_head ?? "") !== headOf(a.kept) && headOf(a.kept.slice(0, keptLen)) === String(lock.kept_head ?? "")) items.push(...a.kept.slice(keptLen).map((r) => ({ rank: r.kind === "retire" ? 1 : 2, text: `+ ${describeKept(r)}` })));
+  // a stable sort: within a rank, the order of the files
+  return [...out, ...items.map((x, i) => ({ ...x, i })).sort((x, y) => x.rank - y.rank || x.i - y.i).map((x) => x.text)];
 }
 
 /** @param {string} root @param {Flags} flags */

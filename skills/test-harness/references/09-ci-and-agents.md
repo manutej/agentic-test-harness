@@ -170,7 +170,8 @@ together with `harness lock --check` in CI.
 3. `harness lock` lists, before it writes, every change since the last lock, in full and never cut: each record
    added or removed (kind, target, what, by whom, how it was made and by which command, its id; for an observed
    fail-first record, the command the harness ran, its exit code and the code it ran on), each quarantine entry added or removed,
-   and each kept case retired.
+   and each kept case retired. Removals come first, then what only a person makes, then reviews and observed
+   fail-first runs, so a flood of records an agent can make cannot push a person's record out of sight.
 4. At a terminal it asks the person to type how many changes it listed (the number is in the listing's first line).
    A wrong number, an empty line or the end of the input writes nothing (exit 3).
 5. A line written by hand can claim anything (`at a terminal`, any name), so the person reads `git diff .harness/`

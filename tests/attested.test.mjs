@@ -631,6 +631,34 @@ test("AT7 (V3-2): harness lock shows, for each observed fail-first record, the c
   assert.match(l.out, /\+ judgement C2\.p pass by Dana \(without a terminal: the test switch\)/);
 });
 
+test("AT7 (V3-4): the listing is never cut and its count is right for 2,000 records; changes a person alone makes come first; at a terminal only the true count writes the lock", { skip: NO_TTY }, () => {
+  const root = desk({ quarantine: false });
+  const file = join(root, ".harness", "attested.jsonl");
+  const j = JSON.parse(readFileSync(file, "utf8").trim());
+  const lines = readFileSync(file, "utf8").trim().split("\n");
+  for (let i = 0; i < 2000; i++) {
+    const body = { ...j, kind: "review", target: undefined, verdict: undefined, rev_tops: j.rev_tops, lens: "claim-coverage", score: 1, confidence: 1, reviewer: `Bot ${i}`, by: `Bot ${i}`, note: "", via: "no-terminal" };
+    delete body.id;
+    lines.push(canon({ ...body, id: attestedId(body) }));
+    if (i === 1500) { const hand = { ...j, target: "C2.p", by: "Mallory", via: "terminal" }; delete hand.id; lines.push(canon({ ...hand, id: attestedId(hand) })); }
+  }
+  writeFileSync(file, lines.join("\n") + "\n");
+  const chk = cli(root, ["lock", "--check"], DESK);
+  assert.equal(chk.code, 2);
+  assert.match(chk.out, /what a person accepts with harness lock \(2001 change\(s\)\)/);
+  assert.equal((chk.out.match(/^ {4}\+ /gm) ?? []).length, 2001, "every change listed, none cut");
+  assert.doesNotMatch(chk.out, /more change\(s\)/);
+  const wrong = tty(root, ["lock", "--as-of", TODAY], "2000\n");
+  assert.equal(wrong?.code, 3, wrong?.out.slice(-400));
+  const listed = String(wrong?.out).split("\n").filter((l) => /^ {2}[+-] /.test(l));
+  assert.equal(listed.length, 2001);
+  assert.match(String(wrong?.out), /Since the last lock: 2001 change\(s\)/);
+  assert.match(listed[0], /\+ judgement C2\.p pass by Mallory/, "a change only a person makes is listed before 2,000 reviews");
+  const right = tty(root, ["lock", "--as-of", TODAY], "2001\n");
+  assert.equal(right?.code, 0, right?.out.slice(-400));
+  assert.equal(cli(root, ["lock", "--check"], DESK).code, 0);
+});
+
 test("G4, C14 (V2R-4): reviewer names compare without case or surrounding space: \"Bob\" and \"bob \" are one reviewer, short of min_reviewers 2", () => {
   const cfg = lenient();
   cfg.review.required = true; cfg.review.min_reviewers = 2; cfg.review.tau = 0.5;
