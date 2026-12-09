@@ -24,7 +24,8 @@ into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps
    The hooks are opt-in (`npm run hooks`, once per clone) and `--no-verify` skips them.
 6. **Re-read, then edit or confirm.** Whoever re-reads the map puts their name on it.
 7. **CI repeats it** on a clean checkout. That is the check that counts. The job summary shows the drawing of every
-   map the change touches, lists any exemption added or removed, and says so when it cannot tell what changed.
+   map the change touches, lists any exemption added or removed, names every map whose watched lines moved (with the
+   line counts before and after), and says so when it cannot tell what changed.
 
 ## A map, field by field
 
@@ -80,7 +81,10 @@ npm run hooks        # git config core.hooksPath tools/hooks
    `node tools/build-docs.mjs --check` when that file exists. So a change that is staged but not saved in the working
    tree, or saved but not staged, is judged by what will be committed. It needs `node` on the `PATH`; some graphical
    Git clients do not have it, and the hook then says so.
-2. `prepare-commit-msg` adds a line such as `Maps: the-loop, ci-gate` naming every map the commit touches.
+2. `prepare-commit-msg` adds a line such as `Maps: the-loop, ci-gate` naming every map the commit touches, and, for a
+   map whose `covers` were edited so that it watches other lines, a line such as
+   `Maps-covers-changed: the-loop (skills/test-harness/SKILL.md: 52 lines -> 40 lines)`. A map confirmed in the same
+   commit as a shorter range would otherwise pass unseen: its digest matches the new, smaller range.
 
 When the first hook refuses, the message says which of three things happened:
 
@@ -234,7 +238,8 @@ docs build. There, `pre-commit` checks the maps only.
    so a README gets the picture. It follows the reader's light or dark setting.
 2. **In a page or a slide.** Paste `docs/blocks/<name>.html`. It carries its own styles, the drawing, the data and
    the script that walks it. `window.__AUDIT_maps()` in the console checks the drawing on screen against its data.
-3. **In a review.** The CI job summary shows the drawing of every map the change touches.
+3. **In a review.** The CI job summary shows the drawing of every map the change touches, and "Watched text
+   changed" for any map whose range moved: read what fell out of a range that got shorter.
 
 ## What this does not show
 

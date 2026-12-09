@@ -19,7 +19,7 @@
     }
   ],
   "seen": {
-    "digest": "bddec209d40077d9",
+    "digest": "53395f2d37ce28e9",
     "by": "Claude Opus builder (not yet read by a person)"
   },
   "start": "edit",
@@ -68,14 +68,14 @@
       "name": "commit",
       "label": "Commit",
       "who": "tools",
-      "does": "The commit goes in. A second hook adds a Maps: line naming every map it touches.",
+      "does": "The commit goes in. A second hook adds a Maps: line, and Maps-covers-changed: for a map whose watched lines moved.",
       "effect": true
     },
     {
       "name": "ci",
       "label": "CI repeats it",
       "who": "ci",
-      "does": "CI runs the same check on a clean checkout and shows the touched drawings in the job summary."
+      "does": "CI runs the same check on a clean checkout. The job summary shows the touched drawings and any watched range that moved."
     }
   ],
   "edges": [

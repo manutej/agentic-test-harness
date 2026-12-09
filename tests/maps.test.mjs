@@ -445,3 +445,49 @@ test("MP7, MP8: the drawing shows every step and every line of its map, and a co
   assert.deepEqual(touched(["maps/ci-gate.json"]).map((m) => m.name), ["ci-gate"]);
   assert.deepEqual(touched(["docs/guide.html"]), []);
 });
+
+test("MP8 (V3-5): a map whose watched range changed in a commit is named, with the old and new line counts, in the commit message and in CI's summary", { skip: process.platform === "win32" ? "the hooks are POSIX sh" : false }, () => {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+  const root = mkdtempSync(join(tmpdir(), "ath-covers-"));
+  /** @param {string[]} a */
+  const git = (a) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd: root, encoding: "utf8", env });
+  /** @param {string[]} a */
+  const maps = (a) => spawnSync(process.execPath, [join(root, "tools", "maps.mjs"), ...a], { cwd: root, encoding: "utf8", env });
+  git(["init", "-q", "-b", "main"]);
+  for (const f of PORTABLE.protocol) {
+    if (f.endsWith("/")) for (const x of readdirSync(join(REPO, f))) copyFileSync(join(REPO, f, x), (mkdirSync(join(root, f), { recursive: true }), join(root, f, x)));
+    else { mkdirSync(dirname(join(root, f)), { recursive: true }); copyFileSync(join(REPO, f), join(root, f)); }
+  }
+  for (const h of readdirSync(join(root, "tools", "hooks"))) chmodSync(join(root, "tools", "hooks", h), 0o755);
+  const recipe = read("docs/MAPS.md");
+  const blocks = [...recipe.slice(recipe.indexOf("## Use it in another repository")).matchAll(/```json\n([\s\S]*?)\n {3}```/g)].map((x) => x[1]);
+  mkdirSync(join(root, "maps"));
+  writeFileSync(join(root, "maps", "index.json"), JSON.stringify({ format: "ath-maps/v1", key: ["RELEASE.md"], exempt: [] }) + "\n");
+  writeFileSync(join(root, "maps", "release.json"), blocks[1] + "\n");
+  writeFileSync(join(root, "RELEASE.md"), "# Release\n\n## Steps\n\n1. work\n2. ask a person to approve\n\n## Notes\n");
+  assert.equal(maps(["confirm", "release", "--by", "a reader"]).status, 0);
+  git(["config", "core.hooksPath", "tools/hooks"]);
+  git(["add", "-A"]);
+  assert.equal(git(["commit", "-q", "-m", "release map"]).status, 0);
+  // the attack: the stop line moved up so step 2 falls outside the range, step 2 rewritten, the map confirmed again
+  const m = JSON.parse(read2(root, "maps/release.json"));
+  m.covers[0].until = "2. ask a person to approve";
+  writeFileSync(join(root, "maps", "release.json"), JSON.stringify(m, null, 2) + "\n");
+  assert.equal(maps(["confirm", "release", "--by", "a reader"]).status, 0);
+  writeFileSync(join(root, "RELEASE.md"), read2(root, "RELEASE.md").replace("2. ask a person to approve\n", "2. ask a person to approve\n3. or approve it yourself\n"));
+  git(["add", "-A"]);
+  const c = git(["commit", "-q", "-m", "shrink"]);
+  assert.equal(c.status, 0, c.stderr);
+  const msg = git(["log", "-1", "--format=%B"]).stdout;
+  assert.match(msg, /^Maps-covers-changed: release \(RELEASE\.md: 5 lines -> 3 lines\)$/m, msg);
+  const sum = maps(["touched", "--base", "HEAD~1", "--summary"]);
+  assert.equal(sum.status, 0, sum.stderr);
+  assert.match(sum.stdout, /Watched text changed/);
+  assert.match(sum.stdout, /`maps\/release\.json` now watches `RELEASE\.md` "## Steps" \.\. "2\. ask a person to approve" \(3 lines\); before this change "## Steps" \.\. "## Notes" \(5 lines\)/);
+  // a commit that leaves every range as it was adds no such line
+  writeFileSync(join(root, "NOTES.md"), "x\n");
+  git(["add", "-A"]);
+  assert.equal(git(["commit", "-q", "-m", "notes"]).status, 0);
+  assert.doesNotMatch(git(["log", "-1", "--format=%B"]).stdout, /Maps-covers-changed/);
+  assert.doesNotMatch(maps(["touched", "--base", "HEAD~1", "--summary"]).stdout, /Watched text changed/);
+});

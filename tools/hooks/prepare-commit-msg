@@ -5,3 +5,8 @@ maps=$(node tools/maps.mjs touched --staged 2>/dev/null) || exit 0
 [ -z "$maps" ] && exit 0
 grep -q '^Maps:' "$1" && exit 0
 printf '\nMaps: %s\n' "$maps" >> "$1"
+# V3-5: a map whose watched lines moved in this commit is named, with the line counts before and after, so a range
+# that shrank is seen by whoever reads the commit
+moved=$(node tools/maps.mjs touched --staged --covers-changed 2>/dev/null) || exit 0
+printf '%s\n' "$moved" | while IFS= read -r line; do [ -n "$line" ] && printf 'Maps-covers-changed: %s\n' "$line" >> "$1"; done
+exit 0

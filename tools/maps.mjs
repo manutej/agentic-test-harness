@@ -7,7 +7,7 @@
  *   node tools/maps.mjs list                        the maps, and what each one covers
  *   node tools/maps.mjs confirm <name> --by <who>   "I re-read this map against its source": stamp the digest
  *   node tools/maps.mjs draw [--out <folder>]      an SVG per map (default docs/assets/maps), for another repository
- *   node tools/maps.mjs touched [--staged | --base <rev>] [--summary]   the maps a change touches
+ *   node tools/maps.mjs touched [--staged | --base <rev>] [--summary | --covers-changed]   the maps a change touches
  *
  * A map is data: maps/<name>.json (steps, lines, the condition on each line, a few walks). The drawings are
  * generated from it by `npm run docs`. Each map names the text it describes (`covers`) and carries a digest of
@@ -304,6 +304,35 @@ export function indexChanges(before, after) {
   ];
 }
 
+/**
+ * MP8 (V3-5): the watched ranges a change moved, for a reviewer. A map confirmed in the same change as its `covers` were
+ * edited would otherwise hide a range that shrank: the digest matches the new, smaller range.
+ * @param {any} before the map before the change, or null when it is new @param {any} after the map now
+ * @param {(file: string) => string | null} oldText a file before the change @param {(file: string) => string | null} newText a file now
+ * @returns {{ file: string, was: string, now: string, wasLines: number | null, nowLines: number | null }[]}
+ */
+export function coversChanges(before, after, oldText, newText) {
+  if (!before || !Array.isArray(before.covers) || !after || !Array.isArray(after.covers)) return [];
+  /** @param {any} c */
+  const key = (c) => JSON.stringify([c?.file, c?.section ?? null, c?.until ?? null]);
+  if (JSON.stringify(before.covers.map(key)) === JSON.stringify(after.covers.map(key))) return [];
+  /** @param {any} c */
+  const range = (c) => (c ? `"${c.section ?? "(top)"}" .. "${c.until ?? "(end)"}"` : "(nothing)");
+  /** @param {any} c @param {(file: string) => string | null} read @returns {number | null} */
+  const lines = (c, read) => {
+    const t = c ? read(c.file) : null;
+    if (t === null) return null;
+    const text = t.replace(/\r\n/g, "\n");
+    try { return c.section === undefined && c.until === undefined ? text.replace(/\n$/, "").split("\n").length : rangeOf(text, c, c.file).split("\n").length; } catch { return null; }
+  };
+  const files = [...new Set([...before.covers, ...after.covers].map((c) => String(c?.file)))];
+  return files.flatMap((file) => {
+    const o = before.covers.find((/** @type {any} */ c) => c?.file === file), n = after.covers.find((/** @type {any} */ c) => c?.file === file);
+    if (o && n && key(o) === key(n)) return [];
+    return [{ file, was: range(o), now: range(n), wasLines: lines(o, oldText), nowLines: lines(n, newText) }];
+  });
+}
+
 const isMain = (() => { try { return process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
   try { main(); } catch (e) { process.stderr.write(`${/** @type {Error} */ (e).message}\n`); process.exit(3); }
@@ -366,10 +395,23 @@ function main() {
       const show = (spec) => { const x = spawnSync("git", ["show", spec], { cwd: REPO, encoding: "utf8" }); try { return x.status === 0 ? JSON.parse(x.stdout) : null; } catch { return null; } };
       idx = indexChanges(show(`${from}:maps/index.json`), show(staged ? ":maps/index.json" : "HEAD:maps/index.json"));
     }
+    // V3-5: for each touched map, whether the lines it watches moved, read from the change itself
+    /** @param {string} spec @returns {string | null} */
+    const blob = (spec) => { const x = spawnSync("git", ["show", spec], { cwd: REPO, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }); return x.status === 0 ? x.stdout : null; };
+    const now = (/** @type {string} */ f) => blob(staged ? `:${f}` : `HEAD:${f}`);
+    const json = (/** @type {string | null} */ t) => { try { return t === null ? null : JSON.parse(t); } catch { return null; } };
+    /** @param {number | null} n */
+    const count = (n) => (n === null ? "lines unreadable" : `${n} line${n === 1 ? "" : "s"}`);
+    const moved = maps.map((m) => ({ m, ch: coversChanges(json(blob(`${from}:maps/${m.name}.json`)), json(now(`maps/${m.name}.json`)), (f) => blob(`${from}:${f}`), now) })).filter((x) => x.ch.length);
+    if (rest.includes("--covers-changed")) {
+      process.stdout.write(moved.map((x) => `${x.m.name} (${x.ch.map((c) => `${c.file}: ${count(c.wasLines)} -> ${count(c.nowLines)}`).join("; ")})\n`).join(""));
+      return;
+    }
     if (rest.includes("--summary")) {
       const raw = process.env.GITHUB_REPOSITORY && process.env.GITHUB_SHA ? `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY}/${process.env.GITHUB_SHA}/` : "";
       process.stdout.write(maps.length ? `## Maps this change touches\n\n${maps.map((m) => `### ${m.title}\n\n\`maps/${m.name}.json\` · ${m.kind} · confirmed by ${m.seen.by}\n\n![${m.title}](${raw}docs/assets/maps/${m.name}.svg)\n`).join("\n")}` : "## Maps\n\nThis change touches no mapped skill, workflow or pipeline.\n");
+      if (moved.length) process.stdout.write(`\n### Watched text changed\n\nA map below now watches other lines than before this change. A range that got shorter watches less: read what fell out of it.\n\n${moved.flatMap((x) => x.ch.map((c) => `- \`maps/${x.m.name}.json\` now watches \`${c.file}\` ${c.now} (${count(c.nowLines)}); before this change ${c.was} (${count(c.wasLines)})`)).join("\n")}\n`);
       if (idx.length) process.stdout.write(`\n### Changes to what must have a map (\`maps/index.json\`)\n\n${idx.map((x) => `- ${x}`).join("\n")}\n`);
     } else process.stdout.write(maps.map((m) => m.name).join(", ") + (maps.length ? "\n" : ""));
-  } else refuse("Usage: node tools/maps.mjs check | list | confirm <name> --by <who> | draw [--out <folder>] | touched [--staged | --base <rev>] [--summary]");
+  } else refuse("Usage: node tools/maps.mjs check | list | confirm <name> --by <who> | draw [--out <folder>] | touched [--staged | --base <rev>] [--summary | --covers-changed]");
 }
