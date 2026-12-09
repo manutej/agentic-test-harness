@@ -45,6 +45,13 @@ Every test answers two questions. Most confusion about "the testing pyramid" com
 
 </details>
 
+For Lean 4, `proven` means Lean's check, run with your Lake and Lean, reported that the named theorem has exactly the
+type of the signed statement read with its context modules, with no axiom beyond the standard three except those
+listed. This holds against a careless author. It does not hold against a project written to attack the check, while
+it is built or while it runs. Against such a project, neither the tripwire nor the list of files is complete. A Lean 4
+proof the harness cannot pin passes only as "accepted by the checker, NOT PINNED", and every report says why
+(`skills/test-harness/references/06-proof-lanes.md`).
+
 Two more columns hold what is *not* machine evidence: `hole` (a gap someone signed for, with an owner and a date)
 and `policy` (a named person's judgement). And two rails run beside every cell:
 
