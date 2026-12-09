@@ -365,6 +365,23 @@ export function searchPath(leanPath, sysroot) {
 }
 
 /**
+ * PF13 (V2P-8): why the context does not count, or "": every context file must be tracked by Git (a reviewer of the
+ * commit reads it), and no context module may come from a dependency package (outside the revision).
+ * @param {Array<{ path: string, inRepo: string }>} files the context files: as reported, and relative to the repository's top
+ * @param {Set<string>} tracked what `git ls-files` lists
+ * @param {string[]} ctxMods the modules the context brings
+ * @param {string[]} packages the modules read from dependency packages
+ * @returns {string}
+ */
+export function contextRefusal(files, tracked, ctxMods, packages) {
+  const untracked = files.filter((f) => !tracked.has(f.inRepo));
+  if (untracked.length) return `the context file(s) ${untracked.map((f) => f.path).join(", ")} are not tracked by Git: a reviewer of the commit cannot read what the statement means. Add them to Git`;
+  const fromPkg = ctxMods.filter((m) => packages.includes(m));
+  if (fromPkg.length) return `a context module comes from a dependency package (${fromPkg.join(", ")}), outside the revision: the words of the statement must be defined in the repository`;
+  return "";
+}
+
+/**
  * @typedef {{ path: string, sha256: string }} FileHash
  * @typedef {{ path: string, sha256: string, marker: string, line: number }} TripHit
  * @typedef {{ v: number, ok: boolean, why: string, theorem: string, module: string, context: string[], axioms: string[], replayed: number, context_files: FileHash[], build_files: FileHash[], packages: string[], tripwire: TripHit[], statement_shown?: string, statement_type?: string, theorem_type?: string }} Pin
@@ -474,10 +491,8 @@ export function pinLean(o) {
       for (const hit of scanBuildTime(c, readFileSync(c, "utf8"))) tripwire.push({ path: h.path, sha256: h.sha256, marker: hit.marker, line: hit.line });
     }
     const base = { v: PIN_VERSION, theorem: o.theorem, module: o.module, context: o.context, axioms: Array.isArray(v.axioms) ? v.axioms.map(String) : [], replayed: Number(v.replayed ?? 0), context_files, build_files, packages: packages.sort(), tripwire, ...(typeof v.statement_shown === "string" ? { statement_shown: v.statement_shown.slice(0, 600) } : {}) };
-    // V2P-8: a context file must be a tracked file of the revision, so a reviewer of the commit can read it
-    const untracked = context_files.filter((f) => !copied.tracked.has(relative(top, join(rootReal, f.path)).split(sep).join("/")));
-    if (verdict.ok && untracked.length) return { ...base, ok: false, why: `the context file(s) ${untracked.map((f) => f.path).join(", ")} are not tracked by Git: a reviewer of the commit cannot read what the statement means. Add them to Git` };
-    if (verdict.ok && [...ctxMods].some((m) => packages.includes(m))) return { ...base, ok: false, why: `a context module comes from a dependency package (${[...ctxMods].filter((m) => packages.includes(m)).join(", ")}), outside the revision: the words of the statement must be defined in the repository` };
+    const ctxWhy = contextRefusal(context_files.map((f) => ({ path: f.path, inRepo: relative(top, join(rootReal, f.path)).split(sep).join("/") })), copied.tracked, [...ctxMods], packages);
+    if (verdict.ok && ctxWhy) return { ...base, ok: false, why: ctxWhy };
     return { ...base, ...verdict };
   } finally {
     killLeftovers(work);

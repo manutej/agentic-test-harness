@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { commandReads, outputProves } from "../skills/test-harness/scripts/harness.mjs";
 import { PREFIX, leanAxioms, tieStatement } from "../skills/test-harness/scripts/lib/proof.mjs";
@@ -503,6 +503,44 @@ test("PF9 (VP-2): run --engine starts only the engine's own checker, or nothing 
   const gate = (command) => decide(gateInput({ contract: c, bodies: [...greenLedger(), { kind: "result", rev: REV, target: "C1.p", verdict: "pass", format: "proof", proof: { ...p, files: [], command } }] })).obligations.find((o) => o.id === "C1.p");
   assert.match(gate(["true", "Proofs/A.lean"])?.detail ?? "", /is not a checker of lean4/);
   assert.match(gate(undefined)?.detail ?? "", /does not say which command ran/);
+});
+
+test("PF16 (V2P-5, V2P-10): the checker is found by its real path: one inside the repository, a script for a built-in engine, or a built-in checker under another name is refused before it runs", () => {
+  const c = baseContract();
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "smt", subject: "model", statement: "(assert (not (< (* x x) 0)))", bridge: "C1.b" } });
+  const root = tmp();
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: root });
+  writeContract(root, signed(c));
+  const src = putFile(root, "proofs/bad.smt2", "(declare-const x Int)\n(assert (not (< (* x x) 0)))\n(check-sat)\n");
+  const ledger = join(root, ".harness", "ledger.jsonl");
+  const recorded = () => (existsSync(ledger) ? readFileSync(ledger, "utf8") : "").includes('"C1.p"');
+  // the second verification's S_allow: a script named z3 in the repository that prints unsat
+  for (const f of ["z3", "bin/z3"]) { putFile(root, f, "#!/bin/sh\necho unsat\n"); chmodSync(join(root, f), 0o755); }
+  for (const prog of ["./z3", "bin/z3", join(root, "z3")]) {
+    const r = cli(root, ["run", "--target", "C1.p", "--engine", "smt", "--proof-file", src, "--", prog, "proofs/bad.smt2"]);
+    assert.equal(r.code, 3, prog);
+    assert.match(r.err, /inside the repository: a program the project ships could print anything/, prog);
+  }
+  // the same script outside the repository, found on PATH: a script is never a built-in engine's checker
+  const outside = tmp();
+  writeFileSync(join(outside, "z3"), "#!/bin/sh\necho unsat\n");
+  chmodSync(join(outside, "z3"), 0o755);
+  const s = cli(root, ["run", "--target", "C1.p", "--engine", "smt", "--proof-file", src, "--", "z3", "proofs/bad.smt2"], { PATH: `${outside}:${process.env.PATH ?? ""}` });
+  assert.equal(s.code, 3);
+  assert.match(s.err, /a script: a script is never the checker of the built-in engine smt/);
+  assert.equal(recorded(), false, "nothing was run or recorded");
+  // engine other: a link named mysolver to the program z3 resolves to (V2P-10)
+  const z3 = standIn("z3", "process.stdout.write('unsat\\n')");
+  const my = join(z3.bin, "mysolver");
+  symlinkSync(z3.path, my);
+  const o = baseContract();
+  o.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "other", subject: "model", statement: "(assert (not (< (* x x) 0)))", bridge: "C1.b" } });
+  writeContract(root, signed(o));
+  writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { forbid: {}, other_checkers: ["mysolver"] } }));
+  const m = cli(root, ["run", "--target", "C1.p", "--engine", "other", "--proof-file", src, "--expect-all", "unsat", "--", "mysolver", "proofs/bad.smt2"], z3.env);
+  assert.equal(m.code, 3, m.out + m.err);
+  assert.match(m.err, /which is z3, the checker of the built-in engine smt.*under other its rules would be skipped/);
+  assert.equal(recorded(), false);
 });
 
 test("PF10 (D4): a proof no checker was asked about passes only as accepted by the checker, NOT PINNED, named in every report with the files a person must read; proof.unpinned refuse fails it", () => {

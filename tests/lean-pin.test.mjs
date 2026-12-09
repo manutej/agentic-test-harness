@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 
 import { delimiter, dirname, join } from "node:path";
 import { HERE, REV, baseContract, cli, gateInput, greenLedger, lenient, signed, standIn, tmp, writeContract } from "./helpers.mjs";
 import { decide, judgeProof } from "../skills/test-harness/scripts/lib/gate.mjs";
-import { PIN_PROGRAM, PIN_VERSION, changedSources, copyRevision, leanSources, judgePin, killLeftovers, readPin, searchPath, statementText } from "../skills/test-harness/scripts/lib/leanpin.mjs";
+import { PIN_PROGRAM, PIN_VERSION, changedSources, contextRefusal, copyRevision, leanSources, judgePin, killLeftovers, readPin, searchPath, statementText } from "../skills/test-harness/scripts/lib/leanpin.mjs";
 import { scanBuildTime } from "../skills/test-harness/scripts/lib/leantrip.mjs";
 import { scanListHash, scanProof } from "../skills/test-harness/scripts/lib/ledger.mjs";
 import { statementHash, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
@@ -290,6 +290,14 @@ test("PF13 (V2P-4): the copy Lean builds holds the files of the revision and not
   writeFileSync(outside, "def w := 2\n");
   symlinkSync(outside, join(root, "Proofs", "Link.lean"));
   assert.match(String(/** @type {any} */ (copyRevision(root, root, tmp())).error), /Proofs\/Link\.lean is a symbolic link to .*outside the repository/);
+});
+
+test("PF13 (V2P-8): a context file Git does not track, or a context module from a dependency package, does not count", () => {
+  const f = [{ path: "Proofs/Words.lean", inRepo: "Proofs/Words.lean" }];
+  assert.equal(contextRefusal(f, new Set(["Proofs/Words.lean"]), ["Proofs.Words"], []), "");
+  assert.match(contextRefusal(f, new Set(["Proofs/Basic.lean"]), ["Proofs.Words"], []), /Proofs\/Words\.lean are not tracked by Git/);
+  assert.match(contextRefusal([], new Set(), ["Words"], ["Words", "Mathlib.Init"]), /context module comes from a dependency package \(Words\)/);
+  assert.equal(contextRefusal([], new Set(), ["Proofs.Words"], ["Mathlib.Init"]), "", "a dependency the context does not bring is fine");
 });
 
 test("PF13 (V2P-1): on Linux, a process the build left running in the copy is found and stopped", { skip: process.platform !== "linux" ? "SKIPPED: /proc is Linux only; elsewhere such a process is not found (references/10-limits.md)" : false }, () => {
