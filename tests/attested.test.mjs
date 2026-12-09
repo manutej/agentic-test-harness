@@ -600,7 +600,7 @@ test("AT7 (V2R-4, R3): a record made without a terminal is written but does not 
   assert.match(rv.out, /the lock was not moved: only `harness lock` moves it\. This record does not count until a person runs `harness lock` in a terminal, reads every change it lists, types how many there are/);
   const chk = cli(root, ["lock", "--check"], DESK);
   assert.equal(chk.code, 2, chk.out);
-  assert.match(chk.out, /\+ review Reviewer One claim-coverage 1 @ 1 by Reviewer One \(without a terminal: an agent or a script\)/);
+  assert.match(chk.out, /\+ review Reviewer One claim-coverage 1 @ 1 by Reviewer One \(made by `harness record --format review`, without a terminal; anyone may run it, an agent too\)/);
   assert.equal(cli(root, ["record", "--format", "junit", "--file", report(GREEN), "--author", "dev"], DESK).code, 0);
   const g = cli(root, ["gate", "--as-of", TODAY, "--json"], DESK);
   assert.equal(g.code, 3);
@@ -614,6 +614,21 @@ test("AT7 (V2R-4, R3): a record made without a terminal is written but does not 
   assert.match(l.out, /Since the last lock: 1 change\(s\).*\n {2}\+ review Reviewer One .*without a terminal/);
   assert.equal(cli(root, ["lock", "--check"], DESK).code, 0);
   assert.equal(JSON.parse(cli(root, ["gate", "--as-of", TODAY, "--json"], DESK).out).soft.reviews, 1);
+});
+
+test("AT7 (V3-2): harness lock shows, for each observed fail-first record, the command the harness ran, its exit code and the code it ran on; for each record, the command that made it and how", () => {
+  const root = desk({ quarantine: false, judge: false });
+  const ff = cli(root, ["run", "--fail-first", "--target", "C1.a", "--by", "agent", "--as-of", TODAY, "--", "sh", "-c", "exit 1"], DESK);
+  assert.equal(ff.code, 0, ff.out + ff.err);
+  const rv = cli(root, ["record", "--format", "review", "--lens", "claim-coverage", "--score", "1", "--confidence", "1", "--reviewer", "Rita", "--as-of", TODAY], DESK);
+  assert.equal(rv.code, 0, rv.err);
+  const j = cli(root, ["record", "--format", "judgement", "--target", "C2.p", "--verdict", "pass", "--by", "Dana", "--as-of", TODAY], { ...DESK, ...SIGN });
+  assert.equal(j.code, 0, j.err);
+  const l = cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN });
+  assert.equal(l.code, 0, l.err);
+  assert.match(l.out, /\+ failfirst C1\.a fail \(observed: `sh -c exit 1` exit 1 at [0-9a-z.]{12}\) by agent \(made by `harness run --fail-first`, without a terminal; anyone may run it, an agent too\)/);
+  assert.match(l.out, /\+ review Rita claim-coverage 1 @ 1 by Rita \(made by `harness record --format review`, without a terminal; anyone may run it, an agent too\)/);
+  assert.match(l.out, /\+ judgement C2\.p pass by Dana \(without a terminal: the test switch\)/);
 });
 
 test("G4, C14 (V2R-4): reviewer names compare without case or surrounding space: \"Bob\" and \"bob \" are one reviewer, short of min_reviewers 2", () => {

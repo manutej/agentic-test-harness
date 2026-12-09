@@ -1714,9 +1714,17 @@ function attestedLine(l) {
  */
 function madeHow(r) {
   if (typeof r.copied_via === "string" || typeof r.from_ledger === "string") return `copied from a ledger${r.copied_via === "terminal" ? " at a terminal" : " through the test switch"}`;
-  if (r.kind === "failfirst" && r.how === "observed") return "observed: harness run ran it";
-  if (r.via === "terminal") return "at a terminal";
-  return ["review", "failfirst"].includes(String(r.kind)) ? "without a terminal: an agent or a script" : "without a terminal: the test switch";
+  // V3-2: a review and an observed fail-first come from commands anyone may run: say which, and that an agent may have
+  const open = r.kind === "review" ? "harness record --format review" : r.kind === "failfirst" && r.how === "observed" ? "harness run --fail-first" : "";
+  if (open) return `made by \`${open}\`, ${r.via === "terminal" ? "at a terminal" : "without a terminal"}; anyone may run it, an agent too`;
+  return r.via === "terminal" ? "at a terminal" : "without a terminal: the test switch";
+}
+
+/** V3-2: what a fail-first record says it saw: the command the harness ran, its exit code and the code it ran on, or the report a person attested. @param {Record<string, unknown>} r */
+function failFirstWhat(r) {
+  if (r.how === "observed") return `${String(r.verdict)} (observed: \`${(Array.isArray(r.command) ? r.command : []).map(String).join(" ")}\` exit ${String(r.exit_code ?? "?")} at ${String(r.base_rev ?? "?").slice(0, 12)})`;
+  const src = /** @type {{ path?: unknown } | undefined} */ (r.source);
+  return `${String(r.verdict)} (attested${src && typeof src.path === "string" ? `, from ${src.path}` : ""})`;
 }
 
 /**
@@ -1724,7 +1732,7 @@ function madeHow(r) {
  * @param {Record<string, unknown>} r
  */
 function describeRecord(r) {
-  const what = r.kind === "judgement" || r.kind === "failfirst" ? String(r.verdict) : r.kind === "review" ? `${String(r.lens)} ${String(r.score)} @ ${String(r.confidence)}` : r.kind === "retract" ? `takes back ${String(r.retracts).slice(0, 12)}` : r.kind === "waiver" ? `"${String(r.marker)}" in ${String(r.path)}` : r.kind === "flake" ? `flaky: ${(Array.isArray(r.cases) ? r.cases : []).map((c) => String(c) || "(the whole check)").join(", ")}` : "";
+  const what = r.kind === "judgement" ? String(r.verdict) : r.kind === "failfirst" ? failFirstWhat(r) : r.kind === "review" ? `${String(r.lens)} ${String(r.score)} @ ${String(r.confidence)}` : r.kind === "retract" ? `takes back ${String(r.retracts).slice(0, 12)}` : r.kind === "waiver" ? `"${String(r.marker)}" in ${String(r.path)}` : r.kind === "flake" ? `flaky: ${(Array.isArray(r.cases) ? r.cases : []).map((c) => String(c) || "(the whole check)").join(", ")}` : "";
   return `${`${String(r.kind)} ${String(r.target ?? r.reviewer ?? "")} ${what}`.replace(/ +/g, " ").trim()} by ${String(r.by ?? "?")} (${madeHow(r)}) on ${String(r.on ?? "?")}  ${String(r.id ?? "").slice(0, 12)}`;
 }
 

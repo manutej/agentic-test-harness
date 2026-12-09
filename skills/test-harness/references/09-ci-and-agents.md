@@ -166,7 +166,8 @@ together with `harness lock --check` in CI.
    it too. Until then the change is drift for `lock --check`, the gate is invalid, and none of the file's records
    counts. A line added, removed or edited by hand is the same.
 3. `harness lock` lists, before it writes, every change since the last lock, in full and never cut: each record
-   added or removed (kind, target, what, by whom, how it was made, its id), each quarantine entry added or removed,
+   added or removed (kind, target, what, by whom, how it was made and by which command, its id; for an observed
+   fail-first record, the command the harness ran, its exit code and the code it ran on), each quarantine entry added or removed,
    and each kept case retired.
 4. At a terminal it asks the person to type how many changes it listed (the number is in the listing's first line).
    A wrong number, an empty line or the end of the input writes nothing (exit 3).
