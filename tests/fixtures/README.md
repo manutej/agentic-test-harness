@@ -30,6 +30,7 @@
 | `pytest-xdist-rerun.real.xml` | **Real output.** pytest 9.2.0 + pytest-xdist 3.8.0 + pytest-rerunfailures 16.7, `-n 2 --reruns 2` (fix round E4a): one test failing once, one always failing. |
 | `pytest-collection-error.real.xml` | **Real output.** pytest 9.2.0 (fix round E4a, V2A-9): a test module whose import fails; one errored case named after the module. |
 | `jest-junit-unrelated-todo.real.xml` | **Real output.** jest 30.5.2 + jest-junit 17.0.0 (fix round E4a): `test.each` and a test under `describe("[C2.a] isValid")`, plus one unrelated top-level `test.todo`. |
+| `jest-junit-todo-timed-pair.real.xml`, `jest-junit-title-template.real.xml` | **Real output.** jest 30.5.2 + jest-junit 17.0.0 (fix round E4a, V2A-10): two timed top-level tests titled `[C1.a] adds` beside a `test.todo`; `describe("[C1.a] adding")` with a failing top-level helper, written with `JEST_JUNIT_TITLE="{title}"` and `JEST_JUNIT_CLASSNAME="{title}"`. |
 | `go-junit-report.handwritten.xml` | **Hand-written** in the go-junit-report v2 layout from a real `go test -v` run (the Go module proxy was not reachable). |
 | `phpunit.handwritten.xml` | **Hand-written** in the PHPUnit 10/11 `--log-junit` layout (PHPUnit was not installed). |
 

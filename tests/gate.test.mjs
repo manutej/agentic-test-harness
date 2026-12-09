@@ -463,6 +463,38 @@ test("Q2 (VA-3): a quarantine does not stand in for evidence: nothing recorded a
   assert.equal(ob(s, "C2.a")?.status, "quarantined");
 });
 
+test("Q2 (V2A-5, mutant M7): a single-case obligation, all of it quarantined, with nothing recorded at the new code fails \"no evidence for this code\"; the message says at least one case not set aside must run", () => {
+  const r1 = "b".repeat(40);
+  const A = "t › [C2.a] wall clock";
+  const run = (/** @type {string} */ rev, /** @type {string} */ st) => result("C2.a", st, { rev, cases: [{ name: A, status: st }] });
+  const q = [{ target: "C2.a", reason: "wall clock", owner: "ana", expires: "2027-01-15", added: "2026-12-07", via: "terminal", cases: [A] }];
+  const r = decide(gateInput({ quarantine: q, bodies: [...greenLedger().slice(0, 2), run(r1, "pass"), run(r1, "fail")] }));
+  assert.equal(r.decision, "reject", "no other case exists, so only the 'nothing recorded here' rule stops this");
+  assert.equal(ob(r, "C2.a")?.status, "fail");
+  assert.match(ob(r, "C2.a")?.detail ?? "", /^no evidence for this code: .*at least one case not set aside must run at this code/);
+});
+
+test("PJ1 (V2A-7): a hard-stop obligation's failing judgement does not tell the reader to retract it (the CLI refuses that); it says to change and re-sign the contract", () => {
+  const c = baseContract();
+  c.claims[1].hard_stop = true;
+  c.claims[1].obligations.push(/** @type {any} */ ({ id: "C2.h", scope: "product", depth: "policy", judge: "legal" }));
+  const r = decide(gateInput({ contract: signed(c), bodies: [...greenLedger(), { kind: "judgement", rev: REV, target: "C2.h", verdict: "fail", by: "legal" }] }));
+  assert.equal(r.decision, "halt");
+  const d = ob(r, "C2.h")?.detail ?? "";
+  assert.doesNotMatch(d, /retract/);
+  assert.match(d, /hard-stop: a failing judgement stands until a person changes the contract and signs it again/);
+  const plain = decide(gateInput({ contract: signed({ ...baseContract(), claims: [{ ...c.claims[1], hard_stop: false }, c.claims[0]] }), bodies: [...greenLedger(), { kind: "judgement", rev: REV, target: "C2.h", verdict: "fail", by: "legal" }] }));
+  assert.match(ob(plain, "C2.h")?.detail ?? "", /stands until a person retracts it/, "an ordinary obligation keeps the retraction advice");
+});
+
+test("EV11 (V2A-8): a pass from `harness run` names the command it ran, so a reader sees `true` for what it is", () => {
+  const ran = result("C2.a", "pass", { format: "exit", tool: { name: "true", version: "", command: "true" }, exit_code: 0, output_sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" });
+  const r = decide(gateInput({ bodies: [...greenLedger().slice(0, 2), ran] }));
+  assert.equal(ob(r, "C2.a")?.detail, "pass (ran: true)");
+  const junit = decide(gateInput({ bodies: greenLedger() }));
+  assert.equal(ob(junit, "C2.a")?.detail, "pass", "a JUnit pass is unchanged");
+});
+
 test("Q1: the gate itself holds the 90-day cap, and refuses a quarantine dated after today", () => {
   const bodies = [...greenLedger(), result("C2.a", "fail")];
   const q = { target: "C2.a", reason: "timing", owner: "ana", added: "2026-12-07", via: "terminal", cases: [""] };

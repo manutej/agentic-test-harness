@@ -242,6 +242,27 @@ test("JU9 (verify2 d.2): one unrelated test.todo beside passing jest tests: stil
   assert.match(r.out, /Delete the test\.todo/);
 });
 
+test("JU9, JU10, EV10 (V2A-10, mutants M2, M3, M5, M6): the jest branches are held where jest and other tools are read differently", () => {
+  // M2, M5: a jest todo beside two timed same-title passes. jest never merges (a todo explains the surplus); read as an
+  // unknown tool, or with jest's reruns merged, the pair would be one case "passed after retry"
+  const pair = groupJUnit(fixture("jest-junit-todo-timed-pair.real.xml"), { known });
+  assert.deepEqual((pair.byTarget.get("C1.a") ?? []).map((c) => c.status), ["pass", "pass"], "two timed passes stay two passes");
+  assert.deepEqual((pair.byTarget.get("C2.a") ?? []).map((c) => c.status), ["skipped"], "the todo is not run");
+  assert.equal(verdictOf(pair.byTarget.get("C1.a") ?? []), "pass");
+  // the same report under another root name is read both ways (fail closed): that is what M5 would do to a jest report
+  const other = groupJUnit(fixture("jest-junit-todo-timed-pair.real.xml").replace('name="jest tests"', 'name="some tool"'), { known });
+  assert.equal(verdictOf(other.byTarget.get("C1.a") ?? []), "fail", "an unknown tool's surplus with repeated names reads as a rerun");
+  // M6: jest-junit with titleTemplate and classNameTemplate "{title}": no case is named after the suite, which is
+  // the first describe. In jest its citation reaches nothing, so the failing top-level helper is not C1.a's
+  const titled = groupJUnit(fixture("jest-junit-title-template.real.xml"), { known });
+  assert.equal(titled.byTarget.has("C1.a"), false, "a jest suite's citation reaches no case");
+  assert.deepEqual(titled.uncited.map((c) => c.status).sort(), ["fail", "pass"]);
+  // M3: a pytest report whose surplus the repeated names do not explain: JU9 still reads its 0 ms passes as not run
+  const py = '<testsuites name="pytest tests"><testsuite name="pytest" tests="1"><testcase classname="t" name="test_C1_a__one" time="0.000"/><testcase classname="t" name="test_C1_b__two" time="0.000"/></testsuite></testsuites>';
+  const pg = groupJUnit(py, { known });
+  assert.deepEqual([...(pg.byTarget.get("C1.a") ?? []), ...(pg.byTarget.get("C1.b") ?? [])].map((c) => c.status), ["skipped", "skipped"], "handwritten: a surplus with no repeated name is not a rerun");
+});
+
 test("JU10 (V2A-2) end to end: an all-green node --test run of same-title top-level tests commits", () => {
   const root = project();
   const ok = recordFixture(root, "node-test-top-same-title.real.xml");

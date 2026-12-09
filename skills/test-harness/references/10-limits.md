@@ -6,11 +6,15 @@ Stated plainly, so nobody discovers them in production.
 
 1. **It records; it does not run.** `harness record` stores what a report says. A hand-written report is accepted.
    The defence is who records (CI, from its own run), not the file format.
-2. **The signature is a statement, not a proof of identity.** `harness sign`, `keep retire` and
-   `record --format judgement` refuse without a terminal, but anyone who can edit `.harness/` can write a
-   signature block, a retire record or a judgement by hand. The defence is code review on those files
-   (`CODEOWNERS`). The environment switch `HARNESS_SIGN_NONINTERACTIVE=1` exists for tests and demos; whatever is
-   done through it is marked, and the gate report says so.
+2. **The signature is a statement, not a proof of identity.** Every act only a person may do refuses without a
+   terminal: `harness sign`, `harness lock` (writing it; `lock --check` is open to all), `quarantine add`,
+   `keep retire`, `record --format judgement`, `record --format retract`, `record --format waiver` and
+   `attest --from-ledger`. "A terminal" means standard input is one: a pseudo-terminal (`script -qc "..." /dev/null`,
+   `expect`, an agent's terminal tool) passes, and the record says `via: terminal` (V2A-6). Anyone who can edit
+   `.harness/` can also write a signature block, a lock, a quarantine entry or a record by hand. The defence is code
+   review on those files (`CODEOWNERS`) and `harness lock --check` in CI. The environment switch
+   `HARNESS_SIGN_NONINTERACTIVE=1` exists for tests and demos; whatever is done through it is marked, and the gate
+   report says so.
 3. **The gate settings are not signed.** Anyone can relax `.harness/config.json`. Every gate report prints the
    settings in force, and `harness lock --check` reports a change since the lock. It is not refused.
 4. **The chains are tamper-evident, not tamper-proof.** Editing a line, or deleting one from the middle, breaks the
@@ -64,8 +68,8 @@ them apart. It then reads the case as not passed, or says plainly that it cannot
 2. **A retry is seen only when the report shows it.** pytest-rerunfailures writes each attempt, leaves the reruns out
    of the suite's count and writes the failed attempts as passes: in a pytest report whose suite holds more elements
    than it counts, the attempts are read as one case, passed after retry, not a pass. Elsewhere tests with one title
-   are separate tests (jest and vitest `each` without a placeholder, a mocha loop): any of them failing fails, and
-   passes are passes. The reader knows the tool by the report's root name (`pytest tests`, `jest tests`). A report
+   are separate tests (jest and vitest `each` without a placeholder, a mocha loop, node:test tests at the top of a
+   file, which its report writes outside any suite): any of them failing fails, and passes are passes. The reader knows the tool by the report's root name (`pytest tests`, `jest tests`). A report
    whose suite holds more elements than it counts and whose root names another tool, or jest's renamed with
    `JEST_SUITE_NAME`, is read both ways (repeated names as reruns, zero-time passes as not run): it fails closed, and
    real tests may be read as not run. A rerun plugin that counts every attempt and writes the failed ones as passes

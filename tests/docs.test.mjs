@@ -641,3 +641,17 @@ test("LK3 (V2A-3): a change to the shipped core pack bumps its version, the chan
   const upgrade = top.slice(top.indexOf("### Upgrading"), top.indexOf("### Every change"));
   assert.match(upgrade, /pack core changed/, "the upgrade list quotes what lock --check prints");
 });
+
+test("HOLE-SIGN (V2A-6): 10-limits item 2 names every act the CLI keeps for a person, and says a pseudo-terminal passes", () => {
+  const src = readFileSync(join(REPO, "skills", "test-harness", "scripts", "harness.mjs"), "utf8");
+  const acts = [...new Set([...src.matchAll(/personOnly\("([^"]+)"\)/g)].map((m) => m[1]))].sort();
+  /** @type {Record<string, string>} the command a reader knows each act by */
+  const command = { "signing": "`harness sign`", "writing the lock": "`harness lock`", "quarantining a check": "`quarantine add`", "retiring a kept case": "`keep retire`", "recording a person's judgement": "`record --format judgement`", "retracting a record": "`record --format retract`", "waiving a scan marker": "`record --format waiver`", "bringing records into .harness/attested.jsonl": "`attest --from-ledger`" };
+  const limits = readFileSync(join(REPO, "skills", "test-harness", "references", "10-limits.md"), "utf8");
+  const item = /^2\. \*\*The signature is a statement[\s\S]*?(?=^3\. )/m.exec(limits)?.[0] ?? "";
+  for (const a of acts) {
+    assert.ok(command[a], `personOnly("${a}") is new: add the command it belongs to here and to 10-limits item 2`);
+    assert.ok(item.includes(command[a]), `10-limits item 2 names ${command[a]} (${a})`);
+  }
+  assert.match(item, /pseudo-terminal/);
+});

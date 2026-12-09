@@ -212,6 +212,8 @@ test("MP8 (V2A-1): the start line and the stop line must each occur exactly once
   const top = rangeRepo({ until: "## Other" });
   assert.ok(isStale(top.afterEdit("# Title\n2. ask\n## Other\nnotes\n", signIt)), "from the top");
   assert.deepEqual(top.afterEdit("# Title\n2. ask\n## Other\nnotes\n", (s) => s.replace("notes", "more")), [], "until is not watched");
+  assert.deepEqual(top.afterEdit("# Title\n2. ask\n## Other\nnotes\n", (s) => s.replace("## Other\n", "## Other   \n")), [], "the stop line itself is not watched (it is still found: trailing spaces are not compared)");
+  assert.ok(isStale(top.afterEdit("# Title\n2. ask\n## Other\nnotes\n", (s) => s.replace("# Title\n", "# Title  \n"))), "the start of the text is watched byte for byte, trailing spaces included");
   const end = rangeRepo({ section: "## Steps" });
   assert.ok(isStale(end.afterEdit("# Title\n## Steps\n1. work\n## Other\n2. ask\n", signIt)), "to the end: a heading does not end it");
   assert.deepEqual(end.afterEdit("# Title\n## Steps\n1. work\n2. ask\n", (s) => s.replace("# Title", "# T")), [], "above the start line is not watched");

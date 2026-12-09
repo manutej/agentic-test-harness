@@ -75,6 +75,12 @@ made at a desk now counts in a CI gate that makes its own ledger (W-2, VP-6, VA-
 
 ### Every change
 
+- Messages (fix round E4a, V2A-5, V2A-7, V2A-8; laws Q2, PJ1, EV11): a quarantine says "at least one case not set
+  aside must run at this code", which is what the gate checks; a hard-stop obligation's failing judgement says a person
+  changes the contract and signs it again (the CLI refuses its retraction); a pass `harness run` observed shows its
+  command in the detail, `pass (ran: <command>)`, in GATE.md and gate.json.
+- Documents (fix round E4a, V2A-6): 10-limits item 2 names every act kept for a person (`lock` and `quarantine add`
+  included) and says that a pseudo-terminal passes the terminal check; a docs test holds the list.
 - Messages (fix round E4a, law JU9): the note for a jest file holding a `test.todo` says why its 0 ms passes are read
   as not run (jest-junit writes the todo as a 0 ms pass, counted out, and nothing else marks it), how many, and what
   to do (delete the todo or move it out of the recorded files). The rule is unchanged: a real report gives no other

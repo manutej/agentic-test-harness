@@ -476,6 +476,8 @@ export function decide(input) {
   // fails); a person may relax that with evidence.require_run false, and then every report names what was typed in.
   const requireTestRun = config.evidence?.require_run !== false;
   const typedPass = (/** @type {ChainRecord} */ r) => r.format === "exit" && r.verdict === "pass" && typeof r.output_sha256 !== "string";
+  // EV11 (V2A-8): a pass `harness run` observed names the command, so `-- true` is seen for what it is
+  const ranBy = (/** @type {ChainRecord | undefined} */ r) => { const cmd = r && r.format === "exit" && typeof r.output_sha256 === "string" ? String(/** @type {any} */ (r.tool)?.command ?? "").trim() : ""; return cmd ? `pass (ran: ${cmd.length > 80 ? `${cmd.slice(0, 77)}...` : cmd})` : "pass"; };
   const typedTargets = new Set(at(ledger, "result", rev).filter(typedPass).map((r) => String(r.target ?? "")));
   const results = at(ledger, "result", rev).filter((r) => !(requireTestRun && typedPass(r)));
   /** @type {Map<string, ChainRecord[]>} */
@@ -534,7 +536,7 @@ export function decide(input) {
       const terminal = (/** @type {ChainRecord} */ r) => (r.via === "no-terminal" ? " (recorded without a terminal)" : "");
       if (vetoes.length) {
         const v = vetoes[vetoes.length - 1];
-        put({ ...base, status: "fail", detail: `judged fail by ${String(v.by ?? "?")}${terminal(v)}: a failing judgement stands until a person retracts it (judge: ${o.judge})` });
+        put({ ...base, status: "fail", detail: `judged fail by ${String(v.by ?? "?")}${terminal(v)}: ${o.hard_stop ? "hard-stop: a failing judgement stands until a person changes the contract and signs it again" : "a failing judgement stands until a person retracts it"} (judge: ${o.judge})` });
         continue;
       }
       const ok = last !== undefined && last.verdict === "pass" && typeof last.by === "string" && last.by.trim() !== "";
@@ -564,7 +566,7 @@ export function decide(input) {
       const others = [...new Set(seenRuns.filter((r) => r.kind === "result" && String(r.target ?? "") === o.id).flatMap((r) => casesOf(r).map((c) => c.name)))].filter((n) => !q.cases.includes(n));
       const ranOthers = here.some((r) => casesOf(r).some((c) => !q.cases.includes(c.name)));
       if (o.hard_stop) put({ ...base, status: "fail", detail: "a hard-stop obligation cannot be quarantined" });
-      else if (here.length === 0) put({ ...base, status: "fail", detail: `no evidence for this code: a quarantine sets aside failing cases, it does not stand in for a run. Rerun the tests and record again (the cases not set aside must run)` });
+      else if (here.length === 0) put({ ...base, status: "fail", detail: `no evidence for this code: a quarantine sets aside failing cases, it does not stand in for a run. Rerun the tests and record again: at least one case not set aside must run at this code` });
       else if (others.length > 0 && !ranOthers) put({ ...base, status: "fail", detail: `no evidence for this code: a quarantine sets aside failing cases, it does not stand in for a run. Only the set-aside case(s) were recorded; did not run at this revision: ${others.map(caseLabel).sort().slice(0, 5).join(", ")}${others.length > 5 ? ` and ${others.length - 5} more` : ""}` });
       else if (unproven.length) put({ ...base, status: "fail", detail: `quarantined without evidence: neither the ledger nor .harness/attested.jsonl shows ${unproven.map(caseLabel).join(", ")} both passing and failing at one revision. \`harness quarantine add\` writes the runs it rested on to .harness/attested.jsonl, which goes into Git with the code; a quarantine added by an older version did not: a person runs \`harness attest --from-ledger\` where those runs are recorded, or lifts the quarantine and adds it again (references/09-ci-and-agents.md, Records that travel)` });
       else if (q.expires < asOf) put({ ...base, status: "fail", detail: `quarantine expired on ${q.expires} (owner: ${q.owner})` });
@@ -596,7 +598,7 @@ export function decide(input) {
       put({ ...base, .../** @type {{ status: "pass" | "fail", detail: string }} */ (v) });
       continue;
     }
-    put({ ...base, status: "pass", detail: typedPass(j.last) ? "pass (exit code TYPED IN, nothing observed)" : "pass" });
+    put({ ...base, status: "pass", detail: typedPass(j.last) ? "pass (exit code TYPED IN, nothing observed)" : ranBy(j.last) });
   }
   // a proof about a model only counts while its bridge to real code holds
   for (const o of obligations) {
