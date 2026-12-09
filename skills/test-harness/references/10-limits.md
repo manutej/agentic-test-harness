@@ -54,7 +54,11 @@ Stated plainly, so nobody discovers them in production.
    `harness lock` moves the lock over a record, whatever its kind and however it was made (V3-1): a record counts only
    after `harness lock` has listed it in full and someone at a terminal typed how many changes it listed. As item 2
    says, that someone may be an agent with a terminal: the harness cannot tell. A hand-written line can claim to have
-   been made at a terminal, by any name, so the person reads the diff too. A judgement or a
+   been made at a terminal, by any name, so the person reads the diff too. A reviewer's name is a statement too: the
+   tool cannot verify who a reviewer is. Names are compared after Unicode normalisation (NFKC), with format characters
+   such as a zero-width space removed, ignoring letter case and spaces, so `Bob`, `Bob` with a zero-width space and a
+   full-width `Ｂｏｂ` are one reviewer for `min_reviewers` (V3-9); a letter from another script (a Cyrillic `о`) makes
+   another name, and anyone can invent a name anyway. A judgement or a
    review counts only for the code it was made for, so it is made again after the last code change. After a merge,
    a person locks again, shown each record added or removed; the listing is never cut. Records an older version left in the local
    ledger count only at the desk until a person runs `harness attest --from-ledger`; the local ledger is not

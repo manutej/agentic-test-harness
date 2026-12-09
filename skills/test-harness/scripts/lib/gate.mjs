@@ -395,6 +395,15 @@ function ffHow(r) {
   return "fail (neither observed by harness run nor attested by a person: does not count)";
 }
 
+/**
+ * G4, C14 (V2R-4, V3-9): a person's name as names are compared: Unicode NFKC (full-width and other compatibility forms
+ * read as the plain letter), format characters removed (zero-width space, soft hyphen, word joiner), surrounding and
+ * repeated spaces dropped, letter case ignored. A letter of another script stays another letter: a name is a statement,
+ * and the tool cannot verify who a reviewer is (references/10-limits.md).
+ * @param {string} n
+ */
+export const nameKey = (n) => n.normalize("NFKC").replace(/\p{Cf}/gu, "").trim().replace(/\s+/g, " ").toLowerCase();
+
 /** @param {string} name */
 const caseLabel = (name) => (name === "" ? "(the whole check)" : name);
 
@@ -743,7 +752,7 @@ export function decide(input) {
   const reviews = at(ledger, "review", rev);
   for (const r of reviews) used.add(r.id);
   // C14: "Alice" and "alice " are one person: names are compared without case or surrounding space
-  const who = (/** @type {string} */ n) => n.trim().replace(/\s+/g, " ").toLowerCase();
+  const who = nameKey;
   // C14 (V2R-4): so they are one reviewer too: "Bob" and "bob " do not meet min_reviewers 2
   /** @type {Map<string, string>} */
   const byWho = new Map();

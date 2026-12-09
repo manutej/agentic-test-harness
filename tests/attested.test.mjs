@@ -672,6 +672,25 @@ test("G4, C14 (V2R-4): reviewer names compare without case or surrounding space:
   assert.equal(decide(gateInput({ contract: c, config: cfg, bodies, attested: [j, rv("Bob"), rv("Ann")] })).decision, "commit");
 });
 
+test("G4 (V3-9): reviewer names are compared after Unicode normalisation (NFKC), with format characters removed: \"Bob\", \"Bob\u200B\" and full-width \"Ｂｏｂ\" are one reviewer; the checks' author with a zero-width space is still the author", () => {
+  const cfg = lenient();
+  cfg.review.required = true; cfg.review.min_reviewers = 2; cfg.review.tau = 0.5;
+  const c = policyContract();
+  const j = attFor(c, { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana" });
+  const rv = (/** @type {string} */ who) => attFor(c, { kind: "review", rev: REV, lens: "claim-coverage", score: 1, confidence: 1, reviewer: who, by: who });
+  const bodies = greenLedger().map((b) => ({ ...b, author: "dev" }));
+  for (const twin of ["Bob\u200B", "\uFF22\uFF4F\uFF42", "B\u00ADob", " bob\u2060 "]) {
+    const r = decide(gateInput({ contract: c, config: cfg, bodies, attested: [j, rv("Bob"), rv(twin)] }));
+    assert.equal(r.soft.reviewers.length, 1, JSON.stringify(twin));
+    assert.ok(r.failures.some((f) => /1 reviewer\(s\) recorded, 2 required/.test(f)), JSON.stringify(twin));
+  }
+  // the author of the checks, spelt with a zero-width space, is still the author: the review does not count
+  const self = decide(gateInput({ contract: c, config: cfg, bodies, attested: [j, rv("Ann"), rv("dev\u200B")] }));
+  assert.equal(self.decision, "reject", self.failures.join("\n"));
+  // a letter from another script is another name: names are statements, not identities (10-limits)
+  assert.equal(decide(gateInput({ contract: c, config: cfg, bodies, attested: [j, rv("Bob"), rv("B\u043Eb")] })).soft.reviewers.length, 2);
+});
+
 test("AT12 (V2R-8, R2): with no lock, the records of the file do not count; the gate refuses and lists each as not anchored", () => {
   const root = desk({ quarantine: false });
   rmSync(join(root, ".harness", "lock.json"));

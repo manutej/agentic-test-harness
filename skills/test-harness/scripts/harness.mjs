@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { hashOf, sha256 } from "./lib/canon.mjs";
 import { appendChain, containsHead, headOf, readChain, verifyChain } from "./lib/chain.mjs";
 import { KEPT_KEY, checkSignature, citationHint, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
-import { decide, flakeEvidence, judgeProof } from "./lib/gate.mjs";
+import { decide, flakeEvidence, judgeProof, nameKey } from "./lib/gate.mjs";
 import { changedSources, leanSources, pinLean } from "./lib/leanpin.mjs";
 import { BUILD_PREFIX, scanBuildTime } from "./lib/leantrip.mjs";
 import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanListHash, scanProof, verdictOf } from "./lib/ledger.mjs";
@@ -1196,7 +1196,7 @@ function cmdRecord(root, flags) {
     const rubrics = allItems(loadPacks(packRoots(root)).packs).filter((i) => i.kind === "rubric" && i.status !== "deprecated").map((i) => i.id);
     if (!rubrics.includes(lens)) throw new Refusal([`"${lens}" is not a review lens in any installed pack.`, `Lenses: ${[...new Set(rubrics)].sort().join(", ")}. Read one with \`harness reuse show core/<lens>\`.`]);
     // G4 (W-14): the gate fails a review by an author of this revision's checks; say so now, before it is on record
-    const who = (/** @type {string} */ n) => n.trim().replace(/\s+/g, " ").toLowerCase();
+    const who = nameKey;
     const reviewer = req(flags, "reviewer");
     if (readChain(paths(root).ledger).records.some((x) => x.kind === "result" && x.rev === rev && who(String(x.author ?? "")) === who(reviewer) && who(reviewer) !== "")) throw new Refusal([`${reviewer} wrote checks at this revision (--author of a recorded result), so their review does not count.`, "Ask someone who did not write the checks, a person or a fresh agent, to review and record it."]);
     const r = attest(root, flags, { kind: "review", rev, rev_tops, lens, score, confidence, reviewer, by: reviewer, note: opt(flags, "note") ?? "", via: process.stdin.isTTY ? "terminal" : "no-terminal" });
