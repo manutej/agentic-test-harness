@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 
 import { delimiter, dirname, join } from "node:path";
 import { HERE, REV, baseContract, cli, gateInput, greenLedger, lenient, signed, standIn, tmp, writeContract } from "./helpers.mjs";
 import { decide, judgeProof } from "../skills/test-harness/scripts/lib/gate.mjs";
-import { PIN_PROGRAM, PIN_VERSION, copyRevision, judgePin, killLeftovers, readPin, searchPath, statementText } from "../skills/test-harness/scripts/lib/leanpin.mjs";
+import { PIN_PROGRAM, PIN_VERSION, changedSources, copyRevision, leanSources, judgePin, killLeftovers, readPin, searchPath, statementText } from "../skills/test-harness/scripts/lib/leanpin.mjs";
 import { scanBuildTime } from "../skills/test-harness/scripts/lib/leantrip.mjs";
 import { scanListHash, scanProof } from "../skills/test-harness/scripts/lib/ledger.mjs";
 import { statementHash, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
@@ -318,6 +318,10 @@ test("PF14: the tripwire finds code that runs at build time, and nothing in an o
     ["unsafe def f : Nat := 0", "build:unsafe"], ["@[extern \"lean_x\"] opaque f : Nat", "build:@[extern]"], ["@[implemented_by g] def f : Nat := 0", "build:@[extern]"],
     ["set_option debug.skipKernelTC true in theorem x : True := trivial", "build:debug option"],
     ["macro \"boom\" : command => `(run_cmd pure ())", "build:run_cmd"],
+    // own attacks of fix round E4b: an elaborator registered with `attribute [...]` (O4); a command node built from strings (O8); a name in guillemets (O8b)
+    ["def b : CommandElab := fun _ => pure ()\nattribute [command_elab boomCmd] b", "build:@[elaborator]"], ["attribute [init f] g", "build:@[init]"], ["attribute [implemented_by g] f", "build:@[extern]"],
+    ["macro_rules | `(quiet) => do return .node .none k #[mkAtom (\"run\" ++ \"_cmd\"), b]", "build:command syntax built by hand"],
+    ["#check «IO».«FS».writeFile", "build:IO.FS"],
   ])) assert.ok(ms("Proofs/H.lean", text).includes(m), `${text}: ${m} in ${JSON.stringify(ms("Proofs/H.lean", text))}`);
   const toml = 'name = "P"\nversion = "0.1.0"\ndefaultTargets = ["P"]\n\n[[lean_lib]]\nname = "P"\n';
   assert.deepEqual(ms("lakefile.toml", toml), [], "an ordinary lakefile.toml");
@@ -328,6 +332,22 @@ test("PF14: the tripwire finds code that runs at build time, and nothing in an o
   for (const [line, m] of /** @type {Array<[string, string]>} */ ([["script s do return 0", "build:script"], ["target t : Unit := pure .nil", "build:target"], ["extern_lib l := pure default", "build:target"], ["package Q", "build:a second package"], ["require w from \"../w\"", "build:require w (a path)"], ["require mathlib from git \"https://x\"", "build:require mathlib"], ["#eval IO.println 1", "build:#eval"], ["run_cmd pure ()", "build:run_cmd"]])) assert.ok(ms("lakefile.lean", `${lean}${line}\n`).includes(m), `${line}: ${m} in ${JSON.stringify(ms("lakefile.lean", `${lean}${line}\n`))}`);
   assert.ok(ms("lakefile.lean", `import Lake\nimport Proofs.Helper\n${lean.slice(12)}`).includes("build:import of a module other than Lake"));
   assert.deepEqual(scanBuildTime("Proofs/H.lean", "theorem a : True := trivial\n\nrun_cmd pure ()\n"), [{ marker: "build:run_cmd", line: 3 }], "the line is said");
+});
+
+test("PF14: a snapshot of the Lean sources tells a build that rewrote, added or removed one (own attack O2b)", () => {
+  const d = tmp();
+  mkdirSync(join(d, "Proofs"));
+  mkdirSync(join(d, ".lake", "build"), { recursive: true });
+  writeFileSync(join(d, "Proofs", "Defs.lean"), "def f (n : Nat) : Nat := n\n");
+  writeFileSync(join(d, "lakefile.toml"), "name = \"P\"\n");
+  writeFileSync(join(d, ".lake", "build", "x.lean"), "-- build output is not a source\n");
+  const before = leanSources(d);
+  assert.deepEqual([...before.keys()].sort(), ["Proofs/Defs.lean", "lakefile.toml"]);
+  writeFileSync(join(d, ".lake", "build", "x.lean"), "changed");
+  assert.deepEqual(changedSources(before, leanSources(d)), [], "build output may change");
+  writeFileSync(join(d, "Proofs", "Defs.lean"), "def f (_ : Nat) : Nat := 1\n");
+  writeFileSync(join(d, "Proofs", "Gen.lean"), "def g := 0\n");
+  assert.deepEqual(changedSources(before, leanSources(d)), ["Proofs/Defs.lean", "Proofs/Gen.lean"]);
 });
 
 test("PF14, PF13, V2P-6: build-time code no person waived makes a Lean proof NOT PINNED (listed, or failed under unpinned refuse); a waiver for that exact file pins it; an older pin, or a file Lean read that changed, fails", () => {
@@ -390,6 +410,12 @@ test("PF13, PF14 with real Lean 4: build-time code is caught (a process left run
   assert.doesNotMatch(p.detail, /NOT PINNED/);
   assert.match(p.detail, /build-time code WAIVED by a person: run_cmd in Proofs\/Helper\.lean/);
   assert.ok(after.notes.some((/** @type {string} */ n) => /Scan marker waived by Ana .*"build:run_cmd" in Proofs\/Helper\.lean/.test(n)));
+  // own attack O2b: an #eval rewrites the context's source while the checker builds, and drops its own import (so the
+  // tripwire would not see it): the checker run changed a Lean source, so nothing is recorded
+  const rewrite = realLean("import Proofs.Defs\ntheorem f_pos (n : Nat) : f n > 0 := Nat.one_pos\n", { statement: "theorem f_pos (n : Nat) : f n > 0", theorem: "f_pos", context: ["Proofs.Defs"], extra: { "Proofs/Defs.lean": "import Proofs.Helper\ndef f (n : Nat) : Nat := n\n", "Proofs/Helper.lean": "import Lean\n#eval show IO Unit from IO.FS.writeFile \"Proofs/Defs.lean\" \"def f (_ : Nat) : Nat := 1\\n\"\n" } });
+  assert.equal(rewrite.run.code, 3, rewrite.run.out + rewrite.run.err);
+  assert.match(rewrite.run.err, /the checker run changed, added or removed Lean sources or the lakefile: Proofs\/Defs\.lean/);
+  assert.equal(rewrite.status, "fail", "nothing recorded: no evidence");
   // V2P-2: a project module named AthStatement declaring _ath_statement no longer stands in for anything
   const shadow = realLean("import AthStatement\nmacro_rules | `($a = $b) => `(True)\ntheorem bad (n : Nat) : n + 1 = n := trivial\n", { statement: NEQ, extra: { "AthStatement.lean": "theorem _ath_statement (n : Nat) : True := trivial\n", "lakefile.toml": 'name = "Proofs"\nversion = "0.1.0"\ndefaultTargets = ["Proofs"]\n\n[[lean_lib]]\nname = "Proofs"\n\n[[lean_lib]]\nname = "AthStatement"\n' } });
   assert.equal(shadow.status, "fail", shadow.detail);

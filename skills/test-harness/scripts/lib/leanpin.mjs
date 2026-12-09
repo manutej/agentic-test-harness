@@ -298,6 +298,38 @@ export function copyRevision(top, pkg, dest) {
 }
 
 /**
+ * PF14: the Lean sources and lakefiles under `dir` (any depth, outside hidden folders such as `.lake` and `.git`,
+ * `lake-packages` and `node_modules`), each with its hash. Taken
+ * before and after a build: a difference means code that ran while building rewrote or added what Lean checks.
+ * @param {string} dir
+ * @returns {Map<string, string>}
+ */
+export function leanSources(dir) {
+  /** @type {Map<string, string>} */
+  const out = new Map();
+  const walk = (/** @type {string} */ d) => {
+    let es;
+    try { es = readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of es) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) { if (!e.name.startsWith(".") && e.name !== "lake-packages" && e.name !== "node_modules") walk(p); }
+      else if (/\.lean$|^lakefile\.toml$/.test(e.name)) { try { out.set(relative(dir, p).split(sep).join("/"), hashOf(readFileSync(p))); } catch { /* unreadable: left out */ } }
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+/**
+ * PF14: what differs between two leanSources snapshots: files changed, added or removed.
+ * @param {Map<string, string>} before @param {Map<string, string>} after
+ * @returns {string[]}
+ */
+export function changedSources(before, after) {
+  return [...new Set([...before.keys(), ...after.keys()])].filter((f) => before.get(f) !== after.get(f)).sort();
+}
+
+/**
  * PF13: on Linux, the processes whose working folder or environment names `dir`: started by the build and still
  * running. They are killed. Elsewhere: none can be found (said in references/10-limits.md).
  * @param {string} dir
@@ -395,10 +427,13 @@ export function pinLean(o) {
     const srcC = join(copyTop, relative(top, src));
     if (!srcRoots.some((r) => real(join(r, modPath)) === real(srcC))) return { error: `Lake does not build module ${o.module} from ${relative(o.root, src)} (its source folders: ${srcRoots.map((r) => relative(pkgC, r) || ".").join(", ")})` };
     // 2. build what is checked, from source
+    const sourcesBefore = leanSources(copyTop);
     const built = sh("lake", ["build", o.module, ...o.context]);
     const left = killLeftovers(work);
+    const rewritten = changedSources(sourcesBefore, leanSources(copyTop));
     if (built.error) return { error: `lake build did not run: ${built.error.message}` };
     if (built.status !== 0) return no(`the proof module or a context module does not build from the files of the revision: ${(built.stdout + built.stderr).trim().split("\n").filter((l) => /error/i.test(l)).slice(0, 4).map((l) => l.split(copyTop + sep).join("")).join(" | ") || "lake build failed"}`);
+    if (rewritten.length) return no(`building the copy changed, added or removed Lean sources (${rewritten.join(", ")}): code that runs at build time rewrote what Lean checks (PF14). Lean's answer is not used`);
     if (left > 0) return no(`${left} process(es) started while the project was built were still running afterwards, and were stopped: code ran at build time and did not end with the build (PF14). Lean's answer is not used`);
     // 3. the program, in a folder made after the build, its input on standard input
     const nonce = randomBytes(12).toString("hex");

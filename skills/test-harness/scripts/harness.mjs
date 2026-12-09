@@ -15,7 +15,7 @@ import { hashOf, sha256 } from "./lib/canon.mjs";
 import { appendChain, containsHead, headOf, readChain, verifyChain } from "./lib/chain.mjs";
 import { KEPT_KEY, checkSignature, citationHint, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
 import { decide, flakeEvidence, judgeProof } from "./lib/gate.mjs";
-import { pinLean } from "./lib/leanpin.mjs";
+import { changedSources, leanSources, pinLean } from "./lib/leanpin.mjs";
 import { BUILD_PREFIX, scanBuildTime } from "./lib/leantrip.mjs";
 import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanListHash, scanProof, verdictOf } from "./lib/ledger.mjs";
 import { decodeEntities, parseJUnit } from "./lib/junit.mjs";
@@ -1382,12 +1382,18 @@ function cmdRun(root, flags, rest) {
   if (failFirst && (ffBy === undefined || ffBy.trim() === "")) throw new Refusal("--by is required with --fail-first: who ran the check on the old code (a person, or the agent)");
   const ffFiles = failFirst ? many(flags, "file").map((f) => resolve(f)) : [];
   const ffBefore = new Map(ffFiles.map((f) => [f, existsSync(f) ? sha256(readFileSync(f)) : ""]));
+  // PF14: a Lean checker run must not change the Lean sources it checks (build-time code can rewrite them)
+  const leanBefore = engine === "lean4" ? leanSources(root) : null;
   const plan = planRun(rest, process.platform, process.env, existsSync);
   const r = spawnSync(plan.file, plan.args, { cwd: root, encoding: "utf8", timeout, maxBuffer: 256 * 1024 * 1024, windowsVerbatimArguments: plan.windowsVerbatimArguments });
   const out = (r.stdout ?? "") + (r.stderr ?? "");
   const timedOut = r.error !== undefined && /** @type {NodeJS.ErrnoException} */ (r.error).code === "ETIMEDOUT";
   // X8: a command that could not be started is a mistake in the command line, not evidence about the code
   if (r.error && !timedOut) throw new Refusal(`could not run "${rest[0]}": ${r.error.message}. Nothing was recorded.`);
+  if (leanBefore) {
+    const touched = changedSources(leanBefore, leanSources(root));
+    if (touched.length) throw new Refusal([`the checker run changed, added or removed Lean sources or the lakefile: ${touched.join(", ")}.`, "Code that runs while the project is built rewrote what Lean checks (PF14). Read those files; nothing was recorded."]);
+  }
   const expect = engine === undefined ? opt(flags, "expect") : successLine(root, engine, opt(flags, "expect"), "expect");
   /** @type {string} */
   let verdict = timedOut ? "unknown" : r.error ? "error" : r.status === 0 ? "pass" : "fail";

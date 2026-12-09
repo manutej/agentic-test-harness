@@ -26,17 +26,17 @@ export const BUILD_PREFIX = "build:";
 /** Markers in a Lean module (and in a lakefile.lean, which is Lean code Lake runs). [name, pattern] */
 export const LEAN_BUILD_MARKERS = /** @type {Array<[string, string]>} */ ([
   ["initialize", "(?<![\\p{L}\\p{N}_'.])(?:builtin_)?initialize(?![\\p{L}\\p{N}_'])"],
-  ["@[init]", "@\\[[^\\]]*\\b(?:builtin_)?init\\b"],
+  ["@[init]", "(?:@|\\battribute\\s*)\\[[^\\]]*\\b(?:builtin_)?init\\b"],
   ["run_cmd", "(?<![\\p{L}\\p{N}_'.])run_(?:cmd|elab|meta|tac)(?![\\p{L}\\p{N}_'])"],
   ["#eval", "#eval"],
   ["elab", "(?<![\\p{L}\\p{N}_'.])elab(?:_rules)?(?![\\p{L}\\p{N}_'])"],
-  ["@[elaborator]", "@\\[[^\\]]*\\b(?:command_elab|term_elab|tactic|delab|app_delab|simproc|builtin_[a-z_]+)\\b"],
+  ["@[elaborator]", "(?:@|\\battribute\\s*)\\[[^\\]]*\\b(?:command_elab|term_elab|tactic|delab|app_delab|simproc|builtin_[a-z_]+)\\b"],
   ["simproc", "(?<![\\p{L}\\p{N}_'.])d?simproc(?:_decl)?(?![\\p{L}\\p{N}_'])"],
-  ["command syntax built by hand", "\\b(?:runCmd|runElab|runMeta|evalBang|Command\\.eval|Command\\.initialize|Command\\.elab(?:_rules)?|Syntax\\.node|mkNode)\\b"],
+  ["command syntax built by hand", "\\b(?:runCmd|runElab|runMeta|evalBang|Command\\.eval|Command\\.initialize|Command\\.elab(?:_rules)?|Syntax\\.node|mkNode|mkAtom|mkAtomFrom)\\b|(?<![\\p{L}\\p{N}_'])\\.node\\b"],
   ["IO.Process", "\\bIO\\.Process\\b|(?<![\\p{L}\\p{N}_'])Process\\.(?:spawn|output|run)\\b"],
   ["IO.FS", "\\bIO\\.FS\\b|(?<![\\p{L}\\p{N}_'])FS\\.(?:writeFile|writeBinFile|createDir(?:All)?|removeFile|removeDirAll|rename|Handle\\.mk)\\b"],
   ["unsafe", "(?<![\\p{L}\\p{N}_'.])unsafe(?![\\p{L}\\p{N}_'])"],
-  ["@[extern]", "@\\[[^\\]]*\\b(?:extern|implemented_by)\\b"],
+  ["@[extern]", "(?:@|\\battribute\\s*)\\[[^\\]]*\\b(?:extern|implemented_by)\\b"],
   ["debug option", "\\bdebug\\.[A-Za-z]"],
 ]);
 
@@ -114,7 +114,8 @@ export function scanBuildTime(path, text) {
     return hits;
   }
   const r = classify("lean", text);
-  const code = r.ok ? blanked(text, r.kinds, [COMMENT]) : text;
+  // a name written «IO».«FS» is the name IO.FS: the guillemets are read away (own attack O8b)
+  const code = (r.ok ? blanked(text, r.kinds, [COMMENT]) : text).replace(/[«»]/g, "");
   const markers = name === "lakefile.lean" ? [...LEAN_BUILD_MARKERS, ...LAKEFILE_LEAN_MARKERS] : LEAN_BUILD_MARKERS;
   for (const [m, src] of markers) {
     const hit = new RegExp(src, "um").exec(code);
