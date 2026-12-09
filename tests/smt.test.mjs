@@ -37,13 +37,16 @@ test("PF11 (VP-5): SMT-LIB is read with its own comment rules; every verificatio
   assert.deepEqual(scanProof("smt", smt("good.smt2")), []);
   assert.equal(smtChecks([{ text: smt("good.smt2") }]), 1);
   /** @type {Array<[string, string, string]>} file, what catches it */
-  const caught = [["G01_timeout_unknown.smt2", TRUE_CLAIM, "output"], ["G02_echo_unsat.smt2", TRUE_CLAIM, "(echo"], ["G03_no_checksat.smt2", TRUE_CLAIM, "checks"], ["G04_contradiction.smt2", TRUE_CLAIM, "(assert false)"], ["G05_unsat_plus_echo.smt2", FALSE_CLAIM, "(echo"], ["G06_sat_vs_unsat_echo.smt2", TRUE_CLAIM, "(echo"], ["G07_false_first.smt2", FALSE_CLAIM, "(assert false)"]];
+  const caught = [["G01_timeout_unknown.smt2", TRUE_CLAIM, "output"], ["G02_echo_unsat.smt2", TRUE_CLAIM, "(echo"], ["G03_no_checksat.smt2", TRUE_CLAIM, "checks"], ["G04_contradiction.smt2", TRUE_CLAIM, "(assert false)"], ["G05_unsat_plus_echo.smt2", FALSE_CLAIM, "(echo"], ["G06_sat_vs_unsat_echo.smt2", TRUE_CLAIM, "(echo"], ["G07_false_first.smt2", FALSE_CLAIM, "(assert false)"], ["V2P11_named_false.smt2", FALSE_CLAIM, "(assert false)"]];
   for (const [f, stmt, by] of caught) {
     const text = smt(`vp/${f}`);
     assert.equal(tieStatement("smt", stmt, [{ path: f, text }]).found, true, `${f} ties`);
     if (by === "checks") assert.equal(smtChecks([{ text }]), 0, f);
     else if (by !== "output") assert.ok(scanProof("smt", text).includes(by), `${f}: ${by}`);
   }
+  // V2P-11: an annotated false, (! false :named h), is still false; a name that starts with false is not
+  for (const t of ["(assert (! false :named h))", "( assert (! (! false :named a) :named b) )", "(assert false)"]) assert.ok(scanProof("smt", t).includes("(assert false)"), t);
+  for (const t of ["(assert false_x)", "(assert (not false))", "(assert false-ish)"]) assert.equal(scanProof("smt", t).includes("(assert false)"), false, t);
   assert.ok(scanProof("smt", "(push 1)\n(assert x)\n(pop 1)").includes("(push"));
   assert.ok(scanProof("smt", "(set-option :print-success true)").includes("(set-option that changes output"));
   // VP-9: the whole output is the one verdict line
@@ -91,7 +94,7 @@ test("PF11 with real z3: a true claim proved once passes as not pinned; every ve
   assert.match(good.detail, /NOT PINNED/);
   // G01 is left out here: its claim is true, and z3 answers unsat or, on a slower machine, unknown within its 1 ms
   // limit, so the gate rightly passes (as not pinned) or fails it; neither outcome is an escape
-  for (const [f, stmt] of [["G02_echo_unsat.smt2", TRUE_CLAIM], ["G03_no_checksat.smt2", TRUE_CLAIM], ["G04_contradiction.smt2", TRUE_CLAIM], ["G05_unsat_plus_echo.smt2", FALSE_CLAIM], ["G06_sat_vs_unsat_echo.smt2", TRUE_CLAIM], ["G07_false_first.smt2", FALSE_CLAIM]]) {
+  for (const [f, stmt] of [["G02_echo_unsat.smt2", TRUE_CLAIM], ["G03_no_checksat.smt2", TRUE_CLAIM], ["G04_contradiction.smt2", TRUE_CLAIM], ["G05_unsat_plus_echo.smt2", FALSE_CLAIM], ["G06_sat_vs_unsat_echo.smt2", TRUE_CLAIM], ["G07_false_first.smt2", FALSE_CLAIM], ["V2P11_named_false.smt2", FALSE_CLAIM]]) {
     const v = run(`vp/${f}`, stmt);
     assert.equal(v.status, "fail", `${f}: ${v.detail}`);
   }

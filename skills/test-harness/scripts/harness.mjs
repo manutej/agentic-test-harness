@@ -1667,6 +1667,8 @@ function cmdGate(root, flags) {
     report.failures.forEach((x) => say(`  failed:  ${x}`));
     // PF8: a relaxed proof setting is said wherever the decision is said
     if (a.config.proof?.require_run === false) say("  relaxed: proof.require_run is false in config.json: a typed-in proof exit code counts, and a Lean 4 proof counts without Lean's own check of what it means.");
+    // EV11 (V2P-14): relaxing evidence.require_run is said on the console too, not only in GATE.md
+    if (a.config.evidence?.require_run === false) say("  relaxed: evidence.require_run is false in config.json: a test exit code typed in with record --format exit counts as a pass.");
     const ok = report.obligations.filter((o) => o.status === "pass").length;
     say(`  ${ok} of ${report.obligations.length} obligation(s) pass; ${report.obligations.filter((o) => o.status === "hole" || o.status === "quarantined").length} open; kept ${report.kept.filter((k) => k.status === "pass").length}/${report.kept.length}.`);
     // AT8 (R6, V2R-7): what came from the committed file. The records the decision rests on come first (up to 20),

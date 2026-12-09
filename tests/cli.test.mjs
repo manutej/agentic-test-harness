@@ -242,6 +242,9 @@ test("EV11 (VA-9) end to end: typed-in exit codes for every obligation do not co
   assert.match(readFileSync(join(root, ".harness", "GATE.md"), "utf8"), /exit code TYPED IN/);
   for (const t of ["C1.a", "C1.b", "C2.a"]) assert.equal(cli(root, ["run", "--target", t, "--seed", "1", "--", process.execPath, "-e", "0"]).code, 0);
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0, "harness run is evidence");
+  // V2P-14: relaxing evidence.require_run is said on the console by every gate run, as proof.require_run is
+  writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", evidence: { require_run: false } }));
+  assert.match(cli(root, ["gate", "--as-of", "2026-12-07"]).out, /relaxed: evidence\.require_run is false in config\.json/);
 });
 
 test("quarantine is refused without recorded disagreement, and accepted with it", () => {

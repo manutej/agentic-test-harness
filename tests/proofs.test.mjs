@@ -350,6 +350,24 @@ test("PF3, V12 (P-9): a Bend check (real bend run-rs 0.2.38: exit 0 for Result: 
   assert.match(g.detail, /bridge/);
 });
 
+test("PF3 (V2P-9): a Bend program that prints is flagged (IO): with IO/print it can write the success line itself (real bend run-c 0.2.38 prints only Result: 1 for a property that returns 0)", () => {
+  const io = proofFixture("bend/io-prints-result.bend");
+  assert.ok(scanProof("bend", io).includes("IO"), "IO/print and with IO");
+  assert.deepEqual(scanProof("bend", proofFixture("bend/commutes.bend")), [], "a Bend check that prints nothing has no marker");
+  assert.deepEqual(scanProof("bend", "def main():\n  return BIO/x(1)\n"), [], "a name that ends in IO is not IO");
+  const stmt = "def check_b(a, b):\n  if (a - b) == (b - a):\n    return 1\n  else:\n    return 0";
+  const c = baseContract();
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "bend", subject: "model", statement: stmt, bridge: "C1.b", bounds: "a, b in 3..1" } });
+  const root = tmp();
+  writeContract(root, signed(c));
+  relax(root);
+  const src = putFile(root, "proofs/io.bend", io);
+  assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "bend", "--exit-code", "0", "--proof-file", src, "--output-file", putFile(root, "bend.out", proofFixture("bend/io-prints-result.out")), "--expect", "Result: 1"]).code, 0);
+  const g = gateOn(root);
+  assert.equal(g.status, "fail");
+  assert.match(g.detail, /rests on IO/);
+});
+
 test("X16 (P-10): signing and MAP.md show what the signature locks for a proof: statement (cut and marked past 200 characters), engine, subject, bounds, bridge", () => {
   const long = `theorem long_one : ${"True ∧ ".repeat(40)}True`;
   const c = baseContract();

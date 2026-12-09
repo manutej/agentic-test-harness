@@ -329,3 +329,6 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | V2P-10 | z3 under another name in `other` skipped the SMT rules | P2 | fixed (PF16: under `other` or a declared engine, a built-in engine's checker by real name, link or copy is refused) |
 | V2P-12 | The pin was not tested where Lean is absent; the kind and module checks were never tested | P3 | fixed (PF13: `judgePin` and the program's text, `searchPath`, `copyRevision`, the leftover-process check and the tripwire are tested without Lean; kind and module have their own cases). The CI Lean step: see the documents commit |
 | V2P-13 | A `native_decide` in an imported helper was refused with a confusing reason | P3 | fixed (PF13: the reason names Lean.ofReduceBool and native_decide) |
+| V2P-9 | Bend `IO/print` forged the success line under `bend run-c` and `bend run` | P2 | fixed (PF3: `IO` is a built-in Bend marker) |
+| V2P-11 | `(assert (! false :named h))` escaped the `(assert false)` marker | P3 | fixed (PF11: annotations are looked through) |
+| V2P-14 | Relaxing `evidence.require_run` printed no `relaxed:` line on the console | P3 | fixed (EV11: printed by every `gate` run) |
