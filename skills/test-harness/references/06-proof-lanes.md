@@ -51,25 +51,41 @@ them in `MAP.md`. Read the statement there: a weakened statement is the one thin
 A Lean file can change what the statement's text means without touching the theorem's line: a `macro_rules` that
 rewrites `=`, a local instance that redefines `+`, a namespace with its own `Nat`, a `variable` that adds a
 hypothesis. Lean then accepts a proof of something else. Reading the text cannot catch this, so after the checker
-ran, `harness run --engine lean4` asks Lean itself, with the project's own Lean (through `lake`), on files it writes
-outside the checkout:
+ran, `harness run --engine lean4` asks Lean itself, with the project's own Lean (through `lake`):
 
-1. `lake build <module> <context modules>`, so the compiled modules are the source as it is now.
-2. It compiles the contract's statement in a module that imports only the `context` modules.
-3. It runs a small Lean program, elaborated with Lean's own library only. The program loads the proof module, the
-   context modules and the statement as data, so no macro, printer, instance or `initialize` block of the project
-   runs. It prints one line, which must appear exactly once:
-   1. whether the theorem's type is the same expression as the statement's, binder names and implicit or explicit
-      marks apart (not the same printed text: a printer the project defines can make two different types print
-      alike);
-   2. the theorem's axioms, as Lean collects them;
-   3. whether every constant the theorem rests on, outside Lean's own library, passes the kernel again. A module
-      built with `debug.skipKernelTC` or a `lakefile` option does not.
+1. It copies the files of the revision (tracked by Git, or new and not ignored) to a private folder, without
+   anything compiled: no `.lake`, no `.olean`. Lake's folder of dependency packages is linked, not copied. A source
+   or lakefile that is a link out of the repository is refused.
+2. It runs `lake build <module> <context modules>` in that copy, so every module of the project is built from its
+   source as it is now. A stale compiled file in your working copy is never read.
+3. It runs a small Lean program, elaborated with Lean's own library only, in a folder made after the build. Its input
+   comes on standard input. The program:
+   1. elaborates the contract's statement from its text, with only the `context` modules imported, inside the
+      theorem's namespace (`namespace Booking ... end Booking`, so scoped notation works), under a name that holds a
+      random number of this run. No file or module of the harness exists for a project to replace or imitate;
+   2. loads the proof module and the context modules as data, so no macro, printer, instance or `initialize` block
+      of the project runs;
+   3. prints one line, which must appear exactly once: whether the theorem's type is the same expression as the
+      statement's (binder names and implicit or explicit marks apart; not the same printed text, which a printer
+      the project defines can fake); the theorem's axioms, as Lean collects them; every module it loaded; and
+      whether every constant the theorem rests on, outside Lean's own library, passes the kernel again. A module
+      built with `debug.skipKernelTC` or a lakefile option does not.
+4. A module counts as Lean's own library only when its name starts with `Init`, `Std`, `Lean`, `Lake` or `LakeMain`
+   **and** its compiled file is exactly where the toolchain keeps it. Any other compiled file inside the toolchain,
+   and a project build folder inside it, are refused. The kernel must check at least the theorem itself again.
+5. It looks for code that runs at build time (below) in the lakefile and in every project module Lean loaded.
 
-Write every binder in the statement. A `variable {α : Type}` in the proof file is part of the theorem's type, but
-the statement is read on its own: `theorem mem_self (a : α) : a ∈ [a]` then binds `α` to any `Sort`, and the
-types differ (the gate prints both). Write `theorem mem_self {α : Type} (a : α) : a ∈ [a]`. A private theorem
-cannot be named from outside its module: make it public.
+`run` prints the statement as Lean read it, with full names (`∀ (n : Nat), Evil.f n > 0` tells you which `f`), and
+the gate prints it in the pass. The context files must be tracked by Git and come from the repository; every report
+names them with their hashes. Every file Lean read is recorded with its hash: when one changes, the gate fails the
+proof until you run it again.
+
+Write every binder in the statement, including those of a `variable` block. A `variable {α : Type} [DecidableEq α]`
+in the proof file is part of the theorem's type, but the statement is read on its own: `theorem mem_self (a : α) :
+a ∈ [a]` then binds `α` to any type, and the types differ (the gate prints both). Write
+`theorem mem_self {α : Type} [DecidableEq α] (a : α) : a ∈ [a]`. The proof file may keep its `variable` block:
+once Lean has compared the types, the statement does not have to appear as text in the file (the pass says
+"statement tied by Lean's own check"). A private theorem cannot be named from outside its module: make it public.
 
 The proof counts only when the theorem is a `theorem` in `module`, the types are the same, the kernel agrees, and
 every axiom beyond the standard three is listed in the signed contract. Otherwise the gate fails it and says why
@@ -79,6 +95,37 @@ every axiom beyond the standard three is listed in the signed contract. Otherwis
 --engine` ran the checker, and a Lean 4 proof only with this check. A person can set it to `false` (where Lean is not
 installed, say). Then a typed-in exit code counts, a Lean 4 proof counts on the text scan alone, and every gate
 report and every `gate` run says so. `harness lock --check` shows the change.
+
+### Code that runs while the project is built
+
+Building Lean code runs code. A `run_cmd`, an `#eval`, an `initialize` block, an elaborator or a lakefile script runs
+with your rights, before and while the harness asks Lean, and can change what Lean reads. The harness cannot stop
+that, so it looks for it. In the lakefile and in every project module Lean loaded for the proof and the context, it
+looks (outside comments) for:
+
+1. in a module: `initialize`, `@[init]`, `run_cmd`, `run_elab`, `run_meta`, `run_tac`, `#eval`, `elab`,
+   `elab_rules`, elaborator, tactic, delaborator and simproc attributes (`@[...]` or `attribute [...]`), `simproc`,
+   command syntax built by hand (`Syntax.node`, `.node`, `mkAtom` ...), `IO.Process`, `IO.FS`, `unsafe`,
+   `@[extern]`, `@[implemented_by]`, `debug.` options;
+2. in a lakefile: `buildDir`, `srcDir`, `packagesDir`, `moreLeanArgs`, `weakLeanArgs`, `leanOptions`,
+   `precompileModules`, `extraDepTargets`, facets, plugins, every `require` (a dependency's own code runs too), and
+   in `lakefile.lean` scripts, targets, `extern_lib`, a second package and imports other than `Lake`.
+
+Each find is a marker `build:<name>` with its file and line, printed by `run`. A proof with a marker no person waived
+is **NOT PINNED**: Lean's answer is kept and printed, but it does not count (the proof then passes or fails as
+`proof.unpinned` says). A person who has read the file waives one marker for that file's exact content:
+
+```bash
+harness record --format waiver --target C1.p --marker build:require\ mathlib --proof-file lakefile.toml --reason "read: Mathlib at the revision lake-manifest.json pins" --by "Ana"
+```
+
+The waiver goes to `.harness/attested.jsonl`, travels to CI with the code, and is listed in every report. Ordinary
+proof projects have no marker: theorems, definitions, `macro`, `notation`, `syntax`, `@[simp]` and instances are
+not build-time code. Also: a checker run that changes, adds or removes a Lean source or the lakefile records
+nothing, and on Linux a process the build leaves running is stopped and the proof does not count.
+
+What this does not do is said in `10-limits.md` ("About proofs", item 1): the pin holds against a careless or
+corner-cutting author, not against a project that attacks the check while it is being built.
 
 ## Pinned and not pinned
 
@@ -111,7 +158,14 @@ nothing: a stand-in such as `true` or `echo` would exit 0 and print whatever it 
 | other | the list under `proof.other_checkers` in `.harness/config.json`; none by default |
 
 A declared engine or `other` may not name a built-in engine's checker: use that engine, whose rules then apply.
-The command is stored in the record, and every gate report prints it beside the proof.
+
+Before anything runs, the program is found as the system would find it (a path, or the first match on PATH) and
+followed through links to its real file. `run` refuses, and records nothing, when that file is inside the
+repository (a project could ship a `./z3` that prints `unsat`), when it is a script and the engine is built in, or,
+for `other` and declared engines, when it is a built-in engine's checker under another name (a link to `z3`, a
+copy of it). The command, the program's real path and the first line it prints for `--version` are stored in the
+record, and every gate report prints them beside the proof. A checker that is a script wrapper (some `tlc` and
+`apalache-mc` installs) is therefore refused for TLA+: call `java -cp … tlc2.TLC` instead.
 
 The command must also read every `--proof-file`. `run` refuses, and runs nothing, unless each file is:
 
@@ -245,8 +299,10 @@ TLC's, and nothing beyond it.
    harness run --target C1.p --engine bend --proof-file proofs/commutes.bend --expect "Result: 1" -- bend run-rs proofs/commutes.bend
    ```
 
-4. A person reads `main` once: the harness cannot see whether it really walks the whole domain. There is no
-   built-in assumption scan for Bend; add your own markers under `proof.forbid`.
+4. A person reads `main` once: the harness cannot see whether it really walks the whole domain, nor that it returns
+   the check's answer (a `main` that calls the check, ignores it and returns 1 passes, as not pinned). The one
+   built-in marker is `IO`: a program that prints (`IO/print`, `with IO`) can print `Result: 1` itself, and real
+   `bend run-c` then shows only that line. Add your own markers under `proof.forbid`.
 
 ## Recipe: a Lean 4 project
 
@@ -268,13 +324,17 @@ Mathlib. It assumes the harness is set up (`harness init`, `02-the-run.md`) and 
    harness run --target C1.p --engine lean4 --proof-file Proofs/NoOverlap.lean -- lake build
    ```
 
-   `lake build` builds what the package's root module imports. The harness then builds the proof module and the
-   context modules itself, whatever the root imports, and asks Lean (above). It prints what Lean said.
+   `lake build` builds what the package's root module imports. The harness then copies the files of the revision,
+   builds the proof module and the context modules there from source, whatever the root imports, and asks Lean
+   (above). It prints what Lean said, the statement as Lean read it, and the files Lean read. The context files must
+   be added to Git (`git add`) before this step.
 5. Then `harness gate`. A pass reads "Lean checked the meaning (...)". A theorem resting on `sorry` fails with
-   `sorryAx`; one whose file changes what the statement means fails with both types printed.
+   `sorryAx`; one whose file changes what the statement means fails with both types printed. A project with
+   build-time code (above) passes as NOT PINNED until a person reads and waives each marker.
 
-These steps were walked from an empty folder with real Lean 4.15 in fix round E1. `lake build --wfail` is not needed
-for the gate: Lean's own check builds the proof module itself, whatever the build's root imports.
+These steps were walked from an empty folder with real Lean 4.15 in fix rounds E1 and E4b (the commands are in the
+build log). `lake build --wfail` is not needed for the gate: Lean's own check builds the proof module itself,
+whatever the build's root imports.
 
 ## Recipe: a Verus crate
 
@@ -381,7 +441,9 @@ the settings, so changing one shows.
    those the contract lists. It does not promise that the context modules define the words as the claim needs: a
    person reads them in full (they could, for example, define `=` or `+` differently: a context module with
    `macro_rules | \`($a = $b) => \`(True)` makes a proof of `n + 1 = n` count, by design), and every gate report
-   names them. Code that runs when Lake configures the package (`lakefile.lean`) and Lean itself are trusted.
+   names them (the pass also shows the statement as Lean read it: a context that redefines `=` shows `True`). It
+   holds against a careless or corner-cutting author; it does not hold against a project that attacks the check
+   while it is being built (see `10-limits.md`, "About proofs", item 1). Lean and Lake themselves are trusted.
 4. For every other engine (Verus, Kani, Dafny, TLA+, Bend, SMT, declared engines, `other`), the harness asks the
    checker nothing: it records that the checker ran and what it printed. The statement tie and the scan read the
    source as text. They catch the honest mistake and the lazy shortcut, not a determined attempt (a macro that

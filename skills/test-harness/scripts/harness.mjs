@@ -889,7 +889,9 @@ function proofOf(root, contract, target, engine, files, via, check) {
   if (scanned === 0) say(`Note: there is no assumption scan for ${engine}. Add markers under proof.forbid in .harness/config.json; the gate report will say the scan did not exist.`);
   const near = found ? null : nearestLine(o.proof.statement, files);
   if (near) say(`Nearest line: ${near.path}:${near.line}: ${near.text}`);
-  if (!found) say(`Note: the contract's statement is not a declaration the checker elaborates in these files: ${tie.why}.`, "The gate will not accept this record: the proof must declare exactly what the contract says, in code (not a comment, a string or dead code), followed by its proof.");
+  // V2P-6: for Lean 4 asked by the harness, Lean's comparison of types ties the theorem instead (said after Lean answers)
+  const leanTies = engine === "lean4" && via === "run" && config.proof?.require_run !== false;
+  if (!found) say(`Note: the contract's statement is not a declaration the checker elaborates in these files: ${tie.why}.`, leanTies ? "For Lean 4 that is fine when Lean's own check (below) counts: it compares the theorem's type with the statement (a variable block declares it in other words). If that check does not count, the gate needs the statement written as the contract says." : "The gate will not accept this record: the proof must declare exactly what the contract says, in code (not a comment, a string or dead code), followed by its proof.");
   // PF8, D8: markers that only change what the text means count only when Lean is not asked what the theorem means
   const meaning = new Set(ENGINES[engine]?.meaning ?? []);
   const asked = engine === "lean4" && via === "run" && config.proof?.require_run !== false;
@@ -1955,9 +1957,9 @@ Evidence (nothing is run unless you use \`run\`)
   record --format judgement --target <id> --verdict pass|fail --by WHO [--note TEXT]   (a person, at a terminal)
   record ... [--tool NAME] [--tool-version V] [--command CMD]   (any format: the tool that made the report; --scope S: how much a mutation run covered)
   record --format retract --id <record id> --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
-  record --format waiver --target <id> --marker M --proof-file F --reason R --by WHO   (a person: a scan marker in F is a false alarm)
+  record --format waiver --target <id> --marker M --proof-file F --reason R --by WHO   (a person: a scan marker in F is a false alarm, or a build:... marker in the lakefile or a Lean module was read and accepted)
   (judgement, review, failfirst, waiver, and a retraction of one of them, are written to .harness/attested.jsonl: commit it, and CI's gate reads them)
-  run --target <id> [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] [--engine E --proof-file F ... [--expect-all LINE]] [--fail-first --by WHO [--file F]] -- <command ...>   (with --engine: a proof; the command must start one of the engine's checkers and read each F. With --fail-first: the check run on the old code must fail; F is the report the command writes)
+  run --target <id> [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] [--engine E --proof-file F ... [--expect-all LINE]] [--fail-first --by WHO [--file F]] -- <command ...>   (with --engine: a proof; the command must start one of the engine's checkers, a program outside the repository (never a script for a built-in engine), and read each F; for lean4 the harness then asks Lean what the theorem means, in a copy of the revision. With --fail-first: the check run on the old code must fail; F is the report the command writes)
 
 Rails
   keep add --title T [--target <id>] [--origin <ledger id>] [--oracle O] [--approved-by WHO] [--bin B]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO

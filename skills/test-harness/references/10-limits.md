@@ -123,16 +123,44 @@ them apart. It then reads the case as not passed, or says plainly that it cannot
 
 ## About proofs
 
-1. **What `proven` promises, per engine.**
+1. **The threat model of the Lean pin (PF15).** The pin (Lean's own check of what a Lean 4 theorem means) holds
+   against an author who is careless or cuts corners: a weaker theorem, a hidden hypothesis, a `macro` or instance
+   that changes what the text means, an axiom, `sorry`, `native_decide`, a module built without the kernel, a stale
+   compiled file, a module named like the harness's or like Lean's own. It holds against every attack file in this
+   repository's fixtures and in the verifiers' replay lists (BUILD-LOG, fix round E4b). **It does not hold against
+   a project that attacks the checker while it is being built.** Building Lean code runs the project's code with the
+   rights of whoever builds: a `run_cmd`, an `#eval`, an elaborator or a lakefile script can change the files the
+   check reads, on the same machine, before and while Lean is asked. No check that shares the filesystem with the
+   build can be made airtight. The defences for that case:
+   1. A person reads the lakefile and the project modules Lean loaded for the proof; every gate report lists them.
+   2. The tripwire (PF14, `06-proof-lanes.md`): such code makes the proof NOT PINNED until a person waives each
+      marker for the exact file. It is a tripwire, not a wall. Known gaps: a waived `require` lets the dependency's
+      code run unscanned (dependencies are read only as the lakefile and lake-manifest.json pin them); build-time
+      code that hides through a race (it rewrites a source during the build and puts it back before the harness
+      looks again) was not shown to work, and is not ruled out; a stopped leftover process is looked for on Linux
+      only, by working folder, environment and command line, so one that changes all three escapes.
+   3. An isolating judge. Lean FRO's Comparator (github.com/leanprover/comparator; since Lean 4.35 `lake
+      comparator` in Lean itself) builds the untrusted solution in a sandbox and compares it with a trusted
+      challenge file. It needs `landrun` (a Landlock sandbox) and `lean4export`, and even it assumes the challenge
+      file's imports and the lakefile are trusted. In fix round E4b it was built here (the head of its repository,
+      which needs Lean 4.35.0) and run on one honest proof (accepted) and one attack of the
+      verification (a `macro_rules` that turns `=` into `True`: refused, "statement does not match"), but with
+      `landrun` replaced by a pass-through, because landrun could not be built here (its Go modules come from
+      golang.org and kernel.org, which the network refused). Its sandbox was therefore not run, and it is not a
+      supported engine of the harness.
+2. **What `proven` promises, per engine.**
    1. Lean 4 (with `proof.require_run`, the default): the theorem named in the contract, declared in the module
       named, has exactly the type of the contract's statement read with the `context` modules only; the kernel
       accepted it and, again, everything it rests on outside Lean's own library; it rests on no axiom beyond
       `propext`, `Classical.choice` and `Quot.sound` other than those the signed contract lists. What it does not
       promise: that the context modules define the statement's words as the claim needs. A person reads them, and
-      the package modules they import, in full; every gate report names them. Lean, Lake and code that runs while
-      Lake configures the package (`lakefile.lean`, plugins and options it sets) are trusted. Not run with Mathlib.
+      the package modules they import, in full; every gate report names them with their hashes. Nor does it hold
+      against build-time code (item 1). Lean and Lake themselves are trusted. Not run with Mathlib: the copy is
+      built from source on every run (dependencies are linked, not rebuilt), and its cost on a large project, and
+      the tripwire on Mathlib's own house style beyond a small imitation, were not measured.
    2. For SMT, contradictory assertions (`(assert (> x 0))` with `(assert (< x 0))`) make the solver say `unsat`
-      for any claim; no scan can see that (only the literal `(assert false)` is caught). An SMT file is a model a
+      for any claim; no scan can see that (only a literal `(assert false)`, also annotated `(! false :named h)`, is
+      caught). An SMT file is a model a
       person reads in full.
    3. Every other engine (Verus, Kani, Dafny, TLA+, Bend, SMT, declared engines, `other`) and Lean 4 with
       `proof.require_run` false: the checker's own program ran (or, when relaxed, an exit code was typed in) and its
@@ -140,28 +168,31 @@ them apart. It then reads the case as not passed, or says plainly that it cannot
       scan and the tie read text: they catch the honest mistake and the lazy shortcut, not a determined attempt (a
       macro that changes what the statement means, metaprogramming that builds `sorry` from pieces). A person reads
       the proof file.
-2. **Rules not run against the real checker.** Verus, Kani, Dafny and TLA+/TLC were not available. Their comment
+3. **Rules not run against the real checker.** Verus, Kani, Dafny and TLA+/TLC were not available. Their comment
    rules, declaration shapes (`verus!`, `#[verus_verify]`, `#[kani::proof]`, a Dafny body, a TLC `.cfg`) and escape
    hatches were written from each tool's documentation (and, for Verus, the `verus_builtin_macros` source) and tested
    on source files only. The Verus recipe in `06-proof-lanes.md` was not run. The starter lists for declared engines
-   (Coq/Rocq, Isabelle, CBMC) were not run. Run for real: Lean 4.15.0 and Lake, z3 4.x, Bend 0.2.38 with HVM 2.0.22.
-3. **A typed-in exit code is a statement, not an observation.** `record --format proof --exit-code` stores the
+   (Coq/Rocq, Isabelle, CBMC) were not run. Run for real: Lean 4.15.0 and Lake, z3 4.x and 5.5, Bend 0.2.38 with HVM
+   2.0.22. A built-in engine's checker must be a program, not a script: a `tlc` or `apalache-mc` wrapper script is
+   refused (call `java -cp … tlc2.TLC`). The checker's version is the line it prints for `--version`, as printed.
+4. **A typed-in exit code is a statement, not an observation.** `record --format proof --exit-code` stores the
    number it is given. It counts only when a person sets `proof.require_run` to `false`; every gate report then
    lists such proofs as typed in, in CI or not. `harness run --engine` runs the checker itself. The same holds for
    tests: a pass recorded with `record --format exit --exit-code 0` counts only when a person sets
    `evidence.require_run` to `false` (EV11); `harness run` runs the command and keeps a digest of what it printed.
    `harness run` still trusts the machine it runs on: CI running it from its own checkout is what makes it evidence.
-4. **"Inside the package the command builds" is not "imported by it".** `run --engine` accepts a proof file that is
+5. **"Inside the package the command builds" is not "imported by it".** `run --engine` accepts a proof file that is
    only inside the Lake package or Cargo crate that `lake build`, `cargo verus` or `cargo kani` builds. A file the
    build does not import is then not checked. The record marks such files `package`; name files in the command when
    you can. (For Lean 4 with its own check this does not apply: the harness builds the proof module itself.)
-5. **Relaxed, the Lean axioms check is only as good as its output.** With `proof.require_run` false and no Lean
+6. **Relaxed, the Lean axioms check is only as good as its output.** With `proof.require_run` false and no Lean
    check, the `#print axioms` line is read from the checker's output, which the proof file can also print: two such
    lines fail the proof, one forged line printed instead of Lean's cannot be told apart. Without the line a pass says
    "axioms NOT checked".
-6. **Bend has no proof mode.** A Bend "proof" is an exhaustive check over the domain in `bounds`. The harness cannot
-   see whether `main` really walks that domain: a person reads it.
-7. **A declared engine is scanned as plain text.** The harness does not know its comment rules: a word in a comment
+7. **Bend has no proof mode.** A Bend "proof" is an exhaustive check over the domain in `bounds`. The harness cannot
+   see whether `main` really walks that domain, nor that it returns the check's answer: a person reads it. A
+   program that prints (`IO`) is a marker.
+8. **A declared engine is scanned as plain text.** The harness does not know its comment rules: a word in a comment
    is flagged (a person can waive it), and the statement tie checks only whole-name boundaries.
 
 ## About testing with agents

@@ -11,7 +11,7 @@ export const Words = (n) => { const w = words(n); return w[0].toUpperCase() + w.
 /** What this repository did not run, said wherever the pages say what the tool supports (as 10-limits.md does). */
 export const NOT_RUN = [
   "The CI templates for GitLab, Jenkins, Azure Pipelines and CircleCI were written from each host's documentation and not run. The GitHub Actions workflow is the one in use.",
-  "Proof checkers run for real: Lean 4, z3 and Bend. Verus, Kani, Dafny, TLA+ and the rest follow rules written from their documentation and tested on source files only. Bend is a bounded check over a finite domain, not a proof.",
+  "Proof checkers run for real: Lean 4, z3 and Bend. Verus, Kani, Dafny, TLA+ and the rest follow rules written from their documentation and tested on source files only. Bend is a bounded check over a finite domain, not a proof. Lean's own check of a proof holds against a careless author, not against a project that attacks it while it is built: such code makes the proof not pinned until a person waives it.",
   "Nothing was run on Windows or macOS. The Windows command line is checked by a unit test that builds it, not by running it.",
   "Java against a real Maven build, and the packaging inside a live Copilot or Claude session.",
 ];

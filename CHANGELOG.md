@@ -88,13 +88,34 @@ Each line names the law (`docs/ONTOLOGY.md`) and the finding. Read it before the
     copies `copied_via`; `lock.json` gains `attested_ids`. A waiver counts only at the path it names. Re-running
     `install.mjs` changes files under `.github/`, which are part of the code: judgements and reviews made before it
     are stale, so they are made again after the upgrade.
+20. **Proofs, final pass (PF13, PF14, PF16, EV9; V2P-1 to V2P-14).** Every Lean 4 record made before this fails
+    ("made by an older harness"): run `harness run --engine lean4` again. **format** a Lean pin gains `v` (2),
+    `build_files`, `packages`, `tripwire` and `statement_shown`; every run record gains `checker_path` and
+    `checker_version` (a run record without `checker_path` fails). Lean's own check now builds a copy of the
+    revision from source: context files must be tracked by Git (`git add` them before `run`), a source or lakefile
+    linked out of the repository is refused, and a checker run that changes a Lean source records nothing. A project
+    whose lakefile or imported modules hold build-time code (`run_cmd`, `#eval`, `initialize`, `elab`, `require`,
+    `buildDir` ... see `06-proof-lanes.md`) now passes as NOT PINNED, and fails under `proof.unpinned: refuse`,
+    until a person reads each file and waives each `build:` marker (`record --format waiver`). A checker inside the
+    repository, a script as a built-in engine's checker (a `tlc` or `apalache-mc` wrapper), and a built-in checker
+    under another name for `other` are refused. Bend programs that print (`IO`) and an annotated
+    `(assert (! false ...))` are markers, so Bend and SMT records made before fail PF4 until recorded again.
 
 Changes that can turn a REJECT into a COMMIT, each said in a line below: same-title tests are no longer read as
 retries (VA-2; node:test top-level tests, V2A-2); a jest file's first `describe` no longer claims the file's other tests (VA-8); a retraction made at
 an older revision no longer strands the ledger (VA-5); a judgement, review, waiver, fail-first record or quarantine
-made at a desk now counts in a CI gate that makes its own ledger (W-2, VP-6, VA-7).
+made at a desk now counts in a CI gate that makes its own ledger (W-2, VP-6, VA-7); a Lean 4 theorem written with a
+`variable` block, or using scoped notation of its namespace, now commits (V2P-6, V2P-7).
 
 ### Every change
+
+- Proofs, final pass (fix round E4b, `verify2-proofs.md`; laws PF13 to PF16, EV9, PF3, PF11, EV11): Lean's own check
+  builds a copy of the revision with nothing compiled in it, elaborates the statement inside its program (no
+  statement module to replace or imitate), decides Lean's own library by name and place, and prints the statement as
+  Lean read it with full names; a tripwire for build-time code makes such proofs NOT PINNED until waived; the
+  checker program is resolved to its real path and printed with its version; this repository's CI gains a job with
+  real Lean 4.15 and z3. The threat model is written as law PF15 and as the first item of "About proofs" in
+  `references/10-limits.md`: the pin does not hold against a project that attacks the check while it is built.
 
 - Messages (fix round E4a, V2A-5, V2A-7, V2A-8; laws Q2, PJ1, EV11): a quarantine says "at least one case not set
   aside must run at this code", which is what the gate checks; a hard-stop obligation's failing judgement says a person

@@ -368,6 +368,7 @@ test("PF14, PF13, V2P-6: build-time code no person waived makes a Lean proof NOT
   assert.equal(judge(c, rec({}, { statement_found: false })).status, "pass");
   assert.match(judge(c, rec({}, { statement_found: false })).detail, /statement tied by Lean's own check/);
   assert.match(judge(c, rec(trip, { statement_found: false })).detail, /do not declare the contract's statement/, "not pinned: the text tie is needed again");
+  assert.match(judge(c, rec(trip, { statement_found: false })).detail, /Lean's own check would tie it, but it does not count while code that runs at build time is not waived \(run_cmd in Proofs\/Helper\.lean\)/, "and the failure says why and what to do");
   // PF13: a pin made before this version, or a file Lean read that changed since
   assert.match(judge(c, rec({ v: undefined })).detail, /made by an older harness/);
   assert.match(judge(c, rec({ build_files: [{ path: "lakefile.toml", sha256: "old" }] })).detail, /lakefile\.toml, a file Lean read for this proof, changed/);
@@ -377,7 +378,12 @@ test("PF14, PF13, V2P-6: build-time code no person waived makes a Lean proof NOT
   // every report names the files a person reads, and the build-time code
   const g = decide(gateInput({ contract: c, bodies: [...greenLedger(), { kind: "result", rev: REV, target: "C1.p", verdict: "pass", format: "proof", proof: rec(trip) }] }));
   assert.ok(g.notes.some((n) => /^C1\.p \(lean4\): NOT PINNED\. Code that runs while the project is built was found and no person waived it: run_cmd in Proofs\/Helper\.lean:3/.test(n)), g.notes.join("\n"));
-  assert.ok(g.notes.some((n) => /C1\.p \(lean4\): building the project runs its code before Lean is asked\. The pin holds against a careless or corner-cutting author, not against a project that attacks the check while it is built\. A person reads .*Proofs\/Helper\.lean, lakefile\.toml/.test(n)));
+  assert.ok(g.notes.some((n) => /C1\.p \(lean4\): building the project runs its code before Lean is asked\. The pin holds against a careless or corner-cutting author, not against a project that attacks the check while it is built\. A person reads .*Proofs\/Helper\.lean, lakefile\.toml\. The other defences are the tripwire for build-time code \(PF14\) and an isolating judge such as Lean FRO's Comparator/.test(n)));
+  // PF15: the threat model is the first item of "About proofs" in references/10-limits.md
+  const limits = readFileSync(join(HERE, "..", "skills", "test-harness", "references", "10-limits.md"), "utf8");
+  const about = limits.slice(limits.indexOf("## About proofs"));
+  assert.match(about, /^## About proofs\n\n1\. \*\*The threat model of the Lean pin \(PF15\)\.\*\*/);
+  assert.match(about.slice(0, about.indexOf("\n2. **")), /It does not hold against\s+a project that attacks the checker while it is being built[\s\S]*Comparator[\s\S]*landrun[\s\S]*lean4export[\s\S]*challenge\s+file's imports and the lakefile are trusted/);
 });
 
 // ---- fix round E4b with real Lean: the verifier's attacks V2P-1 to V2P-8 and the honest proofs it found refused -------
