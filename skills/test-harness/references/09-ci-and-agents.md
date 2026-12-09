@@ -167,10 +167,19 @@ review of `.harness/` (`CODEOWNERS`) and `harness lock --check` in CI.
    written by hand can claim anything (`at a terminal`, any name), so the person reads `git diff` too.
 
 **A project that recorded before 0.2.0.** Such records sit in the local ledger only. They still count at your desk,
-and every report names them. `harness attest --from-ledger` (a person) copies them, and the flake evidence of each
-quarantine already in `quarantine.json`, into the committed file; each copy names the ledger record it came from.
+and every report names them. This version never writes them there, so on a project that never ran an older version
+such a record was written by hand. `harness attest --from-ledger` is a person's act at a terminal:
+
+1. It refuses to copy anything from a ledger whose chain does not verify, or that changed after a lock anchoring it.
+2. It lists each record it would copy: kind, target, verdict, who, what the ledger says about how it was made, the
+   day, and whether it is for this contract and this code (a judgement or review made for other code will be listed
+   as stale: judge again). The local ledger is not anchored, so anyone could have appended a record: read each one.
+3. It asks the person to type `copy`.
+4. It copies them, and the flake evidence of each quarantine already in `quarantine.json`, into the committed file.
+   Each copy names the ledger record it came from, and every report marks it "copied from a ledger". An older
+   fail-first record is not copied: it names no failing case, so the check is seen failing again.
+
 The copy never removes its original: the gate at your desk reads both, and CI, with its own ledger, reads the copy.
-Nothing is copied silently.
 
 #### The walk, from a desk to CI
 

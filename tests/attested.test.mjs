@@ -493,18 +493,21 @@ test("AT10 (D8): old person-made records in the local ledger still count and are
   writeFileSync(ledgerFile, lines.map((l) => canon(l)).join("\n") + "\n");
   const before = JSON.parse(cli(root, ["gate", "--as-of", TODAY, "--json"], DESK).out);
   assert.equal(ob(before, "C2.p").status, "pass", "D8: it keeps working");
-  assert.ok(before.notes.some((/** @type {string} */ n) => /2 record\(s\) made by a person or a reviewer \(judgement, review\) are in the local ledger only.*harness attest --from-ledger/.test(n)));
+  assert.ok(before.notes.some((/** @type {string} */ n) => /2 record\(s\) of kinds only a person or a reviewer makes \(judgement, review\) are in the local ledger only.*harness attest --from-ledger/.test(n)));
   assert.equal(cli(root, ["attest", "--from-ledger"], DESK).code, 3, "a person's act");
   const a = cli(root, ["attest", "--from-ledger", "--as-of", TODAY], { ...DESK, ...SIGN });
   assert.equal(a.code, 0, a.err);
   assert.match(a.out, /2 record\(s\) written to \.harness\/attested\.jsonl/);
+  // R3: copies made through the test switch wait for a person's lock, which lists them
+  assert.equal(cli(root, ["lock", "--check"], DESK).code, 2);
+  assert.equal(cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
   const after = JSON.parse(cli(root, ["gate", "--as-of", TODAY, "--json"], DESK).out);
   // AT11 (R1, amended from "read once"): the copy names its original, but no field of a file record removes a ledger
   // record, so this desk gate reads both; a CI gate, with its own ledger, reads the copy only
   assert.equal(after.soft.reviews, 2, "the original in the local ledger and its copy in the file are two records");
   assert.equal(after.attested.length, 3, "the quarantine's flake record, and the two copies");
   assert.ok(!after.notes.some((/** @type {string} */ n) => /in the local ledger only/.test(n)));
-  assert.equal(cli(root, ["lock", "--check"], DESK).code, 0, "the lock followed");
+  assert.equal(cli(root, ["lock", "--check"], DESK).code, 0, "a person locked them in");
   assert.match(cli(root, ["attest", "--from-ledger", "--as-of", TODAY], { ...DESK, ...SIGN }).out, /Nothing to bring/);
 });
 
@@ -777,4 +780,60 @@ test("FF1 (V2R-3, R4) CLI: an agent's hand-written JUnit is not a fail-first run
   const re = JSON.parse(cli(root, ["gate", "--as-of", TODAY, "--json"], DESK).out);
   assert.deepEqual(re.calibration.fail_first_missing, ["C1.a", "C1.f"]);
   assert.ok(re.attested.filter((/** @type {any} */ l) => l.kind === "failfirst").every((/** @type {any} */ l) => l.status === "stale"));
+});
+
+/** Append person-made records to a desk's local ledger by hand, as a version before 0.2.0 (or a forger) would. @param {string} root @param {Array<Record<string, unknown>>} bodies */
+function intoLedger(root, bodies) {
+  const ledgerFile = join(root, ".harness", "ledger.jsonl");
+  const contract = JSON.parse(readFileSync(join(root, ".harness", "contract.json"), "utf8"));
+  const lines = readFileSync(ledgerFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  for (const body of bodies) {
+    const b = { contract_sha256: contractHash(contract), recorded_in_ci: false, ...body, prev: lines[lines.length - 1].id };
+    lines.push({ ...b, id: idOf(b) });
+  }
+  writeFileSync(ledgerFile, lines.map((l) => canon(l)).join("\n") + "\n");
+}
+
+test("AT10 (V2R-5, V2R-11, R5): attest --from-ledger shows each record in full before copying, says which are for other code, copies no fail-first, and every report says copied from a ledger", () => {
+  const root = desk({ judge: false, quarantine: false });
+  const rev = cli(root, ["rev"], DESK).out.trim();
+  intoLedger(root, [
+    { kind: "judgement", rev, target: "C2.p", verdict: "pass", by: "Dana", note: "", via: "terminal" },
+    { kind: "review", rev: "b".repeat(40), lens: "claim-coverage", score: 0.9, confidence: 1, reviewer: "Pat", note: "" },
+    { kind: "failfirst", rev, target: "C1.a", base_rev: "x", verdict: "fail" },
+  ]);
+  const g = cli(root, ["gate", "--as-of", TODAY, "--json"], DESK);
+  const note = JSON.parse(g.out).notes.find((/** @type {string} */ n) => /local ledger only/.test(n)) ?? "";
+  assert.doesNotMatch(note, /as a version before 0\.2\.0 wrote them/, "the note does not vouch for them");
+  assert.match(note, /written by hand/);
+  assert.match(note, /lists each and asks/);
+  const a = cli(root, ["attest", "--from-ledger", "--as-of", TODAY], { ...DESK, ...SIGN });
+  assert.equal(a.code, 0, a.err);
+  assert.match(a.out, /judgement C2\.p pass by Dana \(the ledger says: at a terminal\) on .* for this contract, for this code/);
+  assert.match(a.out, /review Pat claim-coverage 0\.9 @ 1 .* made for other code: it will be listed as stale; judge again/);
+  assert.match(a.out, /left in the ledger: fail-first C1\.a/);
+  assert.equal(cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", report(GREEN), "--author", "dev"], DESK).code, 0);
+  const after = cli(root, ["gate", "--as-of", TODAY], DESK);
+  assert.match(after.out, /judgement C2\.p pass by Dana on \S+ \(copied from a ledger\)/);
+  const rep = JSON.parse(readFileSync(join(root, ".harness", "gate.json"), "utf8"));
+  assert.ok(rep.attested.filter((/** @type {any} */ l) => l.kind !== "failfirst").every((/** @type {any} */ l) => l.copied === true));
+  assert.match(readFileSync(join(root, ".harness", "GATE.md"), "utf8"), /copied from a ledger/);
+});
+
+test("AT10 (R5) at a pseudo-terminal: attest --from-ledger asks, and copies nothing unless the person types copy; a ledger that does not verify is refused", { skip: NO_TTY }, () => {
+  const root = desk({ judge: false, quarantine: false });
+  const rev = cli(root, ["rev"], DESK).out.trim();
+  intoLedger(root, [{ kind: "judgement", rev, target: "C2.p", verdict: "pass", by: "Dana", note: "", via: "terminal" }]);
+  const no = tty(root, ["attest", "--from-ledger", "--as-of", TODAY], "no\n");
+  assert.equal(no?.code, 3, no?.out);
+  assert.match(String(no?.out), /Type "copy" to copy these records/);
+  assert.equal(existsSync(join(root, ".harness", "attested.jsonl")) ? readFileSync(join(root, ".harness", "attested.jsonl"), "utf8").trim() : "", "");
+  const yes = tty(root, ["attest", "--from-ledger", "--as-of", TODAY], "copy\n");
+  assert.equal(yes?.code, 0, yes?.out);
+  // a ledger edited after the fact does not verify: nothing is copied from it
+  const ledgerFile = join(root, ".harness", "ledger.jsonl");
+  writeFileSync(ledgerFile, readFileSync(ledgerFile, "utf8").replace('"verdict":"pass"', '"verdict":"fail"'));
+  const bad = cli(root, ["attest", "--from-ledger", "--as-of", TODAY], { ...DESK, ...SIGN });
+  assert.equal(bad.code, 3);
 });

@@ -67,6 +67,21 @@ Each line names the law (`docs/ONTOLOGY.md`) and the finding. Read it before the
     prints `LOCK: DRIFT` with `pack core changed: it ships with the harness (core@0.1.0 when the lock was written,
     core@0.1.1 now)` and exits 2, while the gate itself still commits. Nothing in your repository changed. A person
     reads this list, runs `harness lock` in a terminal, and commits `.harness/lock.json`.
+19. **Records that travel, hardened (AT7, AT10, AT11, AT12, FF1, G4; V2R-1 to V2R-11).** The file is now exactly as
+    trustworthy as the lock. Its records count only while the committed lock anchors it exactly: with no lock, or
+    drift, the gate is INVALID and lists each as "not anchored". A record made without a terminal (an agent's
+    review, a fail-first run, a script, the test switch) no longer moves the lock: a person runs `harness lock`,
+    which now lists every record added or removed since the last lock (and asks for `lock` at a terminal); the lock
+    gains `attested_ids`. Nothing in the file removes or takes back a ledger record (`from_ledger` suppresses
+    nothing; a retraction in the file takes back only a record of the file). A fail-first record counts only for the
+    contract version and obligation it was made for, only when `harness run --fail-first` observed it or a person
+    attested it at a terminal (`record --format failfirst` is now a person's act; every report says "attested by
+    <who>, not observed"), and only while a case that failed is among the target's cases now: fail-first records
+    written by an earlier build, and older ledger ones, no longer count; show the check failing again. Flake evidence
+    is bound to its contract version: after a re-sign, a person lifts and adds the quarantine again.
+    `attest --from-ledger` lists each record and asks for `copy`. Reviewers are counted by normalised name. Re-running
+    `install.mjs` changes files under `.github/`, which are part of the code: judgements and reviews made before it
+    are stale, so they are made again after the upgrade.
 
 Changes that can turn a REJECT into a COMMIT, each said in a line below: same-title tests are no longer read as
 retries (VA-2; node:test top-level tests, V2A-2); a jest file's first `describe` no longer claims the file's other tests (VA-8); a retraction made at

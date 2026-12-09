@@ -106,7 +106,7 @@ export function renderGate(r) {
   const att = r.attested ?? [];
   if (att.length) {
     L.push("", "## Records that travel (from .harness/attested.jsonl)", "", "Made by a person or a reviewer and committed with the code, so CI's gate reads them too. Stale records do not count here.", "", "| status | kind | target | what | by | on | made | committed | id |", "|---|---|---|---|---|---|---|---|---|");
-    for (const l of att) L.push(`| ${l.status === "counts" ? "counts" : `**${l.status.toUpperCase()}**`}${l.why ? `: ${cell(l.why)}` : ""} | ${cell(l.kind)} | ${cell(l.target)} | ${cell(l.verdict)} | ${cell(l.by)} | ${cell(l.on)} | ${l.via === "terminal" ? "at a terminal" : "**without a terminal**"} | ${l.committed === null ? "(not in Git)" : l.committed ? "yes" : "**no**"} | \`${cell(l.id)}\` |`);
+    for (const l of att) L.push(`| ${l.status === "counts" ? "counts" : `**${l.status.toUpperCase()}**`}${l.why ? `: ${cell(l.why)}` : ""} | ${cell(l.kind)} | ${cell(l.target)} | ${cell(l.verdict)} | ${cell(l.by)} | ${cell(l.on)} | ${l.copied ? "**copied from a ledger** " : ""}${l.via === "terminal" ? "at a terminal" : "**without a terminal**"} | ${l.committed === null ? "(not in Git)" : l.committed ? "yes" : "**no**"} | \`${cell(l.id)}\` |`);
   }
   L.push("", "## What this gate did not establish", "");
   r.notes.forEach((x, i) => L.push(`${i + 1}. ${cell(x)}`));

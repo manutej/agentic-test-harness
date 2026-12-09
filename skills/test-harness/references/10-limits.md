@@ -54,7 +54,10 @@ Stated plainly, so nobody discovers them in production.
    review counts only for the code it was made for, so it is made again after the last code change. After a merge,
    a person locks again, shown each record added or removed; the listing stops at 500 lines and points at
    `git diff .harness/attested.jsonl` for the rest. Records an older version left in the local
-   ledger count only at the desk until a person runs `harness attest --from-ledger`. A
+   ledger count only at the desk until a person runs `harness attest --from-ledger`; the local ledger is not
+   anchored, so such a record may have been appended by hand, and the person reads each one the command lists before
+   typing `copy`. At the desk the original and its copy are both read (a copied review weighs twice there; CI reads
+   only the copy). A
    required fail-first and mutation can be met without the file too: a mutation run CI makes itself counts.
    A fail-first record "observed" by `harness run --fail-first` means the harness ran that command and saw it fail:
    the command is in the record and in every report, but the harness cannot tell a real test from a script that

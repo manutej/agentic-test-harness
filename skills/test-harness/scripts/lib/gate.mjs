@@ -72,7 +72,7 @@ import { obligationHash, orderAttested } from "./attest.mjs";
 
 /**
  * AT8: one record of .harness/attested.jsonl as the report lists it.
- * @typedef {{ id: string, kind: string, target: string, verdict: string, by: string, on: string, via: string, status: "counts" | "stale" | "retracted" | "not anchored", why: string, committed: boolean | null }} AttestedLine
+ * @typedef {{ id: string, kind: string, target: string, verdict: string, by: string, on: string, via: string, status: "counts" | "stale" | "retracted" | "not anchored", why: string, committed: boolean | null, copied: boolean }} AttestedLine
  */
 
 /**
@@ -363,7 +363,7 @@ function withAttested(input, hashNow, known) {
       /** @type {AttestedLine["status"]} */
       const status = !anchored ? "not anchored" : stale.has(r.id) ? "stale" : gone.has(r.id) ? "retracted" : "counts";
       const verdict = r.kind === "failfirst" ? ffHow(r) : r.kind === "judgement" ? String(r.verdict) : r.kind === "review" ? `${String(r.lens)} ${String(r.score)} @ ${String(r.confidence)}` : r.kind === "waiver" ? `"${String(r.marker)}" in ${String(r.path)}` : r.kind === "flake" ? `flaky: ${(/** @type {unknown[]} */ (Array.isArray(r.cases) ? r.cases : [])).map((c) => caseLabel(String(c))).join(", ")}` : r.kind === "retract" ? `takes back ${String(r.retracts).slice(0, 12)}` : "";
-      return { id: r.id.slice(0, 12), kind: String(r.kind), target: String(r.target ?? (r.kind === "review" ? "(review)" : "")), verdict, by: String(r.by ?? "?"), on: String(r.on ?? ""), via: String(r.via ?? ""), status, why: stale.get(r.id) ?? (status === "retracted" ? `taken back by ${String(takenBy?.by ?? "?")} (record ${String(takenBy?.id ?? "").slice(0, 12)})` : ""), committed: committed === null ? null : committed.has(r.id) };
+      return { id: r.id.slice(0, 12), kind: String(r.kind), target: String(r.target ?? (r.kind === "review" ? "(review)" : "")), verdict, by: String(r.by ?? "?"), on: String(r.on ?? ""), via: String(r.via ?? ""), status, why: stale.get(r.id) ?? (status === "retracted" ? `taken back by ${String(takenBy?.by ?? "?")} (record ${String(takenBy?.id ?? "").slice(0, 12)})` : ""), committed: committed === null ? null : committed.has(r.id), copied: typeof r.copied_via === "string" || typeof r.from_ledger === "string" };
     }).sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.target < b.target ? -1 : a.target > b.target ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
   };
 }
@@ -821,7 +821,8 @@ export function decide(input) {
     const n = (/** @type {AttestedLine["status"]} */ st) => lines.filter((l) => l.status === st).length;
     const quiet = lines.filter((l) => l.via === "no-terminal");
     const uncommitted = lines.filter((l) => l.committed === false);
-    notes.push(`From .harness/attested.jsonl (records made by a person or a reviewer, committed with the code): ${n("counts")} count here, ${n("stale")} stale, ${n("retracted")} retracted, ${n("not anchored")} not anchored by the lock; each is listed under "Records that travel".${quiet.length ? ` Made without a terminal (for a judgement, retraction, waiver or quarantine: the test switch; outside demos and tests, treat it as not made by a person): ${quiet.map((l) => `${l.kind} ${l.target} by ${l.by}`).join("; ")}.` : ""}${uncommitted.length ? ` NOT COMMITTED yet (they will not reach CI until they are): ${uncommitted.map((l) => `${l.kind} ${l.target}`).join("; ")}.` : ""}`);
+    const copiedLines = lines.filter((l) => l.copied);
+    notes.push(`From .harness/attested.jsonl (records made by a person or a reviewer, committed with the code): ${n("counts")} count here, ${n("stale")} stale, ${n("retracted")} retracted, ${n("not anchored")} not anchored by the lock; each is listed under "Records that travel".${quiet.length ? ` Made without a terminal (for a judgement, retraction, waiver or quarantine: the test switch; outside demos and tests, treat it as not made by a person): ${quiet.map((l) => `${l.kind} ${l.target} by ${l.by}`).join("; ")}.` : ""}${uncommitted.length ? ` NOT COMMITTED yet (they will not reach CI until they are): ${uncommitted.map((l) => `${l.kind} ${l.target}`).join("; ")}.` : ""}${copiedLines.length ? ` Copied from a local ledger by \`harness attest --from-ledger\` (what that ledger said, read by the person who copied them; the ledger is not anchored): ${copiedLines.map((l) => `${l.kind} ${l.target} by ${l.by}`).join("; ")}.` : ""}`);
   }
   const candidates = contract.claims.filter((c) => c.status === "candidate").map((c) => c.id);
   if (candidates.length) notes.push(`${candidates.length} candidate claim(s) are not gated and not signed: ${candidates.join(", ")}.`);

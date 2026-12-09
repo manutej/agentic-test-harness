@@ -433,7 +433,9 @@ function loadAll(root, flags) {
   // AT10 (D8): records an older version wrote to the local ledger count here, and are named: they never reach CI
   const copied = new Set(att.records.map((r) => r.from_ledger).filter((x) => typeof x === "string"));
   const localOnly = ledger.filter((r) => PERSON_KINDS.includes(String(r.kind)) && !copied.has(r.id));
-  if (localOnly.length) notes.push(`${localOnly.length} record(s) made by a person or a reviewer (${[...new Set(localOnly.map((r) => String(r.kind)))].sort().join(", ")}) are in the local ledger only, as a version before 0.2.0 wrote them: they count here, and never reach a CI gate that makes its own ledger. A person copies them into the committed file with: harness attest --from-ledger`);
+  // AT10 (R5, V2R-5): the note does not vouch for them: this version never writes these kinds to the ledger, so on a project
+  // that never ran an older version they were written by hand
+  if (localOnly.length) notes.push(`${localOnly.length} record(s) of kinds only a person or a reviewer makes (${[...new Set(localOnly.map((r) => String(r.kind)))].sort().join(", ")}) are in the local ledger only. This version never writes them there: an older version did, or they were written by hand. They count at this desk only and never reach a CI gate that makes its own ledger. A person reads them with \`harness attest --from-ledger\`, which lists each and asks before copying anything into the committed file.`);
   const git = attestedInGit(root, p.attested, att.records.length > 0);
   if (git.note) notes.push(git.note);
   return { p, contract, config, ledger, kept, quarantine, refusals, notes, packs, items, packItems: new Set(items.map((i) => i.ref)), rev, tops, asOf: asOfOf(flags), attested: att.records, attestedCommitted: git.committed, attestedDigest: att.digest, attestedAnchored };
@@ -1440,18 +1442,23 @@ function cmdKeep(root, pos, flags) {
  * made for an older contract is listed as stale rather than counted.
  * @param {string} root @param {Flags} flags
  */
-function cmdAttest(root, flags) {
+async function cmdAttest(root, flags) {
   if (flags["from-ledger"] !== true) throw new Refusal(["attest: use --from-ledger.", "It copies the records a person or a reviewer made into .harness/attested.jsonl, where an older version left them in the local ledger only."]);
   const p = paths(root);
   const contract = loadContract(root);
   /** @type {string[]} */
   const bad = [];
+  // R5: nothing is copied from a ledger whose chain does not verify, or that changed after a lock that anchors it
   const ledger = loadChain(p.ledger, "ledger", bad);
   const att = readAttested(p.attested);
   bad.push(...att.problems);
-  if (bad.length) throw new Refusal(bad);
+  const lockRaw = (() => { try { return /** @type {Record<string, unknown>} */ (JSON.parse(readFileSync(p.lock, "utf8"))); } catch { return null; } })();
+  if (lockRaw && typeof lockRaw.ledger_head === "string" && (lockRaw.ledger_head !== headOf(ledger) || Number(lockRaw.ledger_len ?? 0) !== ledger.length)) bad.push("the ledger changed without the lock following: nothing is copied from it");
+  if (bad.length) throw new Refusal(["nothing was copied:", ...bad]);
   const copied = new Map(att.records.filter((r) => typeof r.from_ledger === "string").map((r) => [String(r.from_ledger), r.id]));
-  const todo = ledger.filter((r) => PERSON_KINDS.includes(String(r.kind)) && !copied.has(r.id));
+  // FF1 (R4): an older fail-first record names no failing case and no obligation: it is not copied, it is made again
+  for (const r of ledger.filter((x) => x.kind === "failfirst" && !copied.has(x.id))) say(`left in the ledger: fail-first ${String(r.target)} (${r.id.slice(0, 12)}): it names no failing case and no obligation, so it would not count. Show the check fails first again: harness run --fail-first --target ${String(r.target)} ... on the old code.`);
+  const todo = ledger.filter((r) => PERSON_KINDS.includes(String(r.kind)) && r.kind !== "failfirst" && !copied.has(r.id));
   const merged = [...ledger, ...att.records.map((r) => /** @type {ChainRecord} */ ({ ...r, prev: "" }))];
   const qList = readQuarantine(p.quarantine);
   const flakes = (Array.isArray(qList) ? qList : []).filter((q) => q && typeof q.target === "string" && Array.isArray(q.cases))
@@ -1464,6 +1471,23 @@ function cmdAttest(root, flags) {
   const before = attestedDigest(p.attested);
   const on = asOfOf(flags);
   const hashNow = contractHash(contract);
+  const revNow = revOf(root, flags);
+  // R5, V2R-5, V2R-11: the person sees each record in full (what the ledger says, who, how, for which contract and
+  // code) before anything is copied, and is asked at a terminal
+  say("These records of the local ledger would be copied into .harness/attested.jsonl, which goes into Git and reaches CI's gate. The ledger is not anchored, so anyone could have appended them: read each one.");
+  for (const r of todo) {
+    const forContract = typeof r.contract_sha256 === "string" && r.contract_sha256 !== hashNow ? "made for an older contract: it will be listed as stale" : "for this contract";
+    const forCode = (r.kind === "judgement" || r.kind === "review") && r.rev !== revNow ? "made for other code: it will be listed as stale; judge again" : r.kind === "judgement" || r.kind === "review" ? "for this code" : "";
+    const whatSaid = r.kind === "judgement" ? String(r.verdict) : r.kind === "review" ? `${String(r.lens)} ${String(r.score)} @ ${String(r.confidence)}` : r.kind === "waiver" ? `"${String(r.marker)}" in ${String(r.path)}` : r.kind === "retract" ? `takes back ${String(r.retracts).slice(0, 12)}` : "";
+    say(`  ${`${String(r.kind)} ${String(r.target ?? r.reviewer ?? "")} ${whatSaid}`.replace(/ +/g, " ").trim()} by ${String(r.by ?? r.reviewer ?? "(not named)")} (the ledger says: ${r.via === "terminal" ? "at a terminal" : r.via === "no-terminal" ? "without a terminal" : "nothing about how"}) on ${String(r.on ?? "?")}, ${[forContract, forCode].filter(Boolean).join(", ")}  ${r.id.slice(0, 12)}`);
+  }
+  for (const f of usable) say(`  flake evidence of ${f.q.target}: ${f.evidence.runs.length} run(s) of this ledger, cases ${f.evidence.cases.map((c) => c || "(the whole check)").join(", ")}`);
+  if (process.stdin.isTTY) {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    const answer = await new Promise((res) => rl.question('Type "copy" to copy these records: ', res));
+    rl.close();
+    if (String(answer).trim() !== "copy") throw new Refusal("nothing was copied");
+  }
   let n = 0;
   for (const r of todo) {
     const { id, prev: _prev, ...rest } = r;
@@ -1473,19 +1497,23 @@ function cmdAttest(root, flags) {
       if (retracts === undefined) { say(`left in the ledger: retraction ${id.slice(0, 12)} takes back a test result, which stays local (CI makes its own)`); continue; }
     }
     const by = String(r.by ?? r.reviewer ?? "").trim() || "(not named: written by a version before 0.2.0)";
-    const { record } = refusing(() => appendAttested(p.attested, { ...rest, ...(r.kind === "retract" ? { retracts } : {}), by, via: r.via === "terminal" || r.via === "no-terminal" ? r.via : via, on, contract_sha256: typeof r.contract_sha256 === "string" ? r.contract_sha256 : hashNow, from_ledger: id }));
+    // R5, R7: only the fields this file knows are copied; the copy says it is one, and how the copy was made
+    const keep = ["kind", "rev", "rev_tops", "target", "verdict", "note", "lens", "score", "confidence", "reviewer", "reason", "marker", "path", "sha256", "recorded_in_ci", "ci_env"];
+    const picked = Object.fromEntries(Object.entries(rest).filter(([k, v]) => keep.includes(k) && v !== undefined));
+    const { record } = refusing(() => appendAttested(p.attested, { ...picked, ...(r.kind === "retract" ? { retracts } : {}), by, via: r.via === "terminal" || r.via === "no-terminal" ? r.via : via, on, contract_sha256: typeof r.contract_sha256 === "string" ? r.contract_sha256 : hashNow, from_ledger: id, copied_via: via }));
     copied.set(id, record.id);
     n++;
-    say(`copied ${String(r.kind)} ${String(r.target ?? r.lens ?? "")} ${id.slice(0, 12)} -> ${record.id.slice(0, 12)}${typeof r.contract_sha256 === "string" && r.contract_sha256 !== hashNow ? " (made for an older contract: it will be listed as stale)" : ""}`);
+    say(`copied ${String(r.kind)} ${String(r.target ?? r.lens ?? "")} ${id.slice(0, 12)} -> ${record.id.slice(0, 12)}`);
   }
   for (const f of usable) {
-    const { record } = refusing(() => appendAttested(p.attested, { kind: "flake", target: f.q.target, cases: f.evidence.cases, runs: f.evidence.runs, obligation_sha256: obligationHash(contract, f.q.target), by: String(f.q.owner ?? "") || "(not named)", reason: String(f.q.reason ?? ""), via, on, contract_sha256: hashNow }));
+    const { record } = refusing(() => appendAttested(p.attested, { kind: "flake", target: f.q.target, cases: f.evidence.cases, runs: f.evidence.runs, obligation_sha256: obligationHash(contract, f.q.target), by: String(f.q.owner ?? "") || "(not named)", reason: String(f.q.reason ?? ""), via, on, contract_sha256: hashNow, copied_via: via }));
     n++;
     say(`copied the flake evidence of ${f.q.target} (${f.evidence.runs.length} run(s)) -> ${record.id.slice(0, 12)}`);
   }
-  advanceLock(root, "attested", before);
+  if (via === "terminal") advanceLock(root, "attested", before);
+  else if (existsSync(p.lock)) say("Note: the lock was not moved: these copies were made without a terminal (the test switch). They do not count until a person runs `harness lock`, which lists them.");
   unionAttribute(root);
-  say(`${n} record(s) written to .harness/attested.jsonl. Read them (git diff), commit the file, and they reach CI's gate. The ledger keeps the originals; the gate reads each once.`);
+  say(`${n} record(s) written to .harness/attested.jsonl, each marked as copied from a ledger in every report. Commit the file, and they reach CI's gate. The ledger keeps the originals, and the gate at this desk reads both.`);
   return EXIT.commit;
 }
 
@@ -1586,7 +1614,7 @@ function cmdGate(root, flags) {
 
 /** AT8: one record of .harness/attested.jsonl as the console shows it. @param {import("./lib/gate.mjs").AttestedLine} l */
 function attestedLine(l) {
-  return `${l.status === "counts" ? "counts " : l.status === "stale" ? "STALE  " : "retracted"} ${l.kind} ${l.target} ${l.verdict} by ${l.by} on ${l.on}${l.via === "no-terminal" ? (["review", "failfirst"].includes(l.kind) ? " (made without a terminal)" : " (no terminal: test switch)") : ""}${l.committed === false ? " NOT COMMITTED" : ""}  ${l.id}${l.why ? `: ${l.why}` : ""}`;
+  return `${l.status === "counts" ? "counts " : l.status === "stale" ? "STALE  " : "retracted"} ${l.kind} ${l.target} ${l.verdict} by ${l.by} on ${l.on}${l.copied ? " (copied from a ledger)" : ""}${l.via === "no-terminal" ? (["review", "failfirst"].includes(l.kind) ? " (made without a terminal)" : " (no terminal: test switch)") : ""}${l.committed === false ? " NOT COMMITTED" : ""}  ${l.id}${l.why ? `: ${l.why}` : ""}`;
 }
 
 /**
@@ -1594,7 +1622,7 @@ function attestedLine(l) {
  * @param {Record<string, unknown>} r
  */
 function madeHow(r) {
-  if (typeof r.from_ledger === "string") return "copied from a ledger";
+  if (typeof r.copied_via === "string" || typeof r.from_ledger === "string") return `copied from a ledger${r.copied_via === "terminal" ? " at a terminal" : " through the test switch"}`;
   if (r.kind === "failfirst" && r.how === "observed") return "observed: harness run ran it";
   if (r.via === "terminal") return "at a terminal";
   return ["review", "failfirst"].includes(String(r.kind)) ? "without a terminal: an agent or a script" : "without a terminal: the test switch";
@@ -1849,7 +1877,7 @@ Decide
   gate [--as-of YYYY-MM-DD] [--json]   writes .harness/GATE.md; exit 0 commit, 2 reject, 3 invalid, 5 halt
   lock [--check] [--with-ledger]   a person anchors the contract, settings, kept cases, packs and .harness/attested.jsonl (listing each record added or removed, then asking) (and the ledger, if you commit it); --check: anyone
   export-tnh --before N [--out DIR]   lens.yaml + bundle.json for tnh (default: .harness/tnh)
-  attest --from-ledger        (a person) copy records an older version left in the local ledger into .harness/attested.jsonl
+  attest --from-ledger        (a person) list, then copy, records an older version left in the local ledger into .harness/attested.jsonl (marked "copied from a ledger")
 
 Reuse (search before you write; capture after you learn)
   reuse search <words> [--kind K]   ·   reuse show <pack>/<item>
@@ -1893,7 +1921,7 @@ export async function main(argv) {
       case "capture": return cmdCapture(root, flags);
       case "index": return cmdIndex(root);
       case "export-tnh": return cmdExportTnh(root, flags);
-      case "attest": return cmdAttest(root, flags);
+      case "attest": return await cmdAttest(root, flags);
       case undefined: case "help": say(HELP); return EXIT.commit;
       default: throw new Refusal(`unknown command "${cmd}". Run \`harness help\`.`);
     }
