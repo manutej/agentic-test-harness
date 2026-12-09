@@ -20,7 +20,10 @@ Stated plainly, so nobody discovers them in production.
    `HARNESS_SIGN_NONINTERACTIVE=1` exists for tests and demos; whatever is done through it is marked, and the gate
    report says so.
 3. **The gate settings are not signed.** Anyone can relax `.harness/config.json`. Every gate report prints the
-   settings in force, and `harness lock --check` reports a change since the lock. It is not refused.
+   settings in force, and `harness lock --check` reports a change since the lock. It is not refused: a person accepts
+   it with `harness lock`, which lists each setting changed, with its old and new value and "relaxed" where the new
+   value is weaker, and counts it in the number the person types. A first lock (no `lock.json` yet) has nothing to
+   compare with and lists no setting.
 4. **The chains are tamper-evident, not tamper-proof.** Editing a line, or deleting one from the middle, breaks the
    chain. Once a lock exists it follows every `keep add` (and every `record`, with `--with-ledger`), so deleting lines
    from the end leaves the lock pointing at a record that is gone. Someone who rewrites the chain *and* `lock.json`

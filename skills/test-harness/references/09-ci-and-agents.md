@@ -167,13 +167,17 @@ together with `harness lock --check` in CI.
    person at a terminal, an agent, a script or the test switch. A quarantine added and a kept case retired wait for
    it too. Until then the change is drift for `lock --check`, the gate is invalid, and none of the file's records
    counts. A line added, removed or edited by hand is the same.
-3. `harness lock` lists, before it writes, every change since the last lock, in full and never cut: each record
+3. `harness lock` lists, before it writes, every change since the last lock to what it anchors, in full and never
+   cut. First each setting of `config.json` that changed (old value, new value, and "relaxed" where the new value makes
+   the gate accept more), the contract (what changed in its obligations, and who signed it) or its signature alone,
+   each pack added, removed or changed, and the ledger when the lock anchors it. Then each record
    added or removed (kind, target, what, by whom, how it was made and by which command, its id; for an observed
    fail-first record, the command the harness ran, its exit code and the code it ran on), each quarantine entry added or removed,
    and each kept case retired. Removals come first, then what only a person makes, then reviews and observed
    fail-first runs, so a flood of records an agent can make cannot push a person's record out of sight.
 4. At a terminal it asks the person to type how many changes it listed (the number is in the listing's first line).
-   A wrong number, an empty line or the end of the input writes nothing (exit 3).
+   A wrong number, an empty line or the end of the input writes nothing (exit 3). With nothing changed it says so and
+   asks nothing.
 5. A line written by hand can claim anything (`at a terminal`, any name), so the person reads `git diff .harness/`
    too.
 

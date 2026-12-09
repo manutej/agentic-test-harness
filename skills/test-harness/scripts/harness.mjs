@@ -170,6 +170,27 @@ function changedSettings(locked, now) {
   return [...new Set([...a.keys(), ...b.keys()])].sort().filter((k) => a.get(k) !== b.get(k)).map((k) => `${k} ${a.get(k) ?? "(unset)"} -> ${b.get(k) ?? "(unset)"}`);
 }
 
+/**
+ * LK4 (V4L-1): whether a setting's new value is weaker than its old one (the gate accepts more), for the settings
+ * whose direction is known; an unset optional setting has its default. Values are as flatSettings gives them (JSON).
+ * @param {string} key @param {string | undefined} was @param {string | undefined} now
+ * @returns {boolean}
+ */
+function relaxedSetting(key, was, now) {
+  const dflt = /** @type {Record<string, unknown>} */ ({ "config.proof.require_run": true, "config.evidence.require_run": true, "config.proof.unpinned": "list", "config.proof.other_checkers": [] });
+  const val = (/** @type {string | undefined} */ s) => { if (s === undefined) return dflt[key]; try { return JSON.parse(s); } catch { return undefined; } };
+  const a = val(was), b = val(now);
+  const three = ["off", "warn", "require"];
+  if (["config.reuse.require", "config.calibration.fail_first", "config.evidence.uncited_failures"].includes(key)) return three.indexOf(String(b)) < three.indexOf(String(a));
+  if (["config.calibration.mutation.required", "config.review.required", "config.generated.require_seed", "config.proof.require_run", "config.evidence.require_run"].includes(key)) return a === true && b === false;
+  if (["config.calibration.mutation.min_score", "config.calibration.min_runs", "config.review.min_reviewers", "config.review.tau"].includes(key)) return typeof a === "number" && typeof b === "number" && b < a;
+  if (key === "config.proof.unpinned") return a === "refuse" && b !== "refuse";
+  // fewer extra markers is weaker; more checkers of engine other is weaker
+  if (key.startsWith("config.proof.forbid.")) return (Array.isArray(a) ? a : []).some((t) => !(Array.isArray(b) ? b : []).includes(t));
+  if (key === "config.proof.other_checkers") return (Array.isArray(b) ? b : []).some((t) => !(Array.isArray(a) ? a : []).includes(t));
+  return false;
+}
+
 /** @param {string} root @returns {Config} */
 function loadConfig(root) {
   const p = paths(root);
@@ -1752,7 +1773,9 @@ function describeKept(r) {
  * record of .harness/attested.jsonl added or removed, each quarantine entry added or removed, each kept-case record
  * appended since the lock (with no lock: each retirement). A lock that does not list its records (written before
  * 0.2.0's last round) can only say the file changed: every record now is listed. Lines that are not changes (a heading)
- * do not start with "+ " or "- ", so the count of changes is the count of lines that do.
+ * do not start with "+ ", "- " or "~ ", so the count of changes is the count of lines that do. LK4 (V4L-1): first, each
+ * change to the rest of what the lock anchors: each setting (old value, new value, "relaxed" where weaker), the
+ * contract (what changed in its obligations, and who signed it) or its signature alone, each pack, the ledger.
  * @param {string} root @param {Record<string, unknown> | null} lock
  * @param {ReturnType<typeof loadAll>} a
  * @returns {string[]}
@@ -1763,6 +1786,42 @@ function lockChanges(root, lock, a) {
   /** V3-4: what only a person makes comes first, so a flood of open records cannot bury it: removals, then person-only acts, then the rest. @type {Array<{ rank: number, text: string }>} */
   const items = [];
   const rankOf = (/** @type {Record<string, unknown>} */ r) => (r.kind === "review" || (r.kind === "failfirst" && r.how === "observed") ? 2 : 1);
+  // LK4 (V4L-1): what the lock anchors besides the records, first of all (rank -1), so no flood of records buries it:
+  // each setting, the contract and its signature, each pack and the ledger. "~ " marks a change; it is counted.
+  if (lock !== null) {
+    const anchored = (/** @type {string} */ text) => items.push({ rank: -1, text });
+    if (typeof lock.config_sha256 === "string" && lock.config_sha256 !== hashOf(a.config)) {
+      const was = lock.config !== null && typeof lock.config === "object" ? flatSettings(lock.config) : null;
+      if (was === null) anchored("~ settings: config.json changed, and the last lock does not record the settings, so they cannot be named one by one: read `git diff .harness/config.json`");
+      else {
+        const now = flatSettings(a.config);
+        for (const k of [...new Set([...was.keys(), ...now.keys()])].sort()) if (was.get(k) !== now.get(k)) anchored(`~ setting ${k} ${was.get(k) ?? "(unset)"} -> ${now.get(k) ?? "(unset)"}${relaxedSetting(k, was.get(k), now.get(k)) ? ", relaxed" : ""}`);
+      }
+    }
+    const sigOf = (/** @type {unknown} */ s) => { const g = /** @type {Record<string, unknown> | null | undefined} */ (s); return g && typeof g === "object" ? `by ${String(g.signed_by)} on ${String(g.signed_on)} (${g.via === "terminal" ? "at a terminal" : "without a terminal: the test switch"}) for ${String(g.sha256).slice(0, 12)}` : "not signed"; };
+    const hashNow = contractHash(a.contract);
+    if (typeof lock.contract_sha256 === "string" && lock.contract_sha256 !== hashNow) {
+      const oldObs = new Map((Array.isArray(lock.obligations) ? lock.obligations : []).map((/** @type {any} */ o) => [String(o?.id), o]));
+      /** @type {string[]} */
+      const what = [];
+      for (const o of obligationsOf(a.contract)) {
+        const w = oldObs.get(o.id);
+        if (!w) what.push(`${o.id} is new (${o.scope}/${o.depth})`);
+        else {
+          if (w.scope !== o.scope || w.depth !== o.depth) what.push(`${o.id} moved from ${w.scope}/${w.depth} to ${o.scope}/${o.depth}`);
+          if ((w.statement_sha256 ?? "") !== (o.proof ? statementHash(o.proof.statement) : "")) what.push(`${o.id}: the statement being proven changed`);
+        }
+        oldObs.delete(o.id);
+      }
+      for (const id of oldObs.keys()) what.push(`${id} was removed`);
+      anchored(`~ contract ${lock.contract_sha256.slice(0, 12)} -> ${hashNow.slice(0, 12)}: ${what.length ? what.join("; ") : "the story or a claim's text changed"} (read \`git diff .harness/contract.json\`); signed ${sigOf(a.contract.signature)}${a.contract.signature?.sha256 === hashNow ? "" : ", NOT for this content"}`);
+    } else if ("signature" in lock && JSON.stringify(lock.signature ?? null) !== JSON.stringify(a.contract.signature ?? null)) anchored(`~ signature ${sigOf(lock.signature)} -> ${sigOf(a.contract.signature)}`);
+    const packsWas = /** @type {Record<string, unknown>} */ (lock.packs !== null && typeof lock.packs === "object" ? lock.packs : {});
+    const packsNow = packDigests(a);
+    for (const [name, v] of Object.entries(packsNow)) if (!(name in packsWas)) anchored(`+ pack ${name} ${v}`); else if (packsWas[name] !== v) anchored(`~ pack ${name} ${String(packsWas[name])} -> ${v}`);
+    for (const name of Object.keys(packsWas)) if (!(name in packsNow)) anchored(`- pack ${name} ${String(packsWas[name])}`);
+    if (typeof lock.ledger_head === "string" && (lock.ledger_head !== headOf(a.ledger) || Number(lock.ledger_len ?? 0) !== a.ledger.length)) anchored(containsHead(a.ledger, lock.ledger_head) ? `+ ledger: ${a.ledger.length - Number(lock.ledger_len ?? 0)} record(s) added outside \`harness record\`` : "- ledger: the record the lock anchored is gone (the ledger was truncated or replaced)");
+  }
   // the records of .harness/attested.jsonl
   const was = lock && Array.isArray(lock.attested_ids) ? new Set(lock.attested_ids.map(String)) : null;
   if (!(lock !== null && String(lock.attested_sha256 ?? hashOf([])) === a.attestedDigest)) {
@@ -1795,6 +1854,16 @@ function lockChanges(root, lock, a) {
   return [...out, ...items.map((x, i) => ({ ...x, i })).sort((x, y) => x.rank - y.rank || x.i - y.i).map((x) => x.text)];
 }
 
+/**
+ * Each pack as the lock anchors it: its version and a digest of each item's file, not only the index (editing a cited
+ * pattern is a change).
+ * @param {ReturnType<typeof loadAll>} a
+ * @returns {Record<string, string>}
+ */
+function packDigests(a) {
+  return Object.fromEntries(a.packs.map((p) => [p.name, `${p.version}:${hashOf(p.items.map((it) => [it, (() => { try { return sha256(readFileSync(join(p.dir, it.file))); } catch { return "missing"; } })()])).slice(0, 16)}`]));
+}
+
 /** @param {string} root @param {Flags} flags */
 async function cmdLock(root, flags) {
   const a = loadAll(root, flags);
@@ -1822,15 +1891,17 @@ async function cmdLock(root, flags) {
     quarantine_sha256: hashOf(readQuarantine(a.p.quarantine)),
     attested_sha256: a.attestedDigest,
     attested_ids: a.attested.map((r) => r.id).sort(),
-    // the digest covers each item's file, not only the index: editing a cited pattern is a change
-    packs: Object.fromEntries(a.packs.map((p) => [p.name, `${p.version}:${hashOf(p.items.map((it) => [it, (() => { try { return sha256(readFileSync(join(p.dir, it.file))); } catch { return "missing"; } })()])).slice(0, 16)}`])),
+    packs: packDigests(a),
+    // LK4 (V4L-1): the signature, so a signature changed on the same content is listed too
+    signature: a.contract.signature ?? null,
   };
   if (flags.check !== true) {
     // AT7 (R3, V2R-6, V3-1): before the lock accepts them, the person is shown every change only a lock accepts, in
     // full, and at a terminal types how many there are. A wrong number, an empty line or the end of the input writes nothing
-    const count = changes.filter((c) => /^[+-] /.test(c)).length;
+    const count = changes.filter((c) => /^[+~-] /.test(c)).length;
+    if (changes.length === 0 && lockNow !== null) say("Since the last lock: nothing changed that only `harness lock` accepts.");
     if (changes.length) {
-      say(`Since the last lock: ${count} change(s) that only \`harness lock\` accepts (records of .harness/attested.jsonl, entries of quarantine.json, kept cases). Each line says how it claims it was made; a line written by hand can claim anything, so read \`git diff .harness/\` too:`, ...changes.map((c) => `  ${c}`));
+      say(`Since the last lock: ${count} change(s) that only \`harness lock\` accepts (settings, the contract and its signature, packs, the ledger, kept cases, entries of quarantine.json, records of .harness/attested.jsonl; "relaxed" marks a setting whose new value makes the gate accept more). Each record says how it claims it was made; a line written by hand can claim anything, so read \`git diff .harness/\` too:`, ...changes.map((c) => `  ${c}`));
       if (process.stdin.isTTY) {
         const answer = await ask(`Type the number of changes listed above to accept them and write the lock: `);
         if (answer === null) throw new Refusal("the lock was not written: no answer (the input ended)");
@@ -1868,7 +1939,7 @@ async function cmdLock(root, flags) {
   if (String(old.quarantine_sha256 ?? hashOf([])) !== now.quarantine_sha256) drift.push("quarantine.json changed since the lock (a quarantine added, or the file edited)");
   if (String(old.attested_sha256 ?? hashOf([])) !== now.attested_sha256) drift.push(".harness/attested.jsonl changed since the lock (a record made by any command, a line added, removed or edited by hand, or a merge); none of its records counts until a person reads them and runs `harness lock` in a terminal");
   // AT7 (V3-1): what `harness lock` will list for a person, in full
-  if (changes.length) drift.push(`what a person accepts with harness lock (${changes.filter((c) => /^[+-] /.test(c)).length} change(s)):`, ...changes.map((c) => `  ${c}`));
+  if (changes.length) drift.push(`what a person accepts with harness lock (${changes.filter((c) => /^[+~-] /.test(c)).length} change(s)):`, ...changes.map((c) => `  ${c}`));
   drift.push(...badLines.map((l) => `refused: ${l}`));
   // LK3 (V2A-3): say what a pack change is and what a person does. The harness's own pack changes with an upgrade, a team's pack with an edit
   const shipped = new Set(a.packs.filter((pk) => resolve(pk.dir).startsWith(resolve(SKILL_DIR, "packs") + sep)).map((pk) => pk.name));
@@ -2008,7 +2079,7 @@ Rails
 Decide
   sign --by "<person>"        a person signs the contract (refused without a terminal)
   gate [--as-of YYYY-MM-DD] [--json]   writes .harness/GATE.md; exit 0 commit, 2 reject, 3 invalid, 5 halt
-  lock [--check] [--with-ledger]   a person anchors the contract, settings, kept cases, packs and .harness/attested.jsonl (listing every change in full, then asking for their number; no other command moves the lock over a record) (and the ledger, if you commit it); --check: anyone
+  lock [--check] [--with-ledger]   a person anchors the contract, settings, kept cases, packs and .harness/attested.jsonl (listing every change to them in full, each relaxed setting marked, then asking for their number; no other command moves the lock over a record) (and the ledger, if you commit it); --check: anyone
   export-tnh --before N [--out DIR]   lens.yaml + bundle.json for tnh (default: .harness/tnh)
   attest --from-ledger        (a person) list, then copy, records an older version left in the local ledger into .harness/attested.jsonl (marked "copied from a ledger")
 

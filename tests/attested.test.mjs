@@ -659,6 +659,59 @@ test("AT7 (V3-4): the listing is never cut and its count is right for 2,000 reco
   assert.equal(cli(root, ["lock", "--check"], DESK).code, 0);
 });
 
+test("AT7, LK4 (V4L-1): harness lock lists every change to what the lock anchors, not only records: each setting changed (old value, new value, \"relaxed\" where weaker); at a terminal the count covers them, a wrong count writes nothing, and with nothing changed it says so and asks nothing", { skip: NO_TTY }, () => {
+  const root = desk({ quarantine: false, judge: false });
+  const cfgFile = join(root, ".harness", "config.json");
+  writeFileSync(cfgFile, JSON.stringify({ format: "ath-config/v1", calibration: { fail_first: "require" }, review: { required: true, min_reviewers: 2 } }, null, 2) + "\n");
+  assert.equal(cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
+  git(root, ["add", "-A"]); git(root, ["commit", "-qm", "strict settings, locked"]);
+  // an agent relaxes the settings
+  writeFileSync(cfgFile, JSON.stringify({ format: "ath-config/v1" }, null, 2) + "\n");
+  const lockFile = join(root, ".harness", "lock.json");
+  const before = readFileSync(lockFile, "utf8");
+  const wrong = tty(root, ["lock", "--as-of", TODAY], "1\n");
+  assert.equal(wrong?.code, 3, wrong?.out);
+  assert.equal(readFileSync(lockFile, "utf8"), before, "a wrong count writes nothing");
+  assert.match(String(wrong?.out), /Since the last lock: 3 change\(s\)/);
+  assert.match(String(wrong?.out), /~ setting config\.calibration\.fail_first "require" -> "warn", relaxed/);
+  assert.match(String(wrong?.out), /~ setting config\.review\.min_reviewers 2 -> 1, relaxed/);
+  assert.match(String(wrong?.out), /~ setting config\.review\.required true -> false, relaxed/);
+  const eof = tty(root, ["lock", "--as-of", TODAY], "\u0004");
+  assert.equal(eof?.code, 3, eof?.out);
+  assert.equal(readFileSync(lockFile, "utf8"), before);
+  const right = tty(root, ["lock", "--as-of", TODAY], "3\n");
+  assert.equal(right?.code, 0, right?.out);
+  assert.equal(cli(root, ["lock", "--check"], DESK).code, 0);
+  // nothing changed since: it says so and asks nothing
+  const none = tty(root, ["lock", "--as-of", TODAY], "");
+  assert.equal(none?.code, 0, none?.out);
+  assert.match(String(none?.out), /Since the last lock: nothing changed/);
+  assert.doesNotMatch(String(none?.out), /Type the number/);
+});
+
+test("AT7, LK4 (V4L-1): harness lock lists a change to the contract and its signature, a pack and a stricter setting (without \"relaxed\"), and lock --check lists the same", () => {
+  const root = desk({ quarantine: false, judge: false });
+  const c = walkContract();
+  c.claims[0].statement = `${c.claims[0].statement} (edited)`;
+  writeContract(root, c);
+  assert.equal(cli(root, ["sign", "--by", "Bea", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
+  writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", review: { min_reviewers: 3 } }, null, 2) + "\n");
+  put(root, ".harness/packs/team/pack.json", JSON.stringify({ format: "ath-pack/v1", name: "team", version: "0.1.0", description: "a team pack", items: [] }, null, 2) + "\n");
+  const chk = cli(root, ["lock", "--check"], DESK);
+  assert.equal(chk.code, 2, chk.out + chk.err);
+  assert.match(chk.out, /~ contract [0-9a-f]{12} -> [0-9a-f]{12}: .*signed by Bea/);
+  assert.match(chk.out, /~ setting config\.review\.min_reviewers 1 -> 3\n/);
+  assert.match(chk.out, /\+ pack team 0\.1\.0:/);
+  const l = cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN });
+  assert.equal(l.code, 0, l.out + l.err);
+  assert.match(l.out, /Since the last lock: 3 change\(s\)/);
+  // a signature alone, on the same content
+  assert.equal(cli(root, ["sign", "--by", "Cy", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
+  const s = cli(root, ["lock", "--check"], DESK);
+  assert.equal(s.code, 2, s.out);
+  assert.match(s.out, /~ signature by Bea .* -> by Cy /);
+});
+
 test("G4, C14 (V2R-4): reviewer names compare without case or surrounding space: \"Bob\" and \"bob \" are one reviewer, short of min_reviewers 2", () => {
   const cfg = lenient();
   cfg.review.required = true; cfg.review.min_reviewers = 2; cfg.review.tau = 0.5;

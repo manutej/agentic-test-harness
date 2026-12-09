@@ -365,3 +365,9 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | V3P-8 | The shown statement could be shaped by the context's printer (`@[app_unexpander]`) | P3 | partly fixed (bd4b220: `app_unexpander` is an elaborator marker, and the context is scanned, so F3 is NOT PINNED). Deferred: printing the statement also with `pp.notation false` (a change of the check program, for a case the tripwire now flags) |
 | V3P-9 | Comparator described without its "never compiled before" assumption | P3 | fixed (bd4b220: 10-limits About proofs 1.3 says it, and that the harness's flow builds the project first) |
 | V3P-10 | Mutants survived: module read from outside the copy (X4), proof file outside the source folders (X6), `sorryAx` listed (X8) | P3 | fixed (tests without Lean: `pinFiles` refuses a module read outside the copy; `run` refuses a proof file Lake does not build from; `judgeProof` fails a listed `sorryAx`) |
+
+### Fix round E7: the truth pass (after `verify4-lock.md` and `verify4-proofs.md`)
+
+| Id | Finding | Severity | Status |
+|---|---|---|---|
+| V4L-1 | `harness lock` accepted a relaxed `config.json` with nothing listed and nothing asked, and CI then committed; the help and 09 said it lists every change | P1 | fixed (LK4: `harness lock` and `lock --check` list each setting changed with old and new value and "relaxed" where weaker, the contract and its signature, packs and the ledger, first and counted; the lock records the signature; with nothing changed it says so and asks nothing) |
