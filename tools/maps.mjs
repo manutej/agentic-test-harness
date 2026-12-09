@@ -401,16 +401,16 @@ function main() {
     const now = (/** @type {string} */ f) => blob(staged ? `:${f}` : `HEAD:${f}`);
     const json = (/** @type {string | null} */ t) => { try { return t === null ? null : JSON.parse(t); } catch { return null; } };
     /** @param {number | null} n */
-    const count = (n) => (n === null ? "lines unreadable" : `${n} line${n === 1 ? "" : "s"}`);
+    const count = (n, /** @type {string} */ range = "") => (range === "(nothing)" ? "not watched" : n === null ? "lines unreadable" : `${n} line${n === 1 ? "" : "s"}`);
     const moved = maps.map((m) => ({ m, ch: coversChanges(json(blob(`${from}:maps/${m.name}.json`)), json(now(`maps/${m.name}.json`)), (f) => blob(`${from}:${f}`), now) })).filter((x) => x.ch.length);
     if (rest.includes("--covers-changed")) {
-      process.stdout.write(moved.map((x) => `${x.m.name} (${x.ch.map((c) => `${c.file}: ${count(c.wasLines)} -> ${count(c.nowLines)}`).join("; ")})\n`).join(""));
+      process.stdout.write(moved.map((x) => `${x.m.name} (${x.ch.map((c) => `${c.file}: ${count(c.wasLines, c.was)} -> ${count(c.nowLines, c.now)}`).join("; ")})\n`).join(""));
       return;
     }
     if (rest.includes("--summary")) {
       const raw = process.env.GITHUB_REPOSITORY && process.env.GITHUB_SHA ? `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY}/${process.env.GITHUB_SHA}/` : "";
       process.stdout.write(maps.length ? `## Maps this change touches\n\n${maps.map((m) => `### ${m.title}\n\n\`maps/${m.name}.json\` · ${m.kind} · confirmed by ${m.seen.by}\n\n![${m.title}](${raw}docs/assets/maps/${m.name}.svg)\n`).join("\n")}` : "## Maps\n\nThis change touches no mapped skill, workflow or pipeline.\n");
-      if (moved.length) process.stdout.write(`\n### Watched text changed\n\nA map below now watches other lines than before this change. A range that got shorter watches less: read what fell out of it.\n\n${moved.flatMap((x) => x.ch.map((c) => `- \`maps/${x.m.name}.json\` now watches \`${c.file}\` ${c.now} (${count(c.nowLines)}); before this change ${c.was} (${count(c.wasLines)})`)).join("\n")}\n`);
+      if (moved.length) process.stdout.write(`\n### Watched text changed\n\nA map below now watches other lines than before this change. A range that got shorter watches less: read what fell out of it.\n\n${moved.flatMap((x) => x.ch.map((c) => `- \`maps/${x.m.name}.json\` now watches \`${c.file}\` ${c.now} (${count(c.nowLines, c.now)}); before this change ${c.was} (${count(c.wasLines, c.was)})`)).join("\n")}\n`);
       if (idx.length) process.stdout.write(`\n### Changes to what must have a map (\`maps/index.json\`)\n\n${idx.map((x) => `- ${x}`).join("\n")}\n`);
     } else process.stdout.write(maps.map((m) => m.name).join(", ") + (maps.length ? "\n" : ""));
   } else refuse("Usage: node tools/maps.mjs check | list | confirm <name> --by <who> | draw [--out <folder>] | touched [--staged | --base <rev>] [--summary | --covers-changed]");

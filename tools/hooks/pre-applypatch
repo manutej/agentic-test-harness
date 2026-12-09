@@ -1,0 +1,8 @@
+#!/bin/sh
+# Maps protocol (V3-6): `git am` does not run pre-commit. It runs this hook after the patch is applied and before the
+# commit is made, so the same check refuses a patch that leaves a map disagreeing with its source (`git am --no-verify`
+# skips it, as `--no-verify` skips pre-commit; post-applypatch then warns). `git rebase --apply` runs this hook too; a
+# rebase cannot skip it, so there it only warns (post-commit's check), and CI's check counts.
+gitdir=$(git rev-parse --absolute-git-dir 2>/dev/null) || exit 0
+[ -f "$gitdir/rebase-apply/rebasing" ] && exec "$(dirname "$0")/post-commit"
+exec "$(dirname "$0")/pre-commit" "$@"

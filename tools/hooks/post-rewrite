@@ -1,0 +1,4 @@
+#!/bin/sh
+# Maps protocol (V3-6): after a rebase, the same warning as post-commit for the commit the rebase ended on.
+[ "$1" = "rebase" ] || exit 0
+exec "$(dirname "$0")/post-commit" rebase

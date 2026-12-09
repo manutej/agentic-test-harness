@@ -19,9 +19,13 @@ into a page are in [`blocks/`](blocks/), and the data is in [`../maps/`](../maps
 3. **A map names the text it describes and carries its digest.** `covers` lists files, or the lines of a file between a
    start line and a stop line, each named exactly as written.
 4. **Nine laws are checked**: eight on every map, one (MP9) on the repository. They are listed below.
-5. **On every commit, the hook checks first.** It checks what is staged, and refuses the commit while a map
-   disagrees with its source; a merge that needs no conflict resolution is checked the same way (`pre-merge-commit`).
-   The hooks are opt-in (`npm run hooks`, once per clone) and `--no-verify` skips them.
+5. **On every `git commit` and merge, the hook checks first.** It checks what is staged, and refuses the commit while
+   a map disagrees with its source; a merge that needs no conflict resolution is checked the same way
+   (`pre-merge-commit`). Git does not run either hook for `git cherry-pick`, `git revert`, `git am` or `git rebase`.
+   CI's check catches all four. Locally, `pre-applypatch` refuses a `git am` patch the same way, and after a
+   cherry-pick, a revert, a rebase or a commit made with `--no-verify`, `post-commit` runs the check and warns (it cannot
+   refuse: the commit is made). `pre-rebase` sees no content, so nothing is claimed for it. The hooks are opt-in
+   (`npm run hooks`, once per clone) and `--no-verify` skips the refusing ones.
 6. **Re-read, then edit or confirm.** Whoever re-reads the map puts their name on it.
 7. **CI repeats it** on a clean checkout. That is the check that counts. The job summary shows the drawing of every
    map the change touches, lists any exemption added or removed, names every map whose watched lines moved (with the
@@ -81,7 +85,9 @@ npm run hooks        # git config core.hooksPath tools/hooks
    `node tools/build-docs.mjs --check` when that file exists. So a change that is staged but not saved in the working
    tree, or saved but not staged, is judged by what will be committed. It needs `node` on the `PATH`; some graphical
    Git clients do not have it, and the hook then says so.
-2. `prepare-commit-msg` adds a line such as `Maps: the-loop, ci-gate` naming every map the commit touches, and, for a
+2. `pre-applypatch` does the same for `git am` (and only warns during `git rebase --apply`, which cannot skip it);
+   `post-commit`, `post-applypatch` and `post-rewrite` warn after a commit no refusing hook checked.
+3. `prepare-commit-msg` adds a line such as `Maps: the-loop, ci-gate` naming every map the commit touches, and, for a
    map whose `covers` were edited so that it watches other lines, a line such as
    `Maps-covers-changed: the-loop (skills/test-harness/SKILL.md: 52 lines -> 40 lines)`. A map confirmed in the same
    commit as a shorter range would otherwise pass unseen: its digest matches the new, smaller range.

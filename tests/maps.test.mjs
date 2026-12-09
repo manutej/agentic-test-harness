@@ -491,3 +491,60 @@ test("MP8 (V3-5): a map whose watched range changed in a commit is named, with t
   assert.doesNotMatch(git(["log", "-1", "--format=%B"]).stdout, /Maps-covers-changed/);
   assert.doesNotMatch(maps(["touched", "--base", "HEAD~1", "--summary"]).stdout, /Watched text changed/);
 });
+
+test("MP8 on commit (V3-6): Git skips pre-commit for cherry-pick, revert, am and rebase: am is refused by pre-applypatch, the others are named by post-commit's warning, an ordinary commit warns about nothing, and MAPS.md says CI catches them", { skip: process.platform === "win32" ? "the hooks are POSIX sh" : false }, () => {
+  const recipe = read("docs/MAPS.md");
+  for (const cmd of ["cherry-pick", "revert", "am", "rebase"]) assert.match(recipe, new RegExp(`\`git ${cmd}\``), `MAPS.md names git ${cmd}`);
+  assert.match(recipe, /CI's check catches/);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+  const root = mkdtempSync(join(tmpdir(), "ath-skip-"));
+  /** @param {string[]} a */
+  const git = (a) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd: root, encoding: "utf8", env });
+  /** @param {string[]} a */
+  const maps = (a) => spawnSync(process.execPath, [join(root, "tools", "maps.mjs"), ...a], { cwd: root, encoding: "utf8", env });
+  git(["init", "-q", "-b", "main"]);
+  for (const f of PORTABLE.protocol) {
+    if (f.endsWith("/")) for (const x of readdirSync(join(REPO, f))) copyFileSync(join(REPO, f, x), (mkdirSync(join(root, f), { recursive: true }), join(root, f, x)));
+    else { mkdirSync(dirname(join(root, f)), { recursive: true }); copyFileSync(join(REPO, f), join(root, f)); }
+  }
+  for (const h of readdirSync(join(root, "tools", "hooks"))) chmodSync(join(root, "tools", "hooks", h), 0o755);
+  const blocks = [...recipe.slice(recipe.indexOf("## Use it in another repository")).matchAll(/```json\n([\s\S]*?)\n {3}```/g)].map((x) => x[1]);
+  mkdirSync(join(root, "maps"));
+  writeFileSync(join(root, "maps", "index.json"), JSON.stringify({ format: "ath-maps/v1", key: ["RELEASE.md"], exempt: [] }) + "\n");
+  writeFileSync(join(root, "maps", "release.json"), blocks[1] + "\n");
+  writeFileSync(join(root, "RELEASE.md"), "# Release\n\n## Steps\n\n1. work\n2. ask\n\n## Notes\n");
+  assert.equal(maps(["confirm", "release", "--by", "a reader"]).status, 0);
+  git(["config", "core.hooksPath", "tools/hooks"]);
+  git(["add", "-A"]);
+  assert.equal(git(["commit", "-q", "-m", "release map"]).status, 0);
+  const base = git(["rev-parse", "HEAD"]).stdout.trim();
+  // a breaking commit made past the hook, on a side branch
+  git(["checkout", "-q", "-b", "side"]);
+  writeFileSync(join(root, "RELEASE.md"), read2(root, "RELEASE.md").replace("2. ask", "2. sign it yourself"));
+  git(["add", "RELEASE.md"]);
+  const nv = git(["commit", "-q", "--no-verify", "-m", "break"]);
+  assert.match(nv.stderr, /maps: WARNING: .*fails the maps check/, "--no-verify skips the check, not the warning");
+  const patch = git(["format-patch", "-1", "--stdout", "side"]).stdout;
+  git(["checkout", "-q", "main"]);
+  writeFileSync(join(root, "OTHER.md"), "other\n");
+  git(["add", "OTHER.md"]);
+  const ok = git(["commit", "-q", "-m", "other"]);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.doesNotMatch(ok.stderr, /WARNING/, "an ordinary commit the hook passed warns about nothing");
+  const cp = git(["cherry-pick", "side"]);
+  assert.equal(cp.status, 0, "a post- hook cannot refuse: the commit is made");
+  assert.match(cp.stderr, /maps: WARNING: Git made this commit without the pre-commit hook[\s\S]*release: MP8 RELEASE\.md changed[\s\S]*CI will fail on it/);
+  git(["reset", "-q", "--hard", "HEAD~1"]);
+  // git am: pre-applypatch runs the same check before the commit, and refuses
+  writeFileSync(join(root, "p.patch"), patch);
+  const am = git(["am", join(root, "p.patch")]);
+  assert.notEqual(am.status, 0, "the patch is refused");
+  assert.match(am.stderr, /release: MP8 RELEASE\.md changed/);
+  git(["am", "--abort"]);
+  // rebase replays the breaking commit: warned once
+  git(["checkout", "-q", "side"]);
+  const rb = git(["rebase", "main"]);
+  assert.equal(rb.status, 0, rb.stderr);
+  assert.equal((rb.stderr.match(/maps: WARNING/g) ?? []).length, 1, rb.stderr);
+  assert.notEqual(git(["rev-parse", "HEAD~1"]).stdout.trim(), base, "the rebase really replayed onto main");
+});

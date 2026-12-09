@@ -1,0 +1,20 @@
+#!/bin/sh
+# Maps protocol (V3-6): Git does not run pre-commit for cherry-pick, revert or the commits a rebase replays. After such a
+# commit (one whose tree the pre-commit hook did not pass), this runs the same check and warns. It cannot refuse: the
+# commit is already made. CI's check on a clean checkout catches it either way; that is the check that counts.
+# An ordinary commit costs nothing here: pre-commit already passed its tree.
+command -v node >/dev/null 2>&1 || exit 0
+gitdir=$(git rev-parse --absolute-git-dir 2>/dev/null) || exit 0
+# the tree of the commit just made: HEAD's, or the index's (during a rebase HEAD may not have moved yet when this runs)
+head=$(git rev-parse -q --verify 'HEAD^{tree}' 2>/dev/null) || exit 0
+tree=$(git write-tree 2>/dev/null) || exit 0
+checked=$(cat "$gitdir/maps-checked-tree" 2>/dev/null)
+[ "$checked" = "$head" ] || [ "$checked" = "$tree" ] && exit 0
+# from post-rewrite (the end of a rebase): not said again for the tree a replayed commit was already warned about
+[ "$1" = "rebase" ] && [ "$(cat "$gitdir/maps-warned-tree" 2>/dev/null)" = "$tree" ] && exit 0
+out=$("$(dirname "$0")/pre-commit" 2>&1 >/dev/null) && exit 0
+echo "maps: WARNING: Git made this commit without the pre-commit hook (a cherry-pick, a revert or a rebase), and it fails the maps check:" >&2
+printf '%s\n' "$out" >&2
+printf '%s\n' "$tree" > "$gitdir/maps-warned-tree" 2>/dev/null || :
+echo "maps: CI will fail on it. Re-read the map named, edit or confirm it, run npm run docs (or node tools/maps.mjs draw), and commit the fix." >&2
+exit 0

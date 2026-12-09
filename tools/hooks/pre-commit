@@ -22,4 +22,6 @@ GIT_DIR="$gitdir"; GIT_WORK_TREE="$tmp"; export GIT_DIR GIT_WORK_TREE
 node tools/maps.mjs check || exit 1
 # the drawings are checked by this repository's docs build; a repository that copied only the protocol has none
 if [ -f tools/build-docs.mjs ]; then node tools/build-docs.mjs --check || exit 1; fi
+# V3-6: the tree that passed, so post-commit can tell a commit this hook checked from one Git made without it
+git write-tree > "$gitdir/maps-checked-tree" 2>/dev/null || :
 exit 0

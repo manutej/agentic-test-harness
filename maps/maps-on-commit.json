@@ -16,10 +16,22 @@
     },
     {
       "file": "tools/hooks/pre-merge-commit"
+    },
+    {
+      "file": "tools/hooks/pre-applypatch"
+    },
+    {
+      "file": "tools/hooks/post-commit"
+    },
+    {
+      "file": "tools/hooks/post-applypatch"
+    },
+    {
+      "file": "tools/hooks/post-rewrite"
     }
   ],
   "seen": {
-    "digest": "53395f2d37ce28e9",
+    "digest": "135eb3edb6d2404a",
     "by": "Claude Opus builder (not yet read by a person)"
   },
   "start": "edit",
@@ -34,7 +46,7 @@
       "name": "check",
       "label": "Check the maps",
       "who": "tools",
-      "does": "The pre-commit hook (pre-merge-commit for a clean merge) runs maps check on a copy of what is staged: the laws and every digest.",
+      "does": "pre-commit (pre-merge-commit for a clean merge, pre-applypatch for git am) runs maps check on a copy of what is staged.",
       "gate": true,
       "passes": [
         "maps_hold"
@@ -75,7 +87,7 @@
       "name": "ci",
       "label": "CI repeats it",
       "who": "ci",
-      "does": "CI runs the same check on a clean checkout. The job summary shows the touched drawings and any watched range that moved."
+      "does": "CI checks a clean checkout, catching cherry-pick, revert and rebase (post-commit only warns). Its summary shows what moved."
     }
   ],
   "edges": [

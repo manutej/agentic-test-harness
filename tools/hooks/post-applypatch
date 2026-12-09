@@ -1,0 +1,6 @@
+#!/bin/sh
+# Maps protocol (V3-6): after `git am --no-verify` made a commit no hook checked, the same warning as post-commit.
+# (During `git rebase --apply`, pre-applypatch has already warned.)
+gitdir=$(git rev-parse --absolute-git-dir 2>/dev/null) || exit 0
+[ -f "$gitdir/rebase-apply/rebasing" ] && exit 0
+exec "$(dirname "$0")/post-commit"
