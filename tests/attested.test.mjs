@@ -460,7 +460,7 @@ test("AT1-AT8 at scale: 10,000 records in the file; the gate decides in reasonab
   const lines = readFileSync(file, "utf8").trim().split("\n");
   const j = JSON.parse(lines.find((l) => l.includes('"kind":"judgement"')) ?? "");
   for (let i = 0; i < 9998; i++) {
-    const body = i % 3 === 0 ? { ...j, by: `Judge ${i}` } : i % 3 === 1 ? { ...j, kind: "review", target: undefined, verdict: undefined, lens: "claim-coverage", score: 0.9, confidence: 0.9, reviewer: `Reviewer ${i}`, by: `Reviewer ${i}` } : { ...j, kind: "retract", target: undefined, verdict: undefined, retracts: "0".repeat(64), reason: `noise ${i}`, by: `P ${i}` };
+    const body = i % 3 === 0 ? { ...j, by: `Judge ${i}` } : i % 3 === 1 ? { ...j, kind: "review", target: undefined, verdict: undefined, lens: "claim-coverage", score: 0.9, confidence: 0.9, reviewer: `Reviewer ${i}`, by: `Reviewer ${i}` } : { ...j, kind: "retract", target: undefined, verdict: undefined, rev_tops: undefined, retracts: "0".repeat(64), reason: `noise ${i}`, by: `P ${i}` }; // R7: only a retraction's own fields
     delete body.id;
     lines.push(canon({ ...body, id: attestedId(body) }));
   }
@@ -869,4 +869,61 @@ test("AT8 (V2R-7, R6) CLI: with 21 stale records, the console still shows the re
   assert.match(block, /1 used; not counted: 21 stale, 0 unused, 0 retracted, 0 not anchored/);
   const md = readFileSync(join(root, ".harness", "GATE.md"), "utf8");
   assert.ok(md.indexOf("### Records the decision rests on") < md.indexOf("### Records that did not count"), "GATE.md: used first");
+});
+
+test("AT1 (V2R-10, R7): a field the reader does not know, or a kind it does not know, is a refusal naming the record and the field; a day that is not a real date is refused, and one after the gate's day too", () => {
+  const dir = tmp();
+  const f = join(dir, "attested.jsonl");
+  const sneaky = att({ kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana", recorded_in_ci_really: true });
+  const odd = att({ kind: "blessing", rev: REV, target: "C1.h", by: "Dana" });
+  const badDay = att({ kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana", on: "2099-13-45" });
+  const badCopy = att({ kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana", from_ledger: "not-an-id" });
+  writeFileSync(f, [sneaky, odd, badDay, badCopy].map((r) => canon(r)).join("\n") + "\n");
+  const p = readAttested(f).problems.join("\n");
+  assert.match(p, /line 1 \(judgement C1\.h by Dana\): it has a field this file does not know: recorded_in_ci_really/);
+  assert.match(p, /line 2 \(blessing C1\.h by Dana\): "blessing" is not a kind this file holds/);
+  assert.match(p, /line 3 .*on: YYYY-MM-DD, a real date/);
+  assert.match(p, /line 4 .*from_ledger/);
+  const c = policyContract();
+  const future = attFor(c, { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana", on: "2027-01-01" });
+  const r = decide(gateInput({ contract: c, attested: [future] }));
+  assert.equal(r.decision, "invalid");
+  assert.match(r.refusals.join("\n"), /says it was made on 2027-01-01, after 2026-12-07/);
+});
+
+test("PF5, AT5 (V2R-10, R7): a waiver counts only for the file it names: one naming another path is unused, even for the same content", () => {
+  const c = baseContract();
+  c.claims[0].obligations[2] = { id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "code", statement: "theorem t : True", theorem: "t", module: "P.A", context: [] } };
+  const s = signed(c);
+  const sha = "5".repeat(64);
+  const scan = { files: [{ path: "P/A.lean", sha256: sha, found: ["sorry"] }], forbidden: ["sorry"] };
+  const w = (/** @type {string} */ path) => attFor(s, { kind: "waiver", rev: REV, target: "C1.p", marker: "sorry", path, sha256: sha, reason: "in a string", by: "Ana" });
+  const cfg = lenient();
+  /** @type {any} */ (cfg).proof = { forbid: {}, require_run: false };
+  const proofRec = { kind: "result", rev: REV, target: "C1.p", verdict: "pass", format: "proof", counts: { total: 1, pass: 1, fail: 0, error: 0, skipped: 0 }, proof: { engine: "lean4", statement_sha256: "x", statement_found: true, ...scan } };
+  const right = decide(gateInput({ contract: s, config: cfg, bodies: [...greenLedger().slice(0, 2), proofRec], attested: [w("P/A.lean")] }));
+  const wrong = decide(gateInput({ contract: s, config: cfg, bodies: [...greenLedger().slice(0, 2), proofRec], attested: [w("Other/B.lean")] }));
+  assert.equal(right.attested[0].status, "used", JSON.stringify(right.obligations.find((o) => o.id === "C1.p")));
+  assert.equal(wrong.attested[0].status, "unused");
+});
+
+test("RT2, AT3 (V2R-10, R7): the messages say where a retraction is, and what to do with merge conflict markers", () => {
+  const c = policyContract(true);
+  const fail = attFor(c, { kind: "judgement", rev: REV, target: "C1.h", verdict: "fail", by: "Dana" });
+  const back = attFor(c, { kind: "retract", rev: REV, retracts: fail.id, reason: "changed my mind", by: "Dana" });
+  assert.match(decide(gateInput({ contract: c, attested: [back, fail] })).refusals.join("\n"), /\.harness\/attested\.jsonl retracts a failing judgement of C1\.h/);
+  const dir = tmp();
+  const f = join(dir, "attested.jsonl");
+  writeFileSync(f, `<<<<<<< HEAD\n${canon(fail)}\n=======\n${canon(back)}\n>>>>>>> other\n`);
+  const p = readAttested(f).problems;
+  assert.equal(readAttested(f).records.length, 2, "the records on both sides are intact");
+  assert.match(p.join("\n"), /line 1 is a merge conflict marker: remove the marker lines and keep the records on both sides/);
+  assert.doesNotMatch(p.join("\n"), /have the person make that record again/);
+});
+
+test("AT1 (R7): the schema of a line names exactly the fields the reader accepts, and allows no other", async () => {
+  const { COMMON_FIELDS, KIND_FIELDS } = await import("../skills/test-harness/scripts/lib/attest.mjs");
+  const schema = JSON.parse(readFileSync(join(REPO, "skills", "test-harness", "schemas", "attested-record.schema.json"), "utf8"));
+  assert.deepEqual(Object.keys(schema.properties).sort(), [...new Set([...COMMON_FIELDS, ...Object.values(KIND_FIELDS).flat()])].sort());
+  assert.equal(schema.additionalProperties, false);
 });

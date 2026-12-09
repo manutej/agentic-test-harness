@@ -531,7 +531,8 @@ test("X2: retiring a kept case and recording a judgement are refused without a t
   assert.equal(cli(root, ["keep", "add", "--title", "x", "--bin", "not-a-bin"]).code, 3);
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2);
   const retire = ["keep", "retire", "--key", "K1", "--reason", "obsolete", "--by", "ana"];
-  const judge = ["record", "--format", "judgement", "--target", "C1.h", "--verdict", "pass", "--by", "release manager"];
+  // dated the gate's day: a record dated after the day the gate is run for is refused (AT1, V2R-10)
+  const judge = ["record", "--format", "judgement", "--target", "C1.h", "--verdict", "pass", "--by", "release manager", "--as-of", "2026-12-07"];
   assert.equal(cli(root, retire).code, 3);
   assert.equal(cli(root, judge).code, 3);
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2, "nothing an agent could run without a terminal moved the gate");

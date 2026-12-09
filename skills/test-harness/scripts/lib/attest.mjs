@@ -49,8 +49,20 @@ export function obligationHash(contract, id) {
 
 /** @param {unknown} v @returns {v is string} */
 const text = (v) => typeof v === "string" && v.trim() !== "";
-/** @param {unknown} v */
-const isDay = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+/** AT1 (V2R-10): a real calendar day, YYYY-MM-DD (2099-13-45 is not one). @param {unknown} v */
+const isDay = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + "T00:00:00Z")) && new Date(v + "T00:00:00Z").toISOString().slice(0, 10) === v;
+
+/** AT1 (R7, V2R-10): the fields every record may carry, and those of each kind. Anything else is refused by name. */
+export const COMMON_FIELDS = ["id", "kind", "contract_sha256", "by", "via", "on", "note", "recorded_in_ci", "ci_env", "from_ledger", "copied_via"];
+/** @type {Record<string, string[]>} */
+export const KIND_FIELDS = {
+  judgement: ["rev", "rev_tops", "target", "verdict"],
+  review: ["rev", "rev_tops", "lens", "score", "confidence", "reviewer"],
+  retract: ["rev", "retracts", "reason"],
+  waiver: ["rev", "target", "marker", "path", "sha256", "reason"],
+  failfirst: ["rev", "target", "base_rev", "verdict", "cases", "how", "obligation_sha256", "output_sha256", "command", "exit_code", "source"],
+  flake: ["target", "cases", "runs", "reason", "obligation_sha256"],
+};
 
 /**
  * AT6: the runs a flake record carries: whole ledger records of results of its target, each still matching its own id,
@@ -87,7 +99,14 @@ export function attestedIssue(r) {
   if (!text(r.contract_sha256)) return "it does not say which contract it was made for (contract_sha256)";
   if (!text(r.by)) return "it does not say who made it (by)";
   if (r.via !== "terminal" && r.via !== "no-terminal") return 'it does not say how it was made (via: "terminal" or "no-terminal")';
-  if (!isDay(r.on)) return "it does not say on which day it was made (on: YYYY-MM-DD)";
+  if (!isDay(r.on)) return "it does not say on which day it was made (on: YYYY-MM-DD, a real date)";
+  // R7 (V2R-10): a field the reader does not know is refused by name: an unread field is how a record could carry meaning nobody checks
+  const unknown = Object.keys(r).filter((k) => !COMMON_FIELDS.includes(k) && !(KIND_FIELDS[String(r.kind)] ?? []).includes(k)).sort();
+  if (unknown.length) return `it has a field this file does not know: ${unknown.join(", ")}`;
+  if (r.from_ledger !== undefined && !(typeof r.from_ledger === "string" && /^[0-9a-f]{64}$/.test(r.from_ledger))) return "from_ledger is the 64-character id of the ledger record it was copied from";
+  if (r.copied_via !== undefined && r.copied_via !== "terminal" && r.copied_via !== "no-terminal") return 'copied_via is "terminal" or "no-terminal"';
+  for (const k of ["note", "ci_env", "rev", "target", "reason", "marker", "path", "lens", "reviewer", "base_rev"]) if (r[k] !== undefined && typeof r[k] !== "string") return `${k} is text`;
+  if (r.recorded_in_ci !== undefined && typeof r.recorded_in_ci !== "boolean") return "recorded_in_ci is true or false";
   if (r.kind !== "retract" && !text(r.target) && r.kind !== "review") return "it names no target";
   switch (r.kind) {
     case "judgement": return text(r.rev) && (r.verdict === "pass" || r.verdict === "fail") ? "" : "a judgement needs rev and a verdict of pass or fail";
@@ -139,6 +158,8 @@ export function parseAttested(content) {
       const where = `.harness/attested.jsonl line ${i + 1}`;
       /** @type {unknown} */
       let v;
+      // AT3 (V2R-10): a merge without the union attribute leaves conflict markers around intact records
+      if (/^(<{7}|={7}|>{7})( |$)/.test(line)) { shapes.add(`raw:${line}`); problems.push(`${where} is a merge conflict marker: remove the marker lines and keep the records on both sides (the file is a set), then a person runs harness lock. Add "${UNION_LINE}" to .harness/.gitattributes so the next merge needs nothing`); return; }
       try { v = JSON.parse(line); } catch { shapes.add(`raw:${line}`); problems.push(`${where} is not valid JSON (a merge or a hand edit cut it?). Remove the line, then have the person make that record again with its harness command`); return; }
       if (v === null || typeof v !== "object" || Array.isArray(v)) { shapes.add(`raw:${line}`); problems.push(`${where} is not a record`); return; }
       const r = /** @type {Record<string, unknown>} */ (v);

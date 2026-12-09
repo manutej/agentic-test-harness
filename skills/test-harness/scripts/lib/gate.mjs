@@ -95,7 +95,7 @@ function axiomsOf(p) {
  * @param {Record<string, unknown>} p the record's proof part
  * @param {Config} config
  * @param {Record<string, import("./taxonomy.mjs").EngineDef>} ENGINES
- * @param {(marker: string, sha: unknown) => boolean} waived
+ * @param {(marker: string, sha: unknown, path: unknown) => boolean} waived
  * @param {Record<string, string | null> | undefined} [files] the proof files and context files as read now
  * @returns {{ status: "pass" | "fail", detail: string }}
  */
@@ -107,9 +107,9 @@ export function judgeProof(o, p, config, ENGINES, waived, files) {
   const pin = /** @type {Record<string, any> | null} */ (p.pin !== null && typeof p.pin === "object" ? p.pin : null);
   // once Lean was asked, it says what the text means better than any marker can, whatever it answered
   const moot = new Set(engine === "lean4" && pin !== null ? def?.meaning ?? [] : []);
-  const perFile = Array.isArray(p.files) && p.files.every((/** @type {unknown} */ f) => f !== null && typeof f === "object" && Array.isArray(/** @type {Record<string, unknown>} */ (f).found)) ? /** @type {Array<{ found: string[], sha256: unknown }>} */ (p.files) : null;
-  const forbidden = !Array.isArray(p.forbidden) ? null : (perFile ? [...new Set(perFile.flatMap((f) => f.found.filter((m) => !waived(m, f.sha256))))].sort() : /** @type {string[]} */ (p.forbidden)).filter((m) => !moot.has(m));
-  const waivedCount = perFile ? perFile.reduce((n, f) => n + f.found.filter((m) => waived(m, f.sha256) && !moot.has(m)).length, 0) : 0;
+  const perFile = Array.isArray(p.files) && p.files.every((/** @type {unknown} */ f) => f !== null && typeof f === "object" && Array.isArray(/** @type {Record<string, unknown>} */ (f).found)) ? /** @type {Array<{ found: string[], sha256: unknown, path?: unknown }>} */ (p.files) : null;
+  const forbidden = !Array.isArray(p.forbidden) ? null : (perFile ? [...new Set(perFile.flatMap((f) => f.found.filter((m) => !waived(m, f.sha256, f.path))))].sort() : /** @type {string[]} */ (p.forbidden)).filter((m) => !moot.has(m));
+  const waivedCount = perFile ? perFile.reduce((n, f) => n + f.found.filter((m) => waived(m, f.sha256, f.path) && !moot.has(m)).length, 0) : 0;
   const mootFound = perFile ? [...new Set(perFile.flatMap((f) => f.found.filter((m) => moot.has(m))))].sort() : [];
   if (p.statement_sha256 !== (o.proof ? statementHash(o.proof.statement) : "")) return fail("the proof is about a different statement than the one in the contract");
   if (o.proof && engine !== o.proof.engine) return fail(`proved with ${engine}, but the contract names ${o.proof.engine}`);
@@ -466,6 +466,8 @@ export function decide(input) {
   // gate reads one list, so every law below (PJ1 veto, RT2, PF5 waivers, FF1, Q2) holds for it unchanged
   const knownEarly = new Set([...obligationsOf(contract).map((o) => o.id), ...kept.filter((k) => k.kind === "kept").map((k) => String(k.key))]);
   const merged = withAttested(input, hashNow, knownEarly);
+  // AT1 (V2R-10): a record dated after the gate's day is refused, as a quarantine added after it is (Q1)
+  for (const r of input.attestedAnchored === true ? input.attested ?? [] : []) if (typeof r.on === "string" && r.on > asOf) refusals.push(`.harness/attested.jsonl: ${String(r.kind)} ${String(r.target ?? "")} by ${String(r.by ?? "?")} (${r.id.slice(0, 12)}) says it was made on ${r.on}, after ${asOf}`);
   const inLedger = merged.all;
   // RT2: a failing result or judgement of a hard-stop obligation at this revision is not taken back by a retraction: a
   // person re-signs the contract instead (VA-6: judgements too). Only this revision counts (VA-5): a retraction made at
@@ -475,7 +477,8 @@ export function decide(input) {
   for (const r of inLedger) {
     if (!gone.has(r.id) || r.rev !== rev || (r.kind !== "result" && r.kind !== "judgement") || r.verdict === "pass" || !hardStopIds.has(String(r.target ?? ""))) continue;
     const by = inLedger.filter((x) => x.kind === "retract" && x.retracts === r.id && gone.has(x.id) === false).map((x) => x.id.slice(0, 12));
-    refusals.push(`the ledger retracts a failing ${r.kind} of ${String(r.target)}, a hard-stop obligation (record ${r.id.slice(0, 12)}): that is not undone by a retraction. A person changes and re-signs the contract instead, or takes the retraction back: ${by.map((id) => `harness record --format retract --id ${id} --reason ... --by ...`).join("; ")}`);
+    const where = inLedger.some((x) => x.kind === "retract" && x.retracts === r.id && !gone.has(x.id) && (input.attested ?? []).some((y) => y.id === x.id)) ? ".harness/attested.jsonl" : "the ledger";
+    refusals.push(`${where} retracts a failing ${r.kind} of ${String(r.target)}, a hard-stop obligation (record ${r.id.slice(0, 12)}): that is not undone by a retraction. A person changes and re-signs the contract instead, or takes the retraction back: ${by.map((id) => `harness record --format retract --id ${id} --reason ... --by ...`).join("; ")}`);
   }
   const ledger = live(inLedger);
   // the stale lines are known before the decision (a failing policy names them); "used" only after it
@@ -622,7 +625,8 @@ export function decide(input) {
     if (o.depth === "proven") {
       const p = /** @type {Record<string, unknown> | undefined} */ (j.last.proof);
       // PF5: markers a person waived for this exact file content do not count; a record without per-file findings is read whole
-      const waived = (/** @type {string} */ m, /** @type {unknown} */ sha) => { const ws = ledger.filter((w) => w.kind === "waiver" && w.target === o.id && w.marker === m && w.sha256 === sha); for (const w of ws) used.add(w.id); return ws.length > 0; };
+      // PF5 (V2R-10): a waiver is for one marker in one file's exact content, at the path it names
+      const waived = (/** @type {string} */ m, /** @type {unknown} */ sha, /** @type {unknown} */ path) => { const ws = ledger.filter((w) => w.kind === "waiver" && w.target === o.id && w.marker === m && w.sha256 === sha && w.path === path); for (const w of ws) used.add(w.id); return ws.length > 0; };
       const v = j.last.format !== "proof" || !p ? { status: "fail", detail: "a proven obligation needs a proof record, not a test result" } : judgeProof(o, p, config, ENGINES, waived, input.proofFiles);
       put({ ...base, .../** @type {{ status: "pass" | "fail", detail: string }} */ (v) });
       continue;

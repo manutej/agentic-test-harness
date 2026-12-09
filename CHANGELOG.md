@@ -81,7 +81,11 @@ Each line names the law (`docs/ONTOLOGY.md`) and the finding. Read it before the
     is bound to its contract version: after a re-sign, a person lifts and adds the quarantine again.
     `attest --from-ledger` lists each record and asks for `copy`. Reviewers are counted by normalised name.
     **format** `gate.json` `attested[].status` is one of used, unused, stale, retracted, not anchored (was counts,
-    stale, retracted), and each line gains `copied`; the records the decision rests on are listed first. Re-running
+    stale, retracted), and each line gains `copied`; the records the decision rests on are listed first.
+    **format** A line of `.harness/attested.jsonl` with a field the reader does not know, a day that is not a real
+    date, or a day after the gate's day is refused (INVALID), named; fail-first records gain `cases`, `how`,
+    `obligation_sha256` (and, observed, `output_sha256`, `command`, `exit_code`), flake records `obligation_sha256`,
+    copies `copied_via`; `lock.json` gains `attested_ids`. A waiver counts only at the path it names. Re-running
     `install.mjs` changes files under `.github/`, which are part of the code: judgements and reviews made before it
     are stale, so they are made again after the upgrade.
 
