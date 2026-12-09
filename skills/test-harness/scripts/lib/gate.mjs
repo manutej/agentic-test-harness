@@ -72,7 +72,7 @@ import { obligationHash, orderAttested } from "./attest.mjs";
 
 /**
  * AT8: one record of .harness/attested.jsonl as the report lists it.
- * @typedef {{ id: string, kind: string, target: string, verdict: string, by: string, on: string, via: string, status: "counts" | "stale" | "retracted" | "not anchored", why: string, committed: boolean | null, copied: boolean }} AttestedLine
+ * @typedef {{ id: string, kind: string, target: string, verdict: string, by: string, on: string, via: string, status: "used" | "unused" | "stale" | "retracted" | "not anchored", why: string, committed: boolean | null, copied: boolean }} AttestedLine
  */
 
 /**
@@ -328,7 +328,7 @@ const LOCAL_ONLY = "That record is made by a person or a reviewer: the harness c
  * @param {GateInput} input
  * @param {string} hashNow
  * @param {Set<string>} known obligation ids and kept keys
- * @returns {{ all: ChainRecord[], lines: (gone: Set<string>) => AttestedLine[] }}
+ * @returns {{ all: ChainRecord[], lines: (gone: Set<string>, used: Set<string> | null, unusedWhy?: (r: Record<string, unknown>) => string) => AttestedLine[] }}
  */
 function withAttested(input, hashNow, known) {
   // AT3: a set: the same record twice is one record, whoever passed it in
@@ -358,12 +358,13 @@ function withAttested(input, hashNow, known) {
   const committed = input.attestedCommitted === undefined || input.attestedCommitted === null ? null : new Set(input.attestedCommitted);
   return {
     all,
-    lines: (gone) => attested.map((r) => {
+    // AT8 (R6, V2R-9): "used" means the decision read the record; "unused", that it was current but nothing read it
+    lines: (gone, used, unusedWhy) => attested.map((r) => {
       const takenBy = all.find((x) => x.kind === "retract" && x.retracts === r.id && !gone.has(x.id));
       /** @type {AttestedLine["status"]} */
-      const status = !anchored ? "not anchored" : stale.has(r.id) ? "stale" : gone.has(r.id) ? "retracted" : "counts";
+      const status = !anchored ? "not anchored" : stale.has(r.id) ? "stale" : gone.has(r.id) ? "retracted" : used === null || used.has(r.id) ? "used" : "unused";
       const verdict = r.kind === "failfirst" ? ffHow(r) : r.kind === "judgement" ? String(r.verdict) : r.kind === "review" ? `${String(r.lens)} ${String(r.score)} @ ${String(r.confidence)}` : r.kind === "waiver" ? `"${String(r.marker)}" in ${String(r.path)}` : r.kind === "flake" ? `flaky: ${(/** @type {unknown[]} */ (Array.isArray(r.cases) ? r.cases : [])).map((c) => caseLabel(String(c))).join(", ")}` : r.kind === "retract" ? `takes back ${String(r.retracts).slice(0, 12)}` : "";
-      return { id: r.id.slice(0, 12), kind: String(r.kind), target: String(r.target ?? (r.kind === "review" ? "(review)" : "")), verdict, by: String(r.by ?? "?"), on: String(r.on ?? ""), via: String(r.via ?? ""), status, why: stale.get(r.id) ?? (status === "retracted" ? `taken back by ${String(takenBy?.by ?? "?")} (record ${String(takenBy?.id ?? "").slice(0, 12)})` : ""), committed: committed === null ? null : committed.has(r.id), copied: typeof r.copied_via === "string" || typeof r.from_ledger === "string" };
+      return { id: r.id.slice(0, 12), kind: String(r.kind), target: String(r.target ?? (r.kind === "review" ? "(review)" : "")), verdict, by: String(r.by ?? "?"), on: String(r.on ?? ""), via: String(r.via ?? ""), status, why: stale.get(r.id) ?? (status === "retracted" ? `taken back by ${String(takenBy?.by ?? "?")} (record ${String(takenBy?.id ?? "").slice(0, 12)})` : status === "unused" && unusedWhy ? unusedWhy(r) : ""), committed: committed === null ? null : committed.has(r.id), copied: typeof r.copied_via === "string" || typeof r.from_ledger === "string" };
     }).sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.target < b.target ? -1 : a.target > b.target ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
   };
 }
@@ -477,7 +478,11 @@ export function decide(input) {
     refusals.push(`the ledger retracts a failing ${r.kind} of ${String(r.target)}, a hard-stop obligation (record ${r.id.slice(0, 12)}): that is not undone by a retraction. A person changes and re-signs the contract instead, or takes the retraction back: ${by.map((id) => `harness record --format retract --id ${id} --reason ... --by ...`).join("; ")}`);
   }
   const ledger = live(inLedger);
-  const lines = merged.lines(gone);
+  // the stale lines are known before the decision (a failing policy names them); "used" only after it
+  const lines = merged.lines(gone, null);
+  /** AT8 (R6): the ids of the records the decision read @type {Set<string>} */
+  const used = new Set();
+  for (const r of inLedger) if (r.kind === "retract" && !gone.has(r.id) && inLedger.some((x) => x.id === r.retracts)) used.add(r.id);
   const atRev = new Set(inLedger.filter((x) => x.rev === rev).map((x) => x.id));
   const retractions = inLedger.filter((r) => r.kind === "retract" && !gone.has(r.id) && atRev.has(String(r.retracts ?? "")));
   /** @type {string[]} */
@@ -553,6 +558,7 @@ export function decide(input) {
     if (o.depth === "policy") {
       // PJ1: a recorded failing judgement is a veto, as a failing result is; it stands until a person retracts it
       const js = at(ledger, "judgement", rev).filter((r) => r.target === o.id);
+      for (const r of js) used.add(r.id);
       const vetoes = js.filter((r) => r.verdict !== "pass");
       const last = js[js.length - 1];
       const terminal = (/** @type {ChainRecord} */ r) => (r.via === "no-terminal" ? " (recorded without a terminal)" : "");
@@ -575,6 +581,7 @@ export function decide(input) {
     if (q) {
       // Q2: the quarantine sets aside the cases seen flaky, not the obligation; any other case that fails still fails
       const flaky = new Set(flakyCases(ledger, o.id));
+      for (const r of ledger) if (r.kind === "flake" && r.target === o.id) used.add(r.id);
       const unproven = q.cases.filter((c) => !flaky.has(c));
       const latest = new Map(/** @type {Array<[string, string]>} */ ([]));
       const here = byTarget.get(o.id) ?? [];
@@ -615,7 +622,7 @@ export function decide(input) {
     if (o.depth === "proven") {
       const p = /** @type {Record<string, unknown> | undefined} */ (j.last.proof);
       // PF5: markers a person waived for this exact file content do not count; a record without per-file findings is read whole
-      const waived = (/** @type {string} */ m, /** @type {unknown} */ sha) => ledger.some((w) => w.kind === "waiver" && w.target === o.id && w.marker === m && w.sha256 === sha);
+      const waived = (/** @type {string} */ m, /** @type {unknown} */ sha) => { const ws = ledger.filter((w) => w.kind === "waiver" && w.target === o.id && w.marker === m && w.sha256 === sha); for (const w of ws) used.add(w.id); return ws.length > 0; };
       const v = j.last.format !== "proof" || !p ? { status: "fail", detail: "a proven obligation needs a proof record, not a test result" } : judgeProof(o, p, config, ENGINES, waived, input.proofFiles);
       put({ ...base, .../** @type {{ status: "pass" | "fail", detail: string }} */ (v) });
       continue;
@@ -690,6 +697,7 @@ export function decide(input) {
   const ffCounts = (/** @type {ChainRecord} */ r) => r.kind === "failfirst" && r.contract_sha256 === hashNow && r.obligation_sha256 === obligationHash(contract, String(r.target ?? "")) && Array.isArray(r.cases) && r.cases.some((c) => casesNow(String(r.target)).has(String(c))) && ((r.how === "observed" && typeof r.output_sha256 === "string") || (r.how === "attested" && typeof r.by === "string" && r.by.trim() !== ""));
   const ffCounted = ledger.filter(ffCounts);
   const failFirstSeen = new Set(ffCounted.map((r) => String(r.target)));
+  for (const r of ffCounted) used.add(r.id);
   /** @type {Map<string, Set<string>>} */
   const attestedFF = new Map();
   for (const r of ffCounted.filter((x) => x.how === "attested")) attestedFF.set(String(r.by), new Set([...(attestedFF.get(String(r.by)) ?? []), String(r.target)]));
@@ -710,6 +718,7 @@ export function decide(input) {
 
   // soft lenses: independent review
   const reviews = at(ledger, "review", rev);
+  for (const r of reviews) used.add(r.id);
   // C14: "Alice" and "alice " are one person: names are compared without case or surrounding space
   const who = (/** @type {string} */ n) => n.trim().replace(/\s+/g, " ").toLowerCase();
   // C14 (V2R-4): so they are one reviewer too: "Bob" and "bob " do not meet min_reviewers 2
@@ -817,12 +826,14 @@ export function decide(input) {
   for (const e of engines) if (ENGINES[e]) notes.push(`Proof engine ${e}: ${ENGINES[e].note}`);
   // AT8, D5: what came from .harness/attested.jsonl is listed in one place (report.attested); the notes say how much,
   // what does not count, and what was made through the test switch
-  if (lines.length) {
-    const n = (/** @type {AttestedLine["status"]} */ st) => lines.filter((l) => l.status === st).length;
-    const quiet = lines.filter((l) => l.via === "no-terminal");
-    const uncommitted = lines.filter((l) => l.committed === false);
-    const copiedLines = lines.filter((l) => l.copied);
-    notes.push(`From .harness/attested.jsonl (records made by a person or a reviewer, committed with the code): ${n("counts")} count here, ${n("stale")} stale, ${n("retracted")} retracted, ${n("not anchored")} not anchored by the lock; each is listed under "Records that travel".${quiet.length ? ` Made without a terminal (for a judgement, retraction, waiver or quarantine: the test switch; outside demos and tests, treat it as not made by a person): ${quiet.map((l) => `${l.kind} ${l.target} by ${l.by}`).join("; ")}.` : ""}${uncommitted.length ? ` NOT COMMITTED yet (they will not reach CI until they are): ${uncommitted.map((l) => `${l.kind} ${l.target}`).join("; ")}.` : ""}${copiedLines.length ? ` Copied from a local ledger by \`harness attest --from-ledger\` (what that ledger said, read by the person who copied them; the ledger is not anchored): ${copiedLines.map((l) => `${l.kind} ${l.target} by ${l.by}`).join("; ")}.` : ""}`);
+  const policyIds = new Set(obligations.filter((o) => o.depth === "policy").map((o) => o.id));
+  const finalLines = merged.lines(gone, used, (r) => r.kind === "judgement" ? (policyIds.has(String(r.target)) ? "a later record decided it" : `${String(r.target)} is not a policy obligation: nothing reads a judgement of it`) : r.kind === "flake" ? `no quarantine of ${String(r.target)} rests on it` : r.kind === "waiver" ? "no proof recorded at this revision has this marker in this exact file content" : r.kind === "failfirst" ? "none of the cases it names ran at this revision, or it is neither observed nor attested" : "nothing read it");
+  if (finalLines.length) {
+    const n = (/** @type {AttestedLine["status"]} */ st) => finalLines.filter((l) => l.status === st).length;
+    const quiet = finalLines.filter((l) => l.via === "no-terminal");
+    const uncommitted = finalLines.filter((l) => l.committed === false);
+    const copiedLines = finalLines.filter((l) => l.copied);
+    notes.push(`From .harness/attested.jsonl (records made by a person or a reviewer, committed with the code): ${n("used")} used here, ${n("unused")} unused, ${n("stale")} stale, ${n("retracted")} retracted, ${n("not anchored")} not anchored by the lock; each is listed under "Records that travel".${quiet.length ? ` Made without a terminal (for a judgement, retraction, waiver or quarantine: the test switch; outside demos and tests, treat it as not made by a person): ${quiet.map((l) => `${l.kind} ${l.target} by ${l.by}`).join("; ")}.` : ""}${uncommitted.length ? ` NOT COMMITTED yet (they will not reach CI until they are): ${uncommitted.map((l) => `${l.kind} ${l.target}`).join("; ")}.` : ""}${copiedLines.length ? ` Copied from a local ledger by \`harness attest --from-ledger\` (what that ledger said, read by the person who copied them; the ledger is not anchored): ${copiedLines.map((l) => `${l.kind} ${l.target} by ${l.by}`).join("; ")}.` : ""}`);
   }
   const candidates = contract.claims.filter((c) => c.status === "candidate").map((c) => c.id);
   if (candidates.length) notes.push(`${candidates.length} candidate claim(s) are not gated and not signed: ${candidates.join(", ")}.`);
@@ -847,7 +858,7 @@ export function decide(input) {
     reuse: { uses: reuseObs.filter((o) => o.uses !== undefined).length, novel: reuseObs.filter((o) => o.novel !== undefined).length, undeclared },
     grid,
     candidates,
-    attested: lines,
+    attested: finalLines,
     notes,
   };
 }

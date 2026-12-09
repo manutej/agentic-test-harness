@@ -41,11 +41,11 @@
       "description": "AT8: every record read from .harness/attested.jsonl (made by a person or a reviewer, committed with the code), counted or not.",
       "items": {
         "type": "object",
-        "required": ["id", "kind", "target", "verdict", "by", "on", "via", "status", "why", "committed"],
+        "required": ["id", "kind", "target", "verdict", "by", "on", "via", "status", "why", "committed", "copied"],
         "properties": {
           "id": { "type": "string" }, "kind": { "enum": ["judgement", "review", "retract", "waiver", "failfirst", "flake"] }, "target": { "type": "string" },
           "verdict": { "type": "string" }, "by": { "type": "string" }, "on": { "type": "string" }, "via": { "type": "string" },
-          "status": { "enum": ["counts", "stale", "retracted"] }, "why": { "type": "string" }, "committed": { "type": ["boolean", "null"] }
+          "status": { "enum": ["used", "unused", "stale", "retracted", "not anchored"], "description": "AT8 (R6): used, the decision read it; unused, current but nothing read it; stale, made for other code or another contract; retracted; not anchored, the lock does not anchor the file as it is (AT12)." }, "why": { "type": "string" }, "committed": { "type": ["boolean", "null"] }, "copied": { "type": "boolean", "description": "Copied from a local ledger by `harness attest --from-ledger` (AT10)." }
         }
       }
     },

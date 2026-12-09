@@ -1603,10 +1603,18 @@ function cmdGate(root, flags) {
     if (a.config.proof?.require_run === false) say("  relaxed: proof.require_run is false in config.json: a typed-in proof exit code counts, and a Lean 4 proof counts without Lean's own check of what it means.");
     const ok = report.obligations.filter((o) => o.status === "pass").length;
     say(`  ${ok} of ${report.obligations.length} obligation(s) pass; ${report.obligations.filter((o) => o.status === "hole" || o.status === "quarantined").length} open; kept ${report.kept.filter((k) => k.status === "pass").length}/${report.kept.length}.`);
-    // AT8: what came from the committed file, in one place
-    // (the console shows 20, what does not count first; GATE.md and gate.json list every one)
-    const shown = [...report.attested.filter((l) => l.status !== "counts"), ...report.attested.filter((l) => l.status === "counts")].slice(0, 20);
-    if (report.attested.length) say(`  from .harness/attested.jsonl (${report.attested.length}):`, ...shown.map((l) => `    ${attestedLine(l)}`), ...(report.attested.length > shown.length ? [`    ... and ${report.attested.length - shown.length} more, each listed in ${relative(root, a.p.gateMd)}`] : []));
+    // AT8 (R6, V2R-7): what came from the committed file. The records the decision rests on come first (up to 20),
+    // then how many did not count and why, then as many of those as fit in 20 lines; GATE.md and gate.json list every one
+    if (report.attested.length) {
+      const usedL = report.attested.filter((l) => l.status === "used");
+      const rest = report.attested.filter((l) => l.status !== "used");
+      const n = (/** @type {string} */ st) => rest.filter((l) => l.status === st).length;
+      const room = Math.max(0, 20 - Math.min(20, usedL.length));
+      say(`  from .harness/attested.jsonl (${report.attested.length}):`, ...usedL.slice(0, 20).map((l) => `    ${attestedLine(l)}`),
+        ...(usedL.length > 20 ? [`    ... and ${usedL.length - 20} more used`] : []),
+        `    ${usedL.length} used; not counted: ${n("stale")} stale, ${n("unused")} unused, ${n("retracted")} retracted, ${n("not anchored")} not anchored${rest.length ? `; each listed in ${relative(root, a.p.gateMd)}` : ""}`,
+        ...rest.slice(0, room).map((l) => `    ${attestedLine(l)}`), ...(rest.length > room ? [`    ... and ${rest.length - room} more not counted`] : []));
+    }
     say(`  Report: ${relative(root, a.p.gateMd)}`);
   }
   return report.exit;
@@ -1614,7 +1622,7 @@ function cmdGate(root, flags) {
 
 /** AT8: one record of .harness/attested.jsonl as the console shows it. @param {import("./lib/gate.mjs").AttestedLine} l */
 function attestedLine(l) {
-  return `${l.status === "counts" ? "counts " : l.status === "stale" ? "STALE  " : "retracted"} ${l.kind} ${l.target} ${l.verdict} by ${l.by} on ${l.on}${l.copied ? " (copied from a ledger)" : ""}${l.via === "no-terminal" ? (["review", "failfirst"].includes(l.kind) ? " (made without a terminal)" : " (no terminal: test switch)") : ""}${l.committed === false ? " NOT COMMITTED" : ""}  ${l.id}${l.why ? `: ${l.why}` : ""}`;
+  return `${{ used: "used     ", unused: "UNUSED   ", stale: "STALE    ", retracted: "RETRACTED", "not anchored": "NOT ANCHORED" }[l.status] ?? l.status} ${l.kind} ${l.target} ${l.verdict} by ${l.by} on ${l.on}${l.copied ? " (copied from a ledger)" : ""}${l.via === "no-terminal" ? (["review", "failfirst"].includes(l.kind) ? " (made without a terminal)" : " (no terminal: test switch)") : ""}${l.committed === false ? " NOT COMMITTED" : ""}  ${l.id}${l.why ? `: ${l.why}` : ""}`;
 }
 
 /**

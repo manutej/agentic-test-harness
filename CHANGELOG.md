@@ -79,7 +79,9 @@ Each line names the law (`docs/ONTOLOGY.md`) and the finding. Read it before the
     <who>, not observed"), and only while a case that failed is among the target's cases now: fail-first records
     written by an earlier build, and older ledger ones, no longer count; show the check failing again. Flake evidence
     is bound to its contract version: after a re-sign, a person lifts and adds the quarantine again.
-    `attest --from-ledger` lists each record and asks for `copy`. Reviewers are counted by normalised name. Re-running
+    `attest --from-ledger` lists each record and asks for `copy`. Reviewers are counted by normalised name.
+    **format** `gate.json` `attested[].status` is one of used, unused, stale, retracted, not anchored (was counts,
+    stale, retracted), and each line gains `copied`; the records the decision rests on are listed first. Re-running
     `install.mjs` changes files under `.github/`, which are part of the code: judgements and reviews made before it
     are stale, so they are made again after the upgrade.
 

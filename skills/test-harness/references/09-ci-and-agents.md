@@ -149,7 +149,9 @@ What the gate does with the file:
    a person does next.
 5. Every gate report lists each record it took from the file, in one place ("Records that travel" in `GATE.md`,
    `attested` in `gate.json`, and on the console): its kind, target, verdict, who made it, on which day, whether at a
-   terminal or through the test switch, whether it is in the last commit, and whether it counts.
+   terminal or through the test switch, whether it was copied from a ledger, whether it is in the last commit, and
+   its status: **used** (the decision read it), **unused** (current, but nothing read it), **stale**, **retracted**
+   or **not anchored**. The records the decision rests on come first; the others are counted after them.
 
 **Trust.** The file is exactly as trustworthy as the lock and the signature, and no more. A record in it is a
 statement, not a proof of identity: anyone who can edit `.harness/` can write one by hand, with a correct id, and

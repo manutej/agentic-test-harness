@@ -227,8 +227,8 @@ test("AT4, AT7, AT8: desk to CI with real Git: the judgement and the quarantine 
   assert.equal(ok.steps.gate.code, 0, ok.steps.gate.out);
   assert.equal(ob(ok.report, "C2.p").status, "pass");
   assert.equal(ob(ok.report, "C1.f").status, "quarantined");
-  assert.deepEqual(ok.report.attested.map((/** @type {any} */ l) => [l.kind, l.target, l.status, l.via, l.committed]), [["flake", "C1.f", "counts", "no-terminal", true], ["judgement", "C2.p", "counts", "no-terminal", true]]);
-  assert.match(ok.steps.gate.out, /from \.harness\/attested\.jsonl \(2\):\n\s+counts  flake C1\.f flaky: t › \[C1\.f\] timing case by dev on \S+ \(no terminal: test switch\)/);
+  assert.deepEqual(ok.report.attested.map((/** @type {any} */ l) => [l.kind, l.target, l.status, l.via, l.committed]), [["flake", "C1.f", "used", "no-terminal", true], ["judgement", "C2.p", "used", "no-terminal", true]]);
+  assert.match(ok.steps.gate.out, /from \.harness\/attested\.jsonl \(2\):\n\s+used {6}flake C1\.f flaky: t › \[C1\.f\] timing case by dev on \S+ \(no terminal: test switch\)/);
   assert.match(readFileSync(join(clone, ".harness", "GATE.md"), "utf8"), /## Records that travel \(from \.harness\/attested\.jsonl\)/);
   assert.ok(ok.report.notes.some((/** @type {string} */ n) => /Made without a terminal .*judgement C2\.p by Dana/.test(n)), "D5: the test switch is said in every report");
   // 3. one line of code changes in CI: a fresh job, so a fresh ledger
@@ -240,7 +240,7 @@ test("AT4, AT7, AT8: desk to CI with real Git: the judgement and the quarantine 
   assert.match(ob(moved.report, "C2.p").detail, /1 judgement\(s\) in \.harness\/attested\.jsonl do not count here: by Dana on .*made for other code .*src\//);
   assert.equal(moved.report.attested.find((/** @type {any} */ l) => l.kind === "judgement").status, "stale");
   assert.equal(ob(moved.report, "C1.f").status, "quarantined", "flake evidence counts from any revision (Q2)");
-  assert.match(moved.steps.gate.out, /STALE {3}judgement C2\.p pass by Dana/);
+  assert.match(moved.steps.gate.out, /1 used; not counted: 1 stale, 0 unused, 0 retracted, 0 not anchored[^\n]*\n {4}STALE {5}judgement C2\.p pass by Dana/);
   // 4. the committed file edited by hand in CI: a verdict changed
   git(clone, ["checkout", "--", "src/booking.py"]);
   rmSync(join(clone, ".harness", "ledger.jsonl"));
@@ -836,4 +836,37 @@ test("AT10 (R5) at a pseudo-terminal: attest --from-ledger asks, and copies noth
   writeFileSync(ledgerFile, readFileSync(ledgerFile, "utf8").replace('"verdict":"pass"', '"verdict":"fail"'));
   const bad = cli(root, ["attest", "--from-ledger", "--as-of", TODAY], { ...DESK, ...SIGN });
   assert.equal(bad.code, 3);
+});
+
+test("AT8 (V2R-9, R6): a record is \"used\" only when the decision read it; a judgement of a non-policy obligation, a flake record with no quarantine and a waiver for other content are \"unused\"", () => {
+  const c = policyContract();
+  const j = attFor(c, { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana" });
+  const off = attFor(c, { kind: "judgement", rev: REV, target: "C1.a", verdict: "pass", by: "Dana" });
+  const runs = [result("C1.a", "pass"), result("C1.a", "fail")].map((b, i) => { const x = { ...b, author: `r${i}`, prev: "" }; return { ...x, id: idOf(x) }; });
+  const flake = attFor(c, { kind: "flake", target: "C1.a", cases: [""], runs, by: "ana", reason: "timing", obligation_sha256: obligationHash(c, "C1.a") });
+  const r = decide(gateInput({ contract: c, attested: [j, off, flake] }));
+  const st = Object.fromEntries(r.attested.map((l) => [l.id, l.status]));
+  assert.equal(st[j.id.slice(0, 12)], "used");
+  assert.equal(st[off.id.slice(0, 12)], "unused");
+  assert.equal(st[flake.id.slice(0, 12)], "unused");
+  assert.match(String(r.attested.find((l) => l.id === off.id.slice(0, 12))?.why), /not a policy obligation/);
+  assert.ok(r.notes.some((n) => /1 used here, 2 unused, 0 stale, 0 retracted, 0 not anchored/.test(n)), r.notes.join("\n"));
+});
+
+test("AT8 (V2R-7, R6) CLI: with 21 stale records, the console still shows the records the decision rests on first, then counts the rest", () => {
+  const root = desk({ quarantine: false });
+  const file = join(root, ".harness", "attested.jsonl");
+  const j = JSON.parse(readFileSync(file, "utf8").trim());
+  const lines = [readFileSync(file, "utf8").trim()];
+  for (let i = 0; i < 21; i++) { const b = { ...j, rev: `${String(i).padStart(2, "0")}${"e".repeat(38)}`, by: `Old ${i}` }; delete b.id; lines.push(canon({ ...b, id: attestedId(b) })); }
+  writeFileSync(file, lines.join("\n") + "\n");
+  assert.equal(cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", report(GREEN)], DESK).code, 0);
+  const g = cli(root, ["gate", "--as-of", TODAY], DESK);
+  assert.equal(g.code, 2, "C1.f is flaky and not quarantined in this desk; the point here is the listing");
+  const block = g.out.slice(g.out.indexOf("from .harness/attested.jsonl"));
+  assert.match(block, /from \.harness\/attested\.jsonl \(22\):\n {4}used {6}judgement C2\.p pass by Dana/);
+  assert.match(block, /1 used; not counted: 21 stale, 0 unused, 0 retracted, 0 not anchored/);
+  const md = readFileSync(join(root, ".harness", "GATE.md"), "utf8");
+  assert.ok(md.indexOf("### Records the decision rests on") < md.indexOf("### Records that did not count"), "GATE.md: used first");
 });

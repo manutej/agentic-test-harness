@@ -105,8 +105,20 @@ export function renderGate(r) {
   // AT8: every record taken from .harness/attested.jsonl, in one place: what, about what, by whom, when, how, and whether it is committed
   const att = r.attested ?? [];
   if (att.length) {
-    L.push("", "## Records that travel (from .harness/attested.jsonl)", "", "Made by a person or a reviewer and committed with the code, so CI's gate reads them too. Stale records do not count here.", "", "| status | kind | target | what | by | on | made | committed | id |", "|---|---|---|---|---|---|---|---|---|");
-    for (const l of att) L.push(`| ${l.status === "counts" ? "counts" : `**${l.status.toUpperCase()}**`}${l.why ? `: ${cell(l.why)}` : ""} | ${cell(l.kind)} | ${cell(l.target)} | ${cell(l.verdict)} | ${cell(l.by)} | ${cell(l.on)} | ${l.copied ? "**copied from a ledger** " : ""}${l.via === "terminal" ? "at a terminal" : "**without a terminal**"} | ${l.committed === null ? "(not in Git)" : l.committed ? "yes" : "**no**"} | \`${cell(l.id)}\` |`);
+    // AT8 (R6): the records the decision rests on first; those that did not count after, counted, never in their place
+    const usedL = att.filter((l) => l.status === "used");
+    const rest = att.filter((l) => l.status !== "used");
+    const n = (/** @type {string} */ st) => rest.filter((l) => l.status === st).length;
+    const head = ["| status | kind | target | what | by | on | made | committed | id |", "|---|---|---|---|---|---|---|---|---|"];
+    L.push("", "## Records that travel (from .harness/attested.jsonl)", "", "Made by a person or a reviewer and committed with the code, so CI's gate reads them too. Used: the decision read it. Unused: current, but nothing read it. Stale: made for other code or another contract. Not anchored: the lock does not anchor the file as it is.", "", "### Records the decision rests on", "");
+    if (usedL.length) L.push(...head); else L.push("None.");
+    /** @param {import("./gate.mjs").AttestedLine} l */
+    const row = (l) => L.push(`| ${l.status === "used" ? "used" : `**${l.status.toUpperCase()}**`}${l.why ? `: ${cell(l.why)}` : ""} | ${cell(l.kind)} | ${cell(l.target)} | ${cell(l.verdict)} | ${cell(l.by)} | ${cell(l.on)} | ${l.copied ? "**copied from a ledger** " : ""}${l.via === "terminal" ? "at a terminal" : "**without a terminal**"} | ${l.committed === null ? "(not in Git)" : l.committed ? "yes" : "**no**"} | \`${cell(l.id)}\` |`);
+    for (const l of usedL) row(l);
+    if (rest.length) {
+      L.push("", "### Records that did not count", "", `${n("stale")} stale, ${n("unused")} unused, ${n("retracted")} retracted, ${n("not anchored")} not anchored.`, "", ...head);
+      for (const l of rest) row(l);
+    }
   }
   L.push("", "## What this gate did not establish", "");
   r.notes.forEach((x, i) => L.push(`${i + 1}. ${cell(x)}`));
