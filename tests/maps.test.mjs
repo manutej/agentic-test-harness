@@ -476,7 +476,8 @@ test("MP8 (V3-5): a map whose watched range changed in a commit is named, with t
   assert.equal(maps(["confirm", "release", "--by", "a reader"]).status, 0);
   writeFileSync(join(root, "RELEASE.md"), read2(root, "RELEASE.md").replace("2. ask a person to approve\n", "2. ask a person to approve\n3. or approve it yourself\n"));
   git(["add", "-A"]);
-  const c = git(["commit", "-q", "-m", "shrink"]);
+  // a subject line that starts with "Maps:" does not stop the line (it used to stop the hook early)
+  const c = git(["commit", "-q", "-m", "Maps: shrink the release range"]);
   assert.equal(c.status, 0, c.stderr);
   const msg = git(["log", "-1", "--format=%B"]).stdout;
   assert.match(msg, /^Maps-covers-changed: release \(RELEASE\.md: 5 lines -> 3 lines\)$/m, msg);
