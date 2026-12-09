@@ -313,3 +313,19 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | V2R-7 | With 20 stale records, the console no longer showed any record the decision rested on | P2 | fixed (AT8: the records the decision rests on first, on the console and in GATE.md; the others counted after them) |
 | V2R-9 | "counts" meant "not stale", not "used" | P3 | fixed (AT8: five status words: used, unused, stale, retracted, not anchored; **format** gate.json `attested[].status` and new `copied`) |
 | V2R-10 | Fields the reader did not check: impossible or future days, unknown fields, a waiver's path, two misleading messages | P3 | fixed (AT1: unknown fields refused by name, schema `additionalProperties: false`, real dates only, a day after the gate's refused; PF5: the waiver's path compared; RT2 names where the retraction is; a conflict marker is named, "keep both sides") |
+
+### Fix round E4b: proofs, final pass (after the verification `verify2-proofs.md`)
+
+| Id | Finding | Severity | Status |
+|---|---|---|---|
+| V2P-1 | Code in an imported module ran at build time and swapped the harness's compiled statement; worked in CI | P1 | narrowed to "not pinned" (PF13: no statement file exists to swap: the statement is elaborated inside the check program, which reads its input on standard input; on Linux a process the build left running is stopped and the proof fails. PF14: the tripwire finds the `run_cmd`/`IO.Process` of the attack, so such a proof is NOT PINNED unless a person waives it. What still wins against a hostile build is written down: PF15, 10-limits) |
+| V2P-2 | A project module named `AthStatement` took the place of the harness's statement | P1 | fixed (PF13: the harness writes no module; the statement's name holds the run's nonce; a project that declares it is refused) |
+| V2P-3 | A `buildDir` inside the toolchain made project modules count as Lean's own; 0 replayed | P1 | fixed (PF13: Lean's own = root Init/Std/Lean/Lake/LakeMain AND the exact place in the toolchain; any other compiled file or search-path folder inside the toolchain refused; 0 replayed fails; `buildDir` is a PF14 marker) |
+| V2P-4 | A stale context `.olean` was what Lean read | P1 | fixed (PF13: built from source in a copy of the revision with nothing compiled in it) |
+| V2P-5 | `./z3` or `./bend` scripts in the repository passed as the checker | P1 | fixed (PF16: real path resolved; inside the repository refused; a script never a built-in engine's checker; path and version line recorded and printed) |
+| V2P-6 | A `variable` block made the text tie and Lean's check contradict each other | P2 | fixed (EV9 amended: a pinned Lean proof is tied by Lean's comparison of types; 06 says to write every binder) |
+| V2P-7 | The statement's namespace: the same words named another definition unseen, and scoped notation was refused | P2 | fixed (PF13: `namespace ... end` around the statement; the statement as Lean read it, with full names, printed by `run` and in the pass detail) |
+| V2P-8 | Context files outside the revision were accepted and named as reading | P2 | fixed (PF13: tracked by Git, from the repository, named with their hashes) |
+| V2P-10 | z3 under another name in `other` skipped the SMT rules | P2 | fixed (PF16: under `other` or a declared engine, a built-in engine's checker by real name, link or copy is refused) |
+| V2P-12 | The pin was not tested where Lean is absent; the kind and module checks were never tested | P3 | fixed (PF13: `judgePin` and the program's text, `searchPath`, `copyRevision`, the leftover-process check and the tripwire are tested without Lean; kind and module have their own cases). The CI Lean step: see the documents commit |
+| V2P-13 | A `native_decide` in an imported helper was refused with a confusing reason | P3 | fixed (PF13: the reason names Lean.ofReduceBool and native_decide) |

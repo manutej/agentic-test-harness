@@ -16,6 +16,7 @@
 import { checkSignature, contractHash, needsEvidence, obligationsOf, statementHash } from "./contract.mjs";
 import { mutationScore, scanListHash } from "./ledger.mjs";
 import { LEAN_STANDARD_AXIOMS } from "./proof.mjs";
+import { PIN_VERSION } from "./leanpin.mjs";
 import { DEPTHS, EXIT, SCOPES, checkerOf, enginesOf } from "./taxonomy.mjs";
 import { obligationHash, orderAttested } from "./attest.mjs";
 
@@ -111,9 +112,16 @@ export function judgeProof(o, p, config, ENGINES, waived, files) {
   const forbidden = !Array.isArray(p.forbidden) ? null : (perFile ? [...new Set(perFile.flatMap((f) => f.found.filter((m) => !waived(m, f.sha256, f.path))))].sort() : /** @type {string[]} */ (p.forbidden)).filter((m) => !moot.has(m));
   const waivedCount = perFile ? perFile.reduce((n, f) => n + f.found.filter((m) => waived(m, f.sha256, f.path) && !moot.has(m)).length, 0) : 0;
   const mootFound = perFile ? [...new Set(perFile.flatMap((f) => f.found.filter((m) => moot.has(m))))].sort() : [];
+  // PF14: code that runs at build time, found by the tripwire; a person may waive a marker for one file's exact content
+  const trip = pin !== null && Array.isArray(pin.tripwire) ? /** @type {Array<{ path: unknown, sha256: unknown, marker: unknown, line: unknown }>} */ (pin.tripwire) : [];
+  const tripOpen = trip.filter((t) => !waived(String(t.marker), t.sha256, t.path));
+  const tripWaived = trip.length - tripOpen.length;
+  // PF8, PF13, PF14 (V2P-6): Lean's own check, made by this version of the harness, with no build-time code left open
+  const leanPinned = engine === "lean4" && pin !== null && pin.ok === true && pin.v === PIN_VERSION && tripOpen.length === 0;
   if (p.statement_sha256 !== (o.proof ? statementHash(o.proof.statement) : "")) return fail("the proof is about a different statement than the one in the contract");
   if (o.proof && engine !== o.proof.engine) return fail(`proved with ${engine}, but the contract names ${o.proof.engine}`);
-  if (p.statement_found !== true) return fail(`the proof files do not declare the contract's statement: nothing ties this checker run to the claim${typeof p.statement_why === "string" ? ` (${p.statement_why})` : ""}`);
+  // V2P-6: once Lean has compared the theorem's type with the statement, the text tie is not needed (a variable block)
+  if (p.statement_found !== true && !leanPinned) return fail(`the proof files do not declare the contract's statement: nothing ties this checker run to the claim${typeof p.statement_why === "string" ? ` (${p.statement_why})` : ""}`);
   if (forbidden === null) return fail("the proof source was not scanned for unproven assumptions");
   if (forbidden.length > 0) return fail(`the proof rests on ${forbidden.join(", ")}: that is a hole, not a proof. If a marker is a false alarm, a person can waive it (record --format waiver); the waiver is written to .harness/attested.jsonl, which goes into Git with the code, so CI's gate reads it too (references/09-ci-and-agents.md, Records that travel)`);
   if (p.scan_list_sha256 !== scanListHash(engine, config.proof?.forbid?.[engine] ?? [], ENGINES)) return fail("scanned with another marker list than the one in force now (the built-in list or proof.forbid in config.json changed since): run the checker and record again");
@@ -122,6 +130,8 @@ export function judgeProof(o, p, config, ENGINES, waived, files) {
   const changed = changedProofFile(p, files);
   if (changed) return fail(`the proof file ${changed} changed or is gone since it was scanned: run the checker and record again`);
   if (p.via === "run" && ranWhat(p) === null) return fail("the record does not say which command ran: run the checker with harness run --engine and record again");
+  // PF16 (V2P-5): the program that ran, resolved to its real path, is in the record
+  if (p.via === "run" && (typeof p.checker_path !== "string" || p.checker_path === "")) return fail("the record does not say which program ran (its real path and version): run the checker with harness run --engine again");
   if (p.via === "run" && def && checkerOf(def.checkers, ranWhat(p) ?? []) === "") return fail(`the command that ran (${(ranWhat(p) ?? []).join(" ")}) is not a checker of ${engine} under the settings in force (${def.checkers.join(", ") || "none named"})`);
   // PF8 (VP-4): an exit code someone typed in is not a checker run
   if (requireRun && p.via !== "run") return fail("the checker's exit code was typed in (record --format proof). proof.require_run is true (the default): a proof counts only when harness run --engine ran the checker. Run it that way, or a person sets proof.require_run to false in config.json, which every report then prints");
@@ -132,14 +142,17 @@ export function judgeProof(o, p, config, ENGINES, waived, files) {
     const accepted = Array.isArray(o.proof?.axioms) ? o.proof.axioms : [];
     if (pin === null && requireRun) return fail("Lean was not asked what the theorem means (this record has no PF8 check: an older harness, or a record made without one): run harness run --engine lean4 again");
     if (pin !== null) {
+      if (pin.v !== PIN_VERSION) return fail("Lean's check in this record was made by an older harness, without the checks of PF13 and PF14 (a copy built from source, the toolchain decided from its own files, the build-time tripwire): run harness run --engine lean4 again");
       if (pin.ok !== true) return fail(`Lean's own check refused it: ${String(pin.why ?? "no reason recorded")}${pin.statement_type ? `. The contract's statement is ${String(pin.statement_type)}; the theorem Lean checked is ${String(pin.theorem_type)}` : ""}`);
       if (pin.theorem !== o.proof?.theorem || pin.module !== o.proof?.module || JSON.stringify(pin.context) !== JSON.stringify(o.proof?.context)) return fail(`Lean was asked about ${String(pin.theorem)} in ${String(pin.module)} read with [${(Array.isArray(pin.context) ? pin.context : []).join(", ")}]; the contract now names ${o.proof?.theorem} in ${o.proof?.module} read with [${(o.proof?.context ?? []).join(", ")}]: run the checker again`);
       const ctxChanged = changedProofFile({ files: pin.context_files }, files);
       if (ctxChanged) return fail(`the context file ${ctxChanged} changed or is gone since Lean read it: run the checker again`);
+      const buildChanged = changedProofFile({ files: pin.build_files }, files);
+      if (buildChanged) return fail(`${buildChanged}, a file Lean read for this proof, changed or is gone since: run the checker again`);
       axiomsSeen = Array.isArray(pin.axioms) ? pin.axioms.map(String) : [];
       const extra = axiomsSeen.filter((a) => !LEAN_STANDARD_AXIOMS.includes(a) && !(accepted.includes(a) && a !== "sorryAx"));
       if (extra.length) return fail(`Lean says the theorem rests on ${extra.join(", ")}: that is a hole, not a proof (a person may accept a named axiom by listing it under proof.axioms in the contract and signing again)`);
-      leanPart = `, Lean checked the meaning (${o.proof?.theorem} in ${o.proof?.module}, read with ${(o.proof?.context ?? []).length ? (o.proof?.context ?? []).join(", ") : "Lean's own library only"}; ${Number(pin.replayed ?? 0)} constant(s) checked again by the kernel), axioms ${axiomsSeen.join(", ") || "none"}${axiomsSeen.some((a) => accepted.includes(a)) ? ` (accepted by the signed contract: ${axiomsSeen.filter((a) => accepted.includes(a)).join(", ")})` : ""}${mootFound.length ? `; text markers made moot by that check: ${mootFound.join(", ")}` : ""}`;
+      leanPart = `, Lean checked the meaning (${o.proof?.theorem} in ${o.proof?.module}, read with ${(o.proof?.context ?? []).length ? (o.proof?.context ?? []).join(", ") : "Lean's own library only"}; ${Number(pin.replayed ?? 0)} constant(s) checked again by the kernel), axioms ${axiomsSeen.join(", ") || "none"}${axiomsSeen.some((a) => accepted.includes(a)) ? ` (accepted by the signed contract: ${axiomsSeen.filter((a) => accepted.includes(a)).join(", ")})` : ""}${typeof pin.statement_shown === "string" ? `; the statement as Lean read it: ${pin.statement_shown}` : ""}${mootFound.length ? `; text markers made moot by that check: ${mootFound.join(", ")}` : ""}${tripWaived ? `; build-time code WAIVED by a person: ${trip.filter((t) => !tripOpen.includes(t)).map((t) => `${String(t.marker).replace(/^build:/, "")} in ${String(t.path)}`).join(", ")}` : ""}`;
     } else {
       const ax = axiomsOf(p);
       if (ax.count > 1) return fail(`the output holds Lean's axioms line for the theorem ${ax.count} times: the proof can print such a line itself, so nobody can tell which one Lean printed`);
@@ -148,11 +161,14 @@ export function judgeProof(o, p, config, ENGINES, waived, files) {
     }
   }
   // PF10 (D4): a proof whose meaning no checker was asked about is accepted by its checker, not pinned
-  const pinnedNow = engine === "lean4" && pin !== null && pin.ok === true;
-  const read = Array.isArray(p.files) ? /** @type {Array<{ path?: unknown }>} */ (p.files).map((f) => String(f.path ?? "")).join(", ") : "";
-  if (!pinnedNow && config.proof?.unpinned === "refuse") return fail(`accepted by the checker, but not pinned: nothing asked the checker what the proof means, and proof.unpinned is "refuse"`);
-  const unpinned = pinnedNow ? "" : `, accepted by the checker, NOT PINNED: it rests on a person reading ${read || "the proof file"}`;
-  return { status: "pass", detail: `${p.via === "run" ? `checker run by the harness (\`${(ranWhat(p) ?? []).join(" ")}\`)` : "checker exit code TYPED IN"}, exit 0, statement present, ${Number(p.scanned ?? 0) > 0 ? "scan clean" : "NO assumption scan exists for this engine"}${leanPart}${unpinned}${waivedCount ? `, ${waivedCount} marker(s) WAIVED by a person (see the notes)` : ""} (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` };
+  const pinnedNow = leanPinned;
+  const read = [...new Set([...(Array.isArray(p.files) ? /** @type {Array<{ path?: unknown }>} */ (p.files) : []), ...(pin !== null && Array.isArray(pin.build_files) ? /** @type {Array<{ path?: unknown }>} */ (pin.build_files) : [])].map((f) => String(f.path ?? "")))].join(", ");
+  const tripText = tripOpen.map((t) => `${String(t.marker).replace(/^build:/, "")} in ${String(t.path)}:${String(t.line)}`).join(", ");
+  if (!pinnedNow && config.proof?.unpinned === "refuse") return fail(tripOpen.length ? `Lean's check does not count: code that runs at build time was found (${tripText}) and no person waived it, and proof.unpinned is "refuse"` : `accepted by the checker, but not pinned: nothing asked the checker what the proof means, and proof.unpinned is "refuse"`);
+  const unpinned = pinnedNow ? "" : `, accepted by the checker, NOT PINNED${tripOpen.length ? ` (code that runs at build time was found: ${tripText}; it ran before and while Lean was asked and can change what Lean reads, so Lean's answer does not count)` : ""}: it rests on a person reading ${read || "the proof file"}`;
+  // PF16 (V2P-5, V2P-10): which program ran, by its real path, and the version line it printed
+  const prog = p.via === "run" ? `; program ${String(p.checker_path)}${typeof p.checker_version === "string" && p.checker_version !== "" ? `, "${p.checker_version}"` : ", which printed no version"}` : "";
+  return { status: "pass", detail: `${p.via === "run" ? `checker run by the harness (\`${(ranWhat(p) ?? []).join(" ")}\`${prog})` : "checker exit code TYPED IN"}, exit 0, ${p.statement_found === true ? "statement present" : "statement tied by Lean's own check (the file declares it in other words, e.g. with a variable block)"}, ${Number(p.scanned ?? 0) > 0 ? "scan clean" : "NO assumption scan exists for this engine"}${leanPart}${unpinned}${waivedCount ? `, ${waivedCount} marker(s) WAIVED by a person (see the notes)` : ""} (${o.proof?.engine}, about the ${o.proof?.subject}${o.proof?.bounds ? `, bounds: ${o.proof.bounds}` : ""})` };
 }
 
 /**
@@ -815,16 +831,21 @@ export function decide(input) {
   // PF10 (D4): every proof no checker was asked about is named, in every report, with what a person must read
   for (const o of obligations.filter((x) => x.depth === "proven" && x.proof)) {
     const rec = /** @type {import("./types.mjs").ProofView | undefined} */ (results.filter((r) => r.target === o.id && r.format === "proof").pop()?.proof);
-    if (o.proof?.engine === "lean4" && (config.proof?.require_run !== false || rec?.pin?.ok === true)) continue;
-    const files = Array.isArray(rec?.files) ? rec.files.map((f) => String(f.path)).join(", ") : "";
-    notes.push(`${o.id} (${o.proof?.engine}): NOT PINNED. Its checker is not asked what the proof means, so a pass is "accepted by the checker" and rests on a person reading ${files ? `the proof file(s) ${files}` : "the proof files"} in full${o.proof?.engine === "lean4" ? " (proof.require_run is false)" : ""}.${config.proof?.unpinned === "refuse" ? " proof.unpinned is \"refuse\": the gate fails it." : ""}`);
+    // PF14: build-time code no person waived makes a Lean 4 proof not pinned, said with the files it was found in
+    const tripOpen = (Array.isArray(rec?.pin?.tripwire) ? rec.pin.tripwire : []).filter((t) => !ledger.some((w) => w.kind === "waiver" && w.target === o.id && w.marker === t.marker && w.sha256 === t.sha256 && w.path === t.path));
+    if (o.proof?.engine === "lean4" && (config.proof?.require_run !== false || rec?.pin?.ok === true) && tripOpen.length === 0) continue;
+    const files = [...new Set([...(Array.isArray(rec?.files) ? rec.files : []), ...(Array.isArray(rec?.pin?.build_files) ? rec.pin.build_files : [])].map((f) => String(f.path)))].join(", ");
+    notes.push(tripOpen.length && rec?.pin?.ok === true ? `${o.id} (lean4): NOT PINNED. Code that runs while the project is built was found and no person waived it: ${tripOpen.map((t) => `${String(t.marker).replace(/^build:/, "")} in ${String(t.path)}:${String(t.line)}`).join(", ")}. That code ran before and while Lean was asked, and can change what Lean reads, so Lean's answer does not count; a pass rests on a person reading ${files} in full. A person who has read a file can waive a marker for its exact content (record --format waiver --marker build:...).${config.proof?.unpinned === "refuse" ? " proof.unpinned is \"refuse\": the gate fails it." : ""}` : `${o.id} (${o.proof?.engine}): NOT PINNED. Its checker is not asked what the proof means, so a pass is "accepted by the checker" and rests on a person reading ${files ? `the proof file(s) ${files}` : "the proof files"} in full${o.proof?.engine === "lean4" ? " (proof.require_run is false)" : ""}.${config.proof?.unpinned === "refuse" ? " proof.unpinned is \"refuse\": the gate fails it." : ""}`);
   }
   // PF8: what a Lean 4 statement means rests on its context modules; and every axiom a person accepted, in every report
   for (const o of obligations.filter((x) => x.depth === "proven" && x.proof?.engine === "lean4")) {
     const ctx = o.proof?.context ?? [];
     const rec = /** @type {import("./types.mjs").ProofView | undefined} */ (results.filter((r) => r.target === o.id && r.format === "proof").pop()?.proof);
-    const files = Array.isArray(rec?.pin?.context_files) ? rec.pin.context_files.map((f) => String(f.path)) : [];
+    const files = Array.isArray(rec?.pin?.context_files) ? rec.pin.context_files.map((f) => `${String(f.path)} (${String(f.sha256).slice(0, 12)})`) : [];
     notes.push(`${o.id} (lean4): the statement means what ${ctx.length ? `its context modules (${ctx.join(", ")}${files.length ? `; files a person must read in full: ${files.join(", ")}` : ""})` : "Lean's own library"} say${ctx.length ? "" : "s"}. Lean checks that the theorem has exactly that meaning; it cannot check that the words mean what the claim needs.`);
+    // PF15: what the pin does not cover: code that runs while the project is built; the files where it could be
+    const built = Array.isArray(rec?.pin?.build_files) ? rec.pin.build_files.map((f) => String(f.path)) : [];
+    if (built.length) notes.push(`${o.id} (lean4): building the project runs its code before Lean is asked. The pin holds against a careless or corner-cutting author, not against a project that attacks the check while it is built. A person reads the lakefile and the project's modules Lean loaded for this proof: ${built.join(", ")}${Array.isArray(rec?.pin?.packages) && rec.pin.packages.length ? `; and ${rec.pin.packages.length} module(s) from dependency packages pinned by the lakefile and lake-manifest.json` : ""} (references/10-limits.md, About proofs).`);
     if (Array.isArray(o.proof?.axioms) && o.proof.axioms.length) notes.push(`${o.id} (lean4): axioms ACCEPTED by the signed contract, beyond the standard three: ${o.proof.axioms.join(", ")}.`);
   }
   const engines = [...new Set(obligations.filter((o) => o.depth === "proven" && o.proof).map((o) => String(o.proof?.engine)))];

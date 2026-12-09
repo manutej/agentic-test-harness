@@ -4,13 +4,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { commandReads, outputProves } from "../skills/test-harness/scripts/harness.mjs";
 import { PREFIX, leanAxioms, tieStatement } from "../skills/test-harness/scripts/lib/proof.mjs";
 import { ENGINES, checkerOf, reservedBy } from "../skills/test-harness/scripts/lib/taxonomy.mjs";
 import { scanListHash, scanProof, statementInSources } from "../skills/test-harness/scripts/lib/ledger.mjs";
-import { HERE, REV, baseContract, cli, gateInput, greenLedger, lenient, signed, tmp, writeContract } from "./helpers.mjs";
+import { HERE, REV, baseContract, cli, gateInput, greenLedger, lenient, signed, standIn, tmp, writeContract } from "./helpers.mjs";
 import { decide } from "../skills/test-harness/scripts/lib/gate.mjs";
 import { statementHash, validateContract } from "../skills/test-harness/scripts/lib/contract.mjs";
 
@@ -96,14 +96,12 @@ function gateOn(root) {
 }
 const CLEAN = "theorem add_zero' (n : Nat) : n + 0 = n := by simp\n";
 /**
- * PF9: a stand-in for a real checker, named like it (run accepts only an engine's own checker programs, compared by
- * file name). It runs the given JavaScript with Node. Not a checker: tests of the real ones find them on PATH.
- * @param {string} root @param {string} name @param {string} js
+ * PF9, PF16: a stand-in for a real checker, named like it, outside the repository and not a script (helpers.mjs,
+ * standIn). It runs the given JavaScript with Node. Not a checker: tests of the real ones find them on PATH.
+ * @param {string} name @param {string} js
  */
-function fakeChecker(root, name, js) {
-  const f = putFile(root, `bin/${name}`, `#!${process.execPath}\n${js}\n`);
-  chmodSync(f, 0o755);
-  return f;
+function fakeChecker(name, js) {
+  return standIn(name, js);
 }
 
 test("PF2: a proof file outside the repository or ignored by Git is refused; one edited after recording fails the gate", () => {
@@ -129,12 +127,13 @@ test("PF2: run --engine records a proof only when the command reads each proof f
   const root = proofProject();
   const f = putFile(root, "Proofs/A.lean", CLEAN);
   const other = putFile(root, "Proofs/B.lean", "theorem b : True := trivial\n");
-  const lean = fakeChecker(root, "lean", "process.exit(0)");
-  const no = cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", lean, other]);
+  const L = fakeChecker("lean", "process.exit(0)");
+  const lean = L.path;
+  const no = cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", lean, other], L.env);
   assert.equal(no.code, 3, "the command reads another file");
   assert.match(no.err, /does not read/);
   assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", "sh", "-c", "exit 0"]).code, 3, "sh -c names nothing");
-  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", lean, "Proofs/A.lean"]).code, 0);
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", lean, "Proofs/A.lean"], L.env).code, 0);
   const ran = gateOn(root);
   assert.equal(ran.status, "pass");
   assert.match(ran.detail, /checker run by the harness/);
@@ -144,8 +143,8 @@ test("PF2: run --engine records a proof only when the command reads each proof f
   assert.match(typed.detail, /TYPED IN/);
   assert.match(typed.notes, /Proof exit code typed in, not observed: C1\.p/);
   // a failing checker run is a failing record, not a refusal
-  const failing = fakeChecker(tmp(), "lean", "process.exit(1)");
-  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", failing, "Proofs/A.lean"]).code, 0);
+  const failing = fakeChecker("lean", "process.exit(1)");
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", failing.path, "Proofs/A.lean"], failing.env).code, 0);
   assert.equal(gateOn(root).status, "fail");
 });
 
@@ -215,7 +214,7 @@ test("PF3: where exit 0 does not mean proved (engine other, here z3 4.x for real
 test("PF3: the gate fails a proof whose engine needs its output read when the record did not read it (an older or hand-made record)", () => {
   const c = baseContract();
   c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "other", subject: "code", statement: "(assert false)" } });
-  const proof = { engine: "other", via: "run", command: ["cvc5", "a.smt2"], statement_sha256: statementHash("(assert false)"), statement_found: true, scanned: 0, forbidden: [], files: [], scan_list_sha256: scanListHash("other") };
+  const proof = { engine: "other", via: "run", command: ["cvc5", "a.smt2"], checker_path: "/usr/bin/cvc5", statement_sha256: statementHash("(assert false)"), statement_found: true, scanned: 0, forbidden: [], files: [], scan_list_sha256: scanListHash("other") };
   /** @param {Record<string, unknown>} p */
   const status = (p) => decide(gateInput({ contract: signed(c), config: { ...lenient(), proof: { forbid: {}, other_checkers: ["cvc5"] } }, bodies: [...greenLedger(), { kind: "result", rev: REV, target: "C1.p", verdict: "pass", format: "proof", proof: p }] })).obligations.find((o) => o.id === "C1.p");
   assert.equal(status(proof)?.status, "fail");
@@ -310,8 +309,8 @@ test("PF6 (P-8): Lean's #print axioms output is read; an axiom from a file not p
   assert.equal(g.status, "fail");
   assert.match(g.detail, /rests on cheat/);
   // run captures the output itself
-  const printer = fakeChecker(root, "lean", `process.stdout.write(${JSON.stringify(proofFixture("lean/standard-axioms.out"))})`);
-  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", main, "--", printer, "Proofs/Main.lean"]).code, 0);
+  const printer = fakeChecker("lean", `process.stdout.write(${JSON.stringify(proofFixture("lean/standard-axioms.out"))})`);
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", main, "--", printer.path, "Proofs/Main.lean"], printer.env).code, 0);
   assert.match(gateOn(root).detail, /axioms propext/);
   assert.equal(cli(root, ["record", "--format", "proof", "--target", "C1.p", "--engine", "lean4", "--exit-code", "0", "--proof-file", main]).code, 0);
   assert.match(gateOn(root).detail, /axioms NOT checked/, "without the output, the pass says so");
@@ -415,9 +414,9 @@ test("CF3 (P-11): a declared engine's success line is used by run and record, an
   writeContract(root, signed(c));
   writeFileSync(join(root, ".harness", "config.json"), JSON.stringify({ format: "ath-config/v1", proof: { engines: { solver: { forbid: ["(push)"], exit_means_proved: false, expect_all: "unsat", bounded: false, subjects: ["model"], extensions: [".smt2"], checkers: ["solver"] } } } }));
   const src = putFile(root, "proofs/popped.smt2", proofFixture("smt/popped.smt2"));
-  const z3 = fakeChecker(root, "solver", `process.stdout.write(${JSON.stringify(proofFixture("smt/good.out"))})`);
-  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "solver", "--proof-file", src, "--expect-all", "sat", "--", z3, "proofs/popped.smt2"]).code, 3, "the settings fix the success line");
-  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "solver", "--proof-file", src, "--", z3, "proofs/popped.smt2"]).code, 0);
+  const z3 = fakeChecker("solver", `process.stdout.write(${JSON.stringify(proofFixture("smt/good.out"))})`);
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "solver", "--proof-file", src, "--expect-all", "sat", "--", z3.path, "proofs/popped.smt2"], z3.env).code, 3, "the settings fix the success line");
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "solver", "--proof-file", src, "--", z3.path, "proofs/popped.smt2"], z3.env).code, 0);
   assert.match(gateOn(root).detail, /rests on \(push\)/, "the team's marker caught the pushed scope");
 });
 
@@ -457,8 +456,9 @@ test("PF9 (VP-2): run --engine starts only the engine's own checker, or nothing 
     assert.match(r.err, /does not start a checker of engine lean4/);
     assert.match(r.err, /Nothing was run or recorded/);
   }
-  const lean = fakeChecker(root, "lean", "process.exit(0)");
-  for (const opt of ["--run", "--plugin=x.so", "--load-dynlib=x.so", "-Ddebug.skipKernelTC=true"]) assert.match(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", lean, opt, "Proofs/A.lean"]).err, /runs or loads something other than the proof/, opt);
+  const L = fakeChecker("lean", "process.exit(0)");
+  const lean = L.path;
+  for (const opt of ["--run", "--plugin=x.so", "--load-dynlib=x.so", "-Ddebug.skipKernelTC=true"]) assert.match(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", lean, opt, "Proofs/A.lean"], L.env).err, /runs or loads something other than the proof/, opt);
   assert.equal(recorded(), false, "nothing was recorded");
   assert.equal(checkerOf(ENGINES.lean4.checkers, ["/usr/local/bin/lean", "A.lean"]), "lean", "the program is compared by its file name");
   assert.equal(checkerOf(ENGINES.lean4.checkers, ["lake", "env", "lean", "A.lean"]), "lake env lean");
@@ -473,9 +473,11 @@ test("PF9 (VP-2): run --engine starts only the engine's own checker, or nothing 
   assert.match(cfg({ forbid: {}, engines: { rocq: { ...ROCQ, checkers: undefined } } }).err, /rocq\.checkers must list/);
   // the gate prints the command, and fails a run record whose command is not a checker under the settings in force
   cfg({ forbid: {}, require_run: false });
-  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", lean, "Proofs/A.lean"]).code, 0);
+  assert.equal(cli(root, ["run", "--target", "C1.p", "--engine", "lean4", "--proof-file", f, "--", lean, "Proofs/A.lean"], L.env).code, 0);
   const g = gateOn(root);
-  assert.match(g.detail, new RegExp(`checker run by the harness \\(\`${lean.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")} Proofs/A\\.lean\`\\)`));
+  const esc = (/** @type {string} */ x) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  // PF16: the command as typed, then the program it started by its real path, and the version line it printed
+  assert.match(g.detail, new RegExp(`checker run by the harness \\(\`${esc(lean)} Proofs/A\\.lean\`; program ${esc(realpathSync(process.execPath))}, "${esc(process.version)}"\\)`));
   const lines = readFileSync(ledger, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   const p = lines[lines.length - 1].proof;
   const c = signed(JSON.parse(readFileSync(join(root, ".harness", "contract.json"), "utf8")));
@@ -488,7 +490,7 @@ test("PF9 (VP-2): run --engine starts only the engine's own checker, or nothing 
 test("PF10 (D4): a proof no checker was asked about passes only as accepted by the checker, NOT PINNED, named in every report with the files a person must read; proof.unpinned refuse fails it", () => {
   const c = baseContract();
   c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "verus", subject: "code", statement: "fn f()" } });
-  const p = { engine: "verus", via: "run", command: ["verus", "src/lib.rs"], statement_sha256: statementHash("fn f()"), statement_found: true, scanned: 5, forbidden: [], files: [{ path: "src/lib.rs", sha256: "a", found: [] }], scan_list_sha256: scanListHash("verus") };
+  const p = { engine: "verus", via: "run", command: ["verus", "src/lib.rs"], checker_path: "/opt/verus/verus", checker_version: "Verus 0.1", statement_sha256: statementHash("fn f()"), statement_found: true, scanned: 5, forbidden: [], files: [{ path: "src/lib.rs", sha256: "a", found: [] }], scan_list_sha256: scanListHash("verus") };
   /** @param {any} config */
   const gate = (config) => decide(gateInput({ contract: signed(c), config, bodies: [...greenLedger(), { kind: "result", rev: REV, target: "C1.p", verdict: "pass", format: "proof", proof: p }] }));
   const listed = gate(lenient());

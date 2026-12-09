@@ -16,12 +16,13 @@ import { appendChain, containsHead, headOf, readChain, verifyChain } from "./lib
 import { KEPT_KEY, checkSignature, citationHint, contractHash, isDate, needsEvidence, normaliseContract, obligationsOf, statementHash, validateContract } from "./lib/contract.mjs";
 import { decide, flakeEvidence, judgeProof } from "./lib/gate.mjs";
 import { pinLean } from "./lib/leanpin.mjs";
+import { BUILD_PREFIX, scanBuildTime } from "./lib/leantrip.mjs";
 import { countsOf, groupJUnit, mutationScore, readMutationElements, readPitXml, revisionOf, scanListHash, scanProof, verdictOf } from "./lib/ledger.mjs";
 import { decodeEntities, parseJUnit } from "./lib/junit.mjs";
 import { leanAxioms, nearestLine, smtChecks, tieStatement } from "./lib/proof.mjs";
 import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib/packs.mjs";
 import { proofSummary, renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
-import { BINS, EXIT, ORACLES, PACK_KINDS, checkEngineDefs, checkerListIssues, checkerOf, enginesOf, isOneOf } from "./lib/taxonomy.mjs";
+import { BINS, ENGINES as BUILTIN_ENGINES, EXIT, ORACLES, PACK_KINDS, checkEngineDefs, checkerListIssues, checkerOf, enginesOf, isOneOf } from "./lib/taxonomy.mjs";
 import { exportTnh } from "./lib/tnh.mjs";
 import { UNION_LINE, appendAttested, attestedDigest, obligationHash, parseAttested, readAttested } from "./lib/attest.mjs";
 
@@ -773,10 +774,10 @@ function put(root, body) {
 /** VB-13: a record's report file(s), typed. @param {Record<string, unknown>} r @returns {import("./lib/types.mjs").SourceView | undefined} */
 const sourceOf = (r) => /** @type {import("./lib/types.mjs").SourceView | undefined} */ (r.source);
 
-/** VB-13: every file a proof record names (proof files and Lean context files), typed. @param {Record<string, unknown>} r @returns {import("./lib/types.mjs").FileRef[]} */
+/** VB-13, PF14: every file a proof record names (proof files, Lean context files and the files Lean read), typed. @param {Record<string, unknown>} r @returns {import("./lib/types.mjs").FileRef[]} */
 function proofFilesOf(r) {
   const p = /** @type {import("./lib/types.mjs").ProofView | undefined} */ (r.proof);
-  return [...(Array.isArray(p?.files) ? p.files : []), ...(Array.isArray(p?.pin?.context_files) ? p.pin.context_files : [])];
+  return [...(Array.isArray(p?.files) ? p.files : []), ...(Array.isArray(p?.pin?.context_files) ? p.pin.context_files : []), ...(Array.isArray(p?.pin?.build_files) ? p.pin.build_files : [])];
 }
 
 /**
@@ -1145,7 +1146,9 @@ function cmdRecord(root, flags) {
     const given = many(flags, "proof-file");
     if (given.length !== 1) throw new Refusal("--proof-file names the one file the waiver is for");
     const [f] = proofSources(root, given, o.proof.engine);
-    const found = scanProof(o.proof.engine, f.text, loadConfig(root).proof?.forbid[o.proof.engine] ?? [], f.path, enginesOf(loadConfig(root)));
+    // PF14: a build-time marker (build:...) is waived in the lakefile or a module Lean loaded, as the tripwire reads it
+    if (marker.startsWith(BUILD_PREFIX) && o.proof.engine !== "lean4") throw new Refusal("build-time markers (build:...) are for Lean 4 proofs");
+    const found = marker.startsWith(BUILD_PREFIX) ? scanBuildTime(f.path, f.text).map((h) => h.marker) : scanProof(o.proof.engine, f.text, loadConfig(root).proof?.forbid[o.proof.engine] ?? [], f.path, enginesOf(loadConfig(root)));
     if (!found.includes(marker)) throw new Refusal([`the scan does not find "${marker}" in ${f.path}; it finds ${found.length ? found.join(", ") : "nothing"}.`, "A waiver names a marker exactly as record printed it."]);
     const reason = req(flags, "reason");
     const by = req(flags, "by");
@@ -1258,12 +1261,12 @@ export function commandReads(root, argv, file) {
 }
 
 /**
- * PF9 (VP-2): the checker entry of the engine that the command starts; refuses (nothing run, nothing recorded) a
- * command that starts no checker of the engine, or passes it an option that makes it run something else.
+ * PF9 (VP-2), PF16: the checker entry of the engine that the command starts, and the program it starts (real path,
+ * version); refuses (nothing run, nothing recorded) a command that starts no checker of the engine, or passes it an option that makes it run something else.
  * @param {string} root
  * @param {string} engine
  * @param {string[]} argv
- * @returns {string}
+ * @returns {{ checker: string, path: string, version: string }}
  */
 function checkerFor(root, engine, argv) {
   const ENGINES = enginesOf(loadConfig(root));
@@ -1278,7 +1281,66 @@ function checkerFor(root, engine, argv) {
     const a = argv.find((x) => x === o || x.startsWith(`${o}=`) || (o.length === 2 && x.startsWith(o)));
     if (a !== undefined) throw new Refusal([`${a}: with this option ${argv[0]} runs or loads something other than the proof, or changes how it is checked.`, "Leave it out. Nothing was run or recorded."]);
   }
-  return hit;
+  return { checker: hit, ...checkerProgram(root, engine, argv[0] ?? "") };
+}
+
+/**
+ * PF16: the file a command's first word starts, as the operating system would find it (a path, or the first match on
+ * PATH), resolved to its real path (symbolic links followed); "" when there is none.
+ * @param {string} word
+ * @param {string} cwd
+ * @returns {string}
+ */
+function programPath(word, cwd) {
+  const win = process.platform === "win32";
+  const exts = win ? ["", ...(process.env.PATHEXT ?? ".EXE;.CMD;.BAT;.COM").split(";").filter(Boolean)] : [""];
+  const dirs = /[\\/]/.test(word) ? [""] : (process.env.PATH ?? "").split(win ? ";" : ":").filter(Boolean);
+  for (const d of dirs) for (const x of exts) {
+    const f = d === "" ? resolve(cwd, word + x) : join(d, word + x);
+    try { const st = statSync(f); if (st.isFile() && (win || (st.mode & 0o111) !== 0)) return realpathSync(f); } catch { /* not here */ }
+  }
+  return "";
+}
+
+/** PF16: a script, by its first two bytes or its name: never a built-in engine's checker. @param {string} file */
+function isScript(file) {
+  if (/\.(?:sh|bash|zsh|cmd|bat|ps1|py|js|mjs|cjs|pl|rb|php)$/i.test(file)) return true;
+  try { const b = readFileSync(file).subarray(0, 2); return b.length === 2 && b[0] === 0x23 && b[1] === 0x21; } catch { return true; }
+}
+
+/**
+ * PF16 (V2P-5, V2P-10): the program a proof run starts, resolved and checked before anything runs. Refused: a program
+ * inside the repository (the project could ship one that prints anything); for a built-in engine, a script; for
+ * `other` or a declared engine, a built-in engine's checker under another name (a link to it, a copy of it, or its
+ * real file name), so that engine's own rules are not skipped. Returns the real path and the version line it prints.
+ * @param {string} root
+ * @param {string} engine
+ * @param {string} word the command's first word
+ * @returns {{ path: string, version: string }}
+ */
+function checkerProgram(root, engine, word) {
+  const path = programPath(word, root);
+  if (path === "") throw new Refusal(`could not find the program "${word}" (on PATH or as a path). Nothing was run or recorded.`);
+  const topR = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: root, encoding: "utf8" });
+  const top = realOf(topR.status === 0 ? topR.stdout.trim() : root);
+  const rel = relative(top, path);
+  if (rel === "" || (!rel.startsWith("..") && resolve(top, rel) === path)) throw new Refusal([`"${word}" is ${path}, inside the repository: a program the project ships could print anything and exit 0.`, "A checker is a program installed outside the repository (on PATH). Nothing was run or recorded."]);
+  const builtIn = engine !== "other" && Object.hasOwn(BUILTIN_ENGINES, engine);
+  if (builtIn && isScript(path)) throw new Refusal([`"${word}" is ${path}, a script: a script is never the checker of the built-in engine ${engine}, because it can print anything.`, "Call the checker's own program. Nothing was run or recorded."]);
+  if (!builtIn) {
+    const base = (/** @type {string} */ p) => (p.replace(/\\/g, "/").split("/").pop() ?? "").replace(/\.exe$/i, "");
+    const size = statSync(path).size;
+    for (const [name, d] of Object.entries(BUILTIN_ENGINES)) for (const c of d.checkers) {
+      const w = c.trim().split(/\s+/)[0];
+      if (["java", "cargo"].includes(w)) continue;
+      const other = programPath(w, root);
+      const same = base(path) === w || (other !== "" && (other === path || (statSync(other).size === size && sha256(readFileSync(other)) === sha256(readFileSync(path)))));
+      if (same) throw new Refusal([`"${word}" is ${path}, which is ${w}, the checker of the built-in engine ${name}${other === path || base(path) === w ? "" : " (a copy of it)"}: under ${engine} its rules would be skipped.`, `Run it as --engine ${name}. Nothing was run or recorded.`]);
+    }
+  }
+  const v = spawnSync(path, ["--version"], { cwd: root, encoding: "utf8", timeout: 20000 });
+  const version = `${v.stdout ?? ""}\n${v.stderr ?? ""}`.split(/\r?\n/).map((l) => l.trim()).find((l) => l !== "") ?? "";
+  return { path, version: version.slice(0, 200) };
 }
 
 /** @param {string} root @param {Flags} flags @param {string[]} rest */
@@ -1294,7 +1356,8 @@ function cmdRun(root, flags, rest) {
   // PF2: a proof run names its proof files, and each must be one the command really reads
   const engine = opt(flags, "engine");
   // PF9 (VP-2): a proof run starts one of the engine's checkers, or nothing runs and nothing is recorded
-  const checker = engine === undefined ? "" : checkerFor(root, engine, rest);
+  const prog = engine === undefined ? { checker: "", path: "", version: "" } : checkerFor(root, engine, rest);
+  const checker = prog.checker;
   const proofFiles = engine === undefined ? null : proofSources(root, many(flags, "proof-file"), engine);
   if (engine === undefined && many(flags, "proof-file").length) throw new Refusal("--proof-file needs --engine: a proof run names its checker");
   const expectAll = engine === undefined ? opt(flags, "expect-all") : successLine(root, engine, opt(flags, "expect-all"), "expect_all");
@@ -1356,7 +1419,7 @@ function cmdRun(root, flags, rest) {
   /** @type {Record<string, unknown> | undefined} */
   let proof;
   if (proofFiles && engine !== undefined) {
-    proof = { ...proofOf(root, contract, target, engine, proofFiles, "run", { out, expect, expectAll, passed: verdict === "pass" }), command: rest, checker, ties: ties.map((t) => ({ path: t.path, named: t.named })) };
+    proof = { ...proofOf(root, contract, target, engine, proofFiles, "run", { out, expect, expectAll, passed: verdict === "pass" }), command: rest, checker, checker_path: prog.path, checker_version: prog.version, ties: ties.map((t) => ({ path: t.path, named: t.named })) };
     // PF8 (VP-1, VP-3, VP-4): for Lean 4 the harness asks Lean itself what the theorem means
     const o = obligationsOf(contract).find((x) => x.id === target);
     if (engine === "lean4" && verdict === "pass" && o?.proof?.theorem && o.proof.module && o.proof.context) {
@@ -1366,7 +1429,10 @@ function cmdRun(root, flags, rest) {
         say(`Note: Lean could not be asked what ${o.proof.theorem} means (${pin.error}). proof.require_run is false, so the record is kept without that check, and the gate says so.`);
       } else {
         proof.pin = pin;
-        say(pin.ok ? `Lean checked the meaning: ${o.proof.theorem} in ${o.proof.module} has the type of the contract's statement read with ${o.proof.context.length ? o.proof.context.join(", ") : "Lean's own library only"}; ${pin.replayed} constant(s) checked again by the kernel; axioms ${pin.axioms.join(", ") || "none"}.` : `Note: Lean's own check refused it: ${pin.why}`, ...(pin.statement_type ? [`  statement: ${pin.statement_type}`, `  theorem:   ${pin.theorem_type}`] : []));
+        say(pin.ok ? `Lean checked the meaning: ${o.proof.theorem} in ${o.proof.module} has the type of the contract's statement read with ${o.proof.context.length ? o.proof.context.join(", ") : "Lean's own library only"}; ${pin.replayed} constant(s) checked again by the kernel; axioms ${pin.axioms.join(", ") || "none"}.` : `Note: Lean's own check refused it: ${pin.why}`, ...(pin.statement_type ? [`  statement: ${pin.statement_type}`, `  theorem:   ${pin.theorem_type}`] : []), ...(pin.ok && pin.statement_shown ? [`  the statement as Lean read it (full names): ${pin.statement_shown}`] : []));
+        // PF14: code that runs at build time makes the proof not pinned, unless a person waives each marker
+        if (pin.tripwire.length) say(`Note: code that runs while the project is built was found (PF14): ${pin.tripwire.map((t) => `${t.marker.slice(BUILD_PREFIX.length)} in ${t.path}:${t.line}`).join("; ")}.`, "Such code runs with your rights before and while Lean is asked, and can change what Lean reads. Unless a person reads each file and waives each marker for that exact file (record --format waiver --marker <build:...> --proof-file <file>), the gate counts this proof as NOT PINNED.");
+        if (pin.build_files.length) say(`Files Lean read for this proof (a person reads them; the gate fails the proof if one changes): ${pin.build_files.map((f) => f.path).join(", ")}${pin.packages.length ? `; from dependency packages: ${pin.packages.length} module(s)` : ""}.`);
       }
     }
     // PF8: for Lean 4, Lean's own check builds the module itself, so a file outside what the build imports is still checked

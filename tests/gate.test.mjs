@@ -6,6 +6,7 @@ import { canon } from "../skills/test-harness/scripts/lib/canon.mjs";
 import { statementHash } from "../skills/test-harness/scripts/lib/contract.mjs";
 import { scanListHash } from "../skills/test-harness/scripts/lib/ledger.mjs";
 import { decide, hasFlakeEvidence } from "../skills/test-harness/scripts/lib/gate.mjs";
+import { PIN_VERSION } from "../skills/test-harness/scripts/lib/leanpin.mjs";
 import { REV, baseContract, chainOf, gateInput, greenLedger, lenient, result, rng, shuffled, signed, strict, failFirst } from "./helpers.mjs";
 
 /** @param {import("../skills/test-harness/scripts/lib/gate.mjs").Report} r @param {string} id */
@@ -223,8 +224,9 @@ function proven(proof, contractEdit) {
   return decide(gateInput({ contract: signed(c), bodies: [...greenLedger(), rec] }));
 }
 // a complete proof record part; scan_list_sha256 (PF4) says which marker list it was scanned with; via, command (PF9)
-// and pin (PF8: what Lean said when the harness asked it) make it a record the default settings count
-const goodProof = { engine: "lean4", via: "run", command: ["lake", "env", "lean", "Proofs/A.lean"], statement_sha256: statementHash("theorem no_overlap : P"), statement_found: true, forbidden: [], scan_list_sha256: scanListHash("lean4"), pin: { ok: true, why: "", theorem: "no_overlap", module: "Proofs.A", context: [], axioms: ["propext"], replayed: 1, context_files: [] } };
+// and pin (PF8: what Lean said when the harness asked it; PF13: its version) and the program that ran (PF16) make it a
+// record the default settings count
+const goodProof = { engine: "lean4", via: "run", command: ["lake", "env", "lean", "Proofs/A.lean"], checker_path: "/opt/lean/bin/lake", checker_version: "Lake version 5.0.0", statement_sha256: statementHash("theorem no_overlap : P"), statement_found: true, forbidden: [], scan_list_sha256: scanListHash("lean4"), pin: { v: PIN_VERSION, ok: true, why: "", theorem: "no_overlap", module: "Proofs.A", context: [], axioms: ["propext"], replayed: 1, context_files: [], build_files: [], packages: [], tripwire: [] } };
 
 test("proof: accepted only when it is a proof record, of the contract's statement, by the named engine, with a clean scan", () => {
   assert.equal(proven(goodProof).decision, "commit");
@@ -232,7 +234,12 @@ test("proof: accepted only when it is a proof record, of the contract's statemen
   assert.equal(proven({ ...goodProof, forbidden: ["sorry"] }).decision, "reject", "sorry is a hole");
   assert.equal(proven({ ...goodProof, engine: "verus" }).decision, "reject", "another engine");
   assert.equal(proven({ engine: "lean4", statement_sha256: goodProof.statement_sha256, statement_found: true }).decision, "reject", "never scanned");
-  assert.equal(proven({ ...goodProof, statement_found: false }).decision, "reject", "EV9: the proof files do not contain the contract's statement");
+  // EV9: without Lean's own check counting (here: build-time code no person waived, PF14), the text tie is required
+  const notPinned = { ...goodProof, pin: { ...goodProof.pin, tripwire: [{ path: "lakefile.toml", sha256: "x", marker: "build:buildDir", line: 4 }] } };
+  assert.equal(proven(notPinned).decision, "commit", "not pinned is listed, not refused, by default");
+  assert.equal(proven({ ...notPinned, statement_found: false }).decision, "reject", "EV9: the proof files do not contain the contract's statement");
+  // V2P-6: once Lean's own check counts, it ties the theorem to the statement (a variable block declares it in other words)
+  assert.equal(proven({ ...goodProof, statement_found: false }).decision, "commit", "V2P-6: Lean compared the types");
   const c = baseContract();
   c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "code", statement: "theorem no_overlap : P", theorem: "no_overlap", module: "Proofs.A", context: [] } });
   assert.equal(decide(gateInput({ contract: signed(c), bodies: [...greenLedger(), result("C1.p")] })).decision, "reject", "a passing test is not a proof");

@@ -1,9 +1,9 @@
 // @ts-check
 // Shared builders for the law tests. Nothing here is under test.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { idOf } from "../skills/test-harness/scripts/lib/chain.mjs";
 import { contractHash } from "../skills/test-harness/scripts/lib/contract.mjs";
@@ -113,6 +113,23 @@ export function gateInput(over = {}) {
 
 /** @returns {string} a fresh empty directory */
 export function tmp() { return mkdtempSync(join(tmpdir(), "ath-")); }
+
+/**
+ * PF9, PF16: a stand-in for a real checker, for tests that cannot have the real one. `run` accepts only an engine's own
+ * checker, outside the repository, and never a script for a built-in engine, so the stand-in is a link named like
+ * the checker to the Node binary itself, in a folder of its own outside every test repository; a preloaded file runs
+ * `js` when Node was started under that name, then exits 0 (unless `js` exits first). Pass `env` to `cli`. Not a checker: tests of real ones find them on PATH.
+ * @param {string} name @param {string} js
+ * @returns {{ bin: string, path: string, env: Record<string, string> }}
+ */
+export function standIn(name, js) {
+  const bin = tmp();
+  const path = join(bin, name);
+  symlinkSync(process.execPath, path);
+  const stub = join(bin, `stand-in-${name}.cjs`);
+  writeFileSync(stub, `if (require("node:path").basename(process.argv0) === ${JSON.stringify(name)}) {\n${js}\nprocess.exit(0);\n}\n`);
+  return { bin, path, env: { PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`, NODE_OPTIONS: `--require ${stub}` } };
+}
 
 /**
  * Run the real CLI as a child process, never attached to a terminal.
