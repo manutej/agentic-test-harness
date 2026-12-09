@@ -144,12 +144,12 @@ What the gate does with the file:
 4. The file is a set: line order does not matter, the same record twice counts once, Windows line endings and blank
    lines change nothing. `harness init` writes `.harness/.gitattributes` with `attested.jsonl merge=union`, so two
    branches that each add a record merge without a conflict in the file. After the merge the lock does not anchor
-   the merged file (and `lock.json` conflicts when both branches moved it): a person runs `harness lock`, which lists
-   every record added or removed since the last lock, reads them, and types `lock`.
-6. The records count only while the committed lock anchors the file exactly as it is. With no lock, or when the file
+   the merged file: a person runs `harness lock`, which lists every change since the last lock, reads them, and types
+   how many there are.
+5. The records count only while the committed lock anchors the file exactly as it is. With no lock, or when the file
    changed since the lock, none of them counts: the gate is invalid, lists each one as "not anchored", and says what
    a person does next.
-5. Every gate report lists each record it took from the file, in one place ("Records that travel" in `GATE.md`,
+6. Every gate report lists each record it took from the file, in one place ("Records that travel" in `GATE.md`,
    `attested` in `gate.json`, and on the console): its kind, target, verdict, who made it, on which day, whether at a
    terminal or through the test switch, whether it was copied from a ledger, whether it is in the last commit, and
    its status: **used** (the decision read it), **unused** (current, but nothing read it), **stale**, **retracted**

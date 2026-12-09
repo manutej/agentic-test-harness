@@ -407,7 +407,8 @@ function loadAll(root, flags) {
   refusals.push(...att.problems);
   // AT12 (R2, V2R-8): a record of the file counts only while the committed lock anchors exactly the file as it is now
   let attestedAnchored = false;
-  const unanchored = (/** @type {string} */ why) => `${att.records.length} record(s) of .harness/attested.jsonl ${why}, so none of them counts (each is listed as "not anchored"). A person reads them (\`harness lock\` lists each one, with who made it and how) and runs \`harness lock\` in a terminal, then commits .harness/lock.json`;
+  // V3-11: when lines are refused, say so first: "0 record(s) ... not anchored" named the wrong cause
+  const unanchored = (/** @type {string} */ why) => `${att.problems.length ? `${att.problems.length} line(s) of .harness/attested.jsonl are refused (each is listed): remove them, have each record made again with its harness command, then a person runs \`harness lock\` in a terminal. ` : ""}${att.records.length ? `${att.records.length} record(s) of .harness/attested.jsonl ${why}, so none of them counts (each is listed as "not anchored"). A person reads them (\`harness lock\` lists each one, with who made it and how) and runs \`harness lock\` in a terminal, then commits .harness/lock.json` : ""}`.trim();
   if (existsSync(p.lock)) {
     const lock = /** @type {Record<string, unknown> | null} */ (readJson(p.lock));
     if (lock === null || typeof lock !== "object" || Array.isArray(lock)) refusals.push("lock.json must be a JSON object: run `harness lock` again");
@@ -816,7 +817,8 @@ function advanceLock(root, which, before) {
   let lock = null;
   try { lock = JSON.parse(readFileSync(p.lock, "utf8")); } catch { return; } // a broken lock is reported by the gate, not repaired here
   if (lock === null || typeof lock !== "object" || Array.isArray(lock)) return;
-  const stay = (/** @type {string} */ what) => say(`Note: the lock was not moved: ${what} had changed by hand before this command. The gate refuses that until a person reads the change and runs, in a terminal: harness lock`);
+  // V3-10: not "by hand": a change waiting for `harness lock` (V3-1) is the usual cause
+  const stay = (/** @type {string} */ what) => say(`Note: the lock was not moved: ${what} had changed since the lock before this command (a change waiting for \`harness lock\`, a hand edit or a merge). The gate refuses that until a person reads the change and runs, in a terminal: harness lock`);
   if (which === "quarantine") {
     if (String(lock.quarantine_sha256 ?? hashOf([])) !== before) { stay("quarantine.json"); return; }
     lock.quarantine_sha256 = hashOf(readQuarantine(p.quarantine));

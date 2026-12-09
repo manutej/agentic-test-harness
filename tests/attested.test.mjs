@@ -691,6 +691,24 @@ test("G4 (V3-9): reviewer names are compared after Unicode normalisation (NFKC),
   assert.equal(decide(gateInput({ contract: c, config: cfg, bodies, attested: [j, rv("Bob"), rv("B\u043Eb")] })).soft.reviewers.length, 2);
 });
 
+test("AT12, Q2 (V3-11): when every line of the file is refused, the gate says lines are refused, not \"0 record(s)\"; a quarantine whose flake line was refused says so", () => {
+  const root = desk();
+  const file = join(root, ".harness", "attested.jsonl");
+  // both lines edited by hand: the judgement's verdict and the flake record's reason; ids kept, so both are refused
+  writeFileSync(file, readFileSync(file, "utf8").trim().split("\n").map((l) => { const r = JSON.parse(l); if (r.kind === "judgement") r.verdict = "fail"; else r.reason = "timing"; return canon(r); }).join("\n") + "\n");
+  // as in CI: a fresh ledger, so the flake runs are only in the (refused) record
+  rmSync(join(root, ".harness", "ledger.jsonl"));
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", report(GREEN), "--author", "dev"], DESK).code, 0);
+  const g = cli(root, ["gate", "--as-of", TODAY], DESK);
+  assert.equal(g.code, 3, g.out);
+  assert.doesNotMatch(g.out, /0 record\(s\) of \.harness\/attested\.jsonl/);
+  assert.match(g.out, /2 line\(s\) of \.harness\/attested\.jsonl are refused/);
+  const rep = JSON.parse(readFileSync(join(root, ".harness", "gate.json"), "utf8"));
+  const f = rep.obligations.find((/** @type {any} */ o) => o.id === "C1.f");
+  assert.match(f.detail, /its flake record in \.harness\/attested\.jsonl was refused/);
+  assert.doesNotMatch(f.detail, /older version/);
+});
+
 test("AT12 (V2R-8, R2): with no lock, the records of the file do not count; the gate refuses and lists each as not anchored", () => {
   const root = desk({ quarantine: false });
   rmSync(join(root, ".harness", "lock.json"));

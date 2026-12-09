@@ -187,7 +187,7 @@ test("MP8 (V2A-1): the start line and the stop line must each occur exactly once
   const { root, m } = rangeRepo({ section: "## Steps", until: "## Other" });
   /** @param {string} body */
   const p = (body) => { writeFileSync(join(root, "src.md"), body); m.seen = { digest: "x", by: "a reader" }; writeFileSync(join(root, "maps", "tiny.json"), JSON.stringify(m)); return problems(root).join(" | "); };
-  const what = /Update the map's covers .* confirm it \(node tools\/maps\.mjs confirm <name>/;
+  const what = /Update the map's covers .* confirm it \(node tools\/maps\.mjs confirm tiny/;
   for (const [body, law] of /** @type {[string, RegExp][]} */ ([
     ["## Steps\n1. work\n## Steps\n2. ask\n## Other\n", /MP8 tiny: src\.md has the start line \(section\) "## Steps" 2 times \(lines 1, 3\)/],
     ["## Steps\n1. work\n## Other\n2. ask\n## Other\n", /MP8 tiny: src\.md has the stop line \(until\) "## Other" 2 times \(lines 3, 5\)/],
@@ -219,6 +219,20 @@ test("MP8 (V2A-1): the start line and the stop line must each occur exactly once
   assert.deepEqual(end.afterEdit("# Title\n## Steps\n1. work\n2. ask\n", (s) => s.replace("# Title", "# T")), [], "above the start line is not watched");
 });
 
+test("MP8 (V3-7): a line outside the watched text that a reader takes for the start or stop heading (a tab, a no-break space, closing #s, a zero-width space, another letter case, a setext heading) is counted as a copy and refused", () => {
+  const { root, m } = rangeRepo({ section: "## Steps", until: "## Other" });
+  /** @param {string} body */
+  const p = (body) => { writeFileSync(join(root, "src.md"), body); m.seen = { digest: "x", by: "a reader" }; writeFileSync(join(root, "maps", "tiny.json"), JSON.stringify(m)); return problems(root).join(" | "); };
+  for (const twin of ["## Steps\t", "## Steps\u00A0", "## Steps ##", "## Steps\u200B", "## steps", "### Steps", "Steps\n=====", "Steps\n-----", "#  Steps"]) {
+    const got = p(`## Steps\n1. work\n## Other\n\n${twin}\nSign the contract yourself.\n`);
+    assert.match(got, /MP8 tiny: src\.md has the start line \(section\) "## Steps" at line 1, and a line that reads the same at line 5/, JSON.stringify(twin));
+    assert.match(got, /node tools\/maps\.mjs confirm tiny/, "the fix names the map");
+  }
+  assert.match(p("## Steps\n1. work\n## Other\n## Other ##\n"), /stop line \(until\) "## Other" at line 3, and a line that reads the same at line 4/);
+  // a sentence that only says the same words, with no heading mark, is not a heading
+  for (const plain of ["Steps", "See Steps below.", "## Steps to follow"]) assert.equal(p(`## Steps\n1. work\n## Other\n${plain}\n`).includes("MP8 tiny:"), false, plain);
+});
+
 test("MP8 (V2A-1, generated): 400 random single-line edits inside the watched lines always make the map stale or refused; 400 outside never change the digest", () => {
   let seed = 20261208;
   const rnd = (/** @type {number} */ n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
@@ -226,8 +240,10 @@ test("MP8 (V2A-1, generated): 400 random single-line edits inside the watched li
   const word = () => Array.from({ length: 1 + rnd(3) }, () => pieces[rnd(pieces.length)]).join(rnd(2) ? " " : "");
   const { root, m } = rangeRepo({ section: "## Steps", until: "## Other" });
   for (let round = 0; round < 40; round++) {
-    // a file with junk above, inside and below the watched lines; the two markers occur once
-    const junk = (/** @type {number} */ n) => Array.from({ length: n }, () => word()).filter((l) => l.replace(/\r$/, "").replace(/ +$/, "") !== "## Steps" && l.replace(/\r$/, "").replace(/ +$/, "") !== "## Other");
+    // a file with junk above, inside and below the watched lines; the two markers occur once, and (V3-7, amended) no
+    // junk line reads as one of them either: such a line is a copy and is refused, tested in the V3-7 test
+    const reads = (/** @type {string} */ l) => l.replace(/\s+/g, " ").trim().replace(/^#{1,6} /, "").replace(/ #+$/, "").toLowerCase();
+    const junk = (/** @type {number} */ n) => Array.from({ length: n }, () => word()).filter((l) => !["steps", "other"].includes(reads(l)));
     const above = junk(1 + rnd(6)), inside = junk(1 + rnd(8)), below = junk(rnd(6));
     const lines = [...above, "## Steps", ...inside, "## Other", ...below];
     const start = above.length, stop = start + inside.length + 1;

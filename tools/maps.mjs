@@ -59,6 +59,16 @@ export function loadMaps(root = REPO) {
 
 /** MP8: a marker line as it is compared: without a trailing carriage return and trailing spaces. @param {string} l */
 const bare = (l) => l.replace(/\r$/, "").replace(/ +$/, "");
+/**
+ * MP8 (V3-7): a line as a reader sees it, for counting copies of a marker only: compatibility forms and format
+ * characters dropped (NFKC, \p{Cf}), any run of white space (a tab, a no-break space) read as one space, a heading's
+ * opening and closing #s removed, letter case ignored. "## The loop", "## The loop\t", "## The loop ##" and a setext
+ * "The loop" heading all read as one heading to someone reading the rendered page.
+ * @param {string} l
+ */
+const looks = (l) => l.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim().replace(/^#{1,6} /, "").replace(/ #+$/, "").toLowerCase();
+/** @param {string} l a heading written with #s @param {string} [next] */
+const headingLike = (l, next) => /^\s{0,3}#{1,6}\s/.test(l) || (next !== undefined && /^\s{0,3}(=+|-+)\s*$/.test(next) && l.trim() !== "");
 
 /**
  * MP8 (V2A-1): the watched text of one file. No line is interpreted: not as a heading, a fence, a list or HTML.
@@ -82,6 +92,10 @@ export function rangeOf(text, cover, where = "the text") {
     const at = lines.flatMap((l, i) => (bare(l) === bare(want) ? [i] : []));
     if (at.length === 0) throw new Error(`${where} has no line "${bare(want)}", the ${role} line (${k}) of the watched text: it was changed or removed. ${fix}`);
     if (at.length > 1) throw new Error(`${where} has the ${role} line (${k}) "${bare(want)}" ${at.length} times (lines ${at.map((i) => i + 1).join(", ")}): the watched text would be a guess. ${fix}`);
+    // V3-7: a line written differently that a reader takes for the same heading is a copy too (counted, never used as the marker)
+    const wantHeading = headingLike(want);
+    const alike = lines.flatMap((l, i) => (i !== at[0] && looks(l) === looks(want) && (!wantHeading || headingLike(l, lines[i + 1])) ? [i] : []));
+    if (alike.length) throw new Error(`${where} has the ${role} line (${k}) "${bare(want)}" at line ${at[0] + 1}, and ${alike.length === 1 ? "a line that reads the same" : `${alike.length} lines that read the same`} at line ${alike.map((i) => i + 1).join(", ")} ("${lines[alike[0]].replace(/\r$/, "")}"): a reader would see the heading ${alike.length + 1} times. Make the other line read differently. ${fix}`);
     return at[0];
   };
   const from = find("section") ?? 0, to = find("until") ?? lines.length;
@@ -96,7 +110,8 @@ export function coveredText(map, root = REPO) {
     if (!existsSync(f)) throw new Error(`${map.name}: covers ${c.file}, which does not exist`);
     const text = readFileSync(f, "utf8").replace(/\r\n/g, "\n");
     if (c.section === undefined && c.until === undefined) return text;
-    try { return rangeOf(text, c, c.file); } catch (e) { throw new Error(`${map.name}: ${/** @type {Error} */ (e).message}`); }
+    // the fix names this map, not a placeholder (V3 nit)
+    try { return rangeOf(text, c, c.file); } catch (e) { throw new Error(`${map.name}: ${/** @type {Error} */ (e).message.replace("confirm <name>", `confirm ${map.name}`)}`); }
   }).join("\n\u0000\n");
 }
 /** @param {FlowMap} map @param {string} [root] */
