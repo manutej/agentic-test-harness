@@ -323,7 +323,7 @@ const LOCAL_ONLY = "That record is made by a person or a reviewer: the harness c
  * after it (in the order orderAttested gives, never the file's), and a line per attested record for the report.
  * A record counts only for this contract (judgement, review, retraction, waiver: the very contract; fail-first and
  * flake evidence: an obligation or kept case of it, as FF1 and Q2 hold in the ledger) and, for a judgement or a
- * review, only for this code. A ledger record that `harness attest --from-ledger` copied is read once, from the file.
+ * review, only for this code. AT11: nothing in the file removes, replaces or takes back a ledger record.
  * @param {GateInput} input
  * @param {string} hashNow
  * @param {Set<string>} known obligation ids and kept keys
@@ -332,17 +332,22 @@ const LOCAL_ONLY = "That record is made by a person or a reviewer: the harness c
 function withAttested(input, hashNow, known) {
   // AT3: a set: the same record twice is one record, whoever passed it in
   const attested = [...new Map((input.attested ?? []).map((r) => [r.id, r])).values()];
-  const copied = new Set(attested.map((r) => r.from_ledger).filter((x) => typeof x === "string"));
+  const inFile = new Set(attested.map((r) => r.id));
   /** @type {Map<string, string>} */
   const stale = new Map();
   for (const r of attested) {
+    // AT11 (V2R-2, R1): a retraction in the file takes back a record of the file, never one of the ledger: a test
+    // result is taken back, if ever, where it was recorded, and one CI recorded always stands
+    if (r.kind === "retract" && !inFile.has(String(r.retracts ?? ""))) { stale.set(r.id, "takes back a record that is not in .harness/attested.jsonl: a retraction in this file applies only to records of this file, and a test result is taken back, if ever, where it was recorded"); continue; }
     const bound = r.kind === "judgement" || r.kind === "review" || r.kind === "retract" || r.kind === "waiver";
     if (bound && r.contract_sha256 !== hashNow) stale.set(r.id, `made for another version of the contract (${String(r.contract_sha256).slice(0, 12)}; now ${hashNow.slice(0, 12)}): the contract changed since, so the person makes it again`);
     else if ((r.kind === "judgement" || r.kind === "review") && r.rev !== input.rev) stale.set(r.id, `made for other code (${String(r.rev).slice(0, 17)}; ${whatChanged(/** @type {ChainRecord} */ ({ ...r, prev: "" }), input.tops ?? null).split(". A report")[0]}): the person makes it again at this code`);
     else if (r.kind !== "retract" && r.kind !== "review" && !known.has(String(r.target ?? ""))) stale.set(r.id, `names ${String(r.target)}, which is not an obligation or a kept case of this contract`);
   }
   const current = orderAttested(attested.filter((r) => !stale.has(r.id))).map((r) => /** @type {ChainRecord} */ ({ ...r, prev: "" }));
-  const all = [...input.ledger.filter((r) => !copied.has(r.id)), ...current];
+  // AT11 (V2R-1, R1): nothing in the file removes or replaces a ledger record; two records are one only when their ids are equal
+  const ledgerIds = new Set(input.ledger.map((r) => r.id));
+  const all = [...input.ledger, ...current.filter((r) => !ledgerIds.has(r.id))];
   const committed = input.attestedCommitted === undefined || input.attestedCommitted === null ? null : new Set(input.attestedCommitted);
   return {
     all,

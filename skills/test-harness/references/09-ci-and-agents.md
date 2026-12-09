@@ -126,6 +126,8 @@ What the gate does with the file:
 
 1. A record from it counts exactly as the same record in the ledger would: a failing judgement is a veto, a failing
    judgement of a hard-stop obligation cannot be retracted, a waiver names one marker in one file's exact content.
+   Nothing in the file can remove, replace or take back a record of the ledger: a retraction in the file takes back
+   only a record of the file, so a test result CI recorded always stands.
 2. A judgement, a review, a waiver and a retraction count only for the contract they were made for. A judgement and
    a review count only for the code they were made for. Anything else is listed as **stale**, with the reason, and
    does not count. A fail-first record and flake evidence count from any revision, as they do in the ledger.
@@ -149,8 +151,9 @@ act, so the command moves the lock from the state it knew; a line added or chang
 
 **A project that recorded before 0.2.0.** Such records sit in the local ledger only. They still count at your desk,
 and every report names them. `harness attest --from-ledger` (a person) copies them, and the flake evidence of each
-quarantine already in `quarantine.json`, into the committed file; each copy names the ledger record it came from, so
-the gate reads it once. Nothing is copied silently.
+quarantine already in `quarantine.json`, into the committed file; each copy names the ledger record it came from.
+The copy never removes its original: the gate at your desk reads both, and CI, with its own ledger, reads the copy.
+Nothing is copied silently.
 
 #### The walk, from a desk to CI
 

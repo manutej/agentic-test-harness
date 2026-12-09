@@ -297,3 +297,10 @@ The decisions taken before the build are in the plan: each fails closed and is e
 | V2A-8 | `harness run -- true` passed with no report naming the command | P3 | fixed (EV11: `pass (ran: <command>)`); not changed: what `run` may run, and that such a record satisfies a quarantine's "a case not set aside ran" |
 | V2A-10 | The jest reader branches were barely held by tests | P3 | fixed (real jest fixtures where jest and other tools read differently; mutants M2, M3, M5, M6 killed) |
 | V2A-11 | VA-7's quarantine message still blamed a person-made record | P3 | not reproduced on 343ba28 (fix round E3 rewrote it: "neither the ledger nor .harness/attested.jsonl shows ... `harness quarantine add` writes the runs ..."; `grep -c "made by a person or a reviewer outside CI" skills/test-harness/scripts/lib/gate.mjs` prints 0; AT6 holds a quarantine in CI) |
+
+### Fix round E4c: records hardened (after the verification `verify2-records.md`)
+
+| Id | Finding | Severity | Status |
+|---|---|---|---|
+| V2R-1 | A `from_ledger` field in any file record silently removed any ledger record, CI's failing run included | P1 | fixed (AT11: no field of a file record suppresses a ledger record; two records are one only when their ids are equal) |
+| V2R-2 | A retraction in the file took back CI's own test results | P1 | fixed (AT11: a retraction in the file takes back only a record of the file; one aimed elsewhere is listed as stale) |

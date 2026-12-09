@@ -32,7 +32,7 @@ Harness                                   global laws G1-G7
 │   ├── verdict                           EV1-EV2
 │   ├── proof lane                        EV6, EV9, PF1-PF12
 │   ├── retraction                        RT1-RT3
-│   ├── records that travel               AT1-AT10 (.harness/attested.jsonl)
+│   ├── records that travel               AT1-AT11 (.harness/attested.jsonl)
 │   └── revision                          EV8
 ├── Gate                                  the pure decision (holds G1-G7)
 │   ├── precedence and evidence scope     GD1, EC1
@@ -161,7 +161,8 @@ Harness                                   global laws G1-G7
 | AT7 | The lock covers the file (`attested_sha256`, a digest of the set). A command that adds a record moves the lock from the state it knew (LK1, VA-4); a line added, removed or edited by hand is drift for `lock --check`, which lists any bad line instead of stopping, and is refused by the gate until a person runs `harness lock`. A lock written before this covered the file counts as anchoring an empty one. | example | `tests/attested.test.mjs` |
 | AT8 | Every gate report lists, in one place, each record it took from the file: kind, target, verdict, who, on which day, at a terminal or not, whether it is in the last commit, and whether it counts, is stale or was retracted (`attested` in `gate.json`, "Records that travel" in `GATE.md`; the console shows twenty, what does not count first). The notes name records made without a terminal and records not committed yet. | example | `tests/attested.test.mjs` |
 | AT9 | `record --format judgement`, `review`, `failfirst` (now with `--by`), `waiver`, and `retract` of a record of the file write to the file, never to the ledger, so the gate reads each once (W-2, VP-6); a retraction of a ledger record stays in the ledger. The failure for a missing person's record says where it is kept. | example | `tests/attested.test.mjs` |
-| AT10 | A project with person-made records an older version wrote to the local ledger keeps working: they count, and every report names them as local only. `harness attest --from-ledger` (a person's act) copies them, and the flake evidence of quarantines already in `quarantine.json`, into the file, each naming the ledger record it came from; the gate then reads the copy, not the original. Nothing is copied silently. | example | `tests/attested.test.mjs` |
+| AT10 | A project with person-made records an older version wrote to the local ledger keeps working: they count at the desk, and every report names them as local only. `harness attest --from-ledger` (a person's act) copies them, and the flake evidence of quarantines already in `quarantine.json`, into the file, each naming the ledger record it came from. The copy never removes its original (AT11): the desk gate reads both, a CI gate with its own ledger reads the copy. Nothing is copied silently. | example | `tests/attested.test.mjs` |
+| AT11 | Nothing in the file removes, replaces or takes back a record of the ledger (R1). No field of a file record (such as `from_ledger`) suppresses a ledger record; a ledger record and a file record are one record only when their ids are equal. A retraction in the file takes back only a record of the file: one aimed at any other id is listed as stale and takes back nothing. So a result CI recorded in its own ledger always stands (V2R-1, V2R-2). | example | `tests/attested.test.mjs` |
 
 ## Gate
 

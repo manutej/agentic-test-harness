@@ -478,7 +478,7 @@ test("AT1-AT8 at scale: 10,000 records in the file; the gate decides in reasonab
 
 // ───────────────────────────────────────── D8: a project with records an older version left in the local ledger
 
-test("AT10 (D8): old person-made records in the local ledger still count and are named; attest --from-ledger (a person) copies them, and each is read once", () => {
+test("AT10 (D8): old person-made records in the local ledger still count and are named; attest --from-ledger (a person) copies them; the copy never removes its original (AT11)", () => {
   const root = desk({ judge: false });
   // what a version before 0.2.0 did: the judgement and a review appended to the local ledger
   const ledgerFile = join(root, ".harness", "ledger.jsonl");
@@ -498,7 +498,9 @@ test("AT10 (D8): old person-made records in the local ledger still count and are
   assert.equal(a.code, 0, a.err);
   assert.match(a.out, /2 record\(s\) written to \.harness\/attested\.jsonl/);
   const after = JSON.parse(cli(root, ["gate", "--as-of", TODAY, "--json"], DESK).out);
-  assert.equal(after.soft.reviews, 1, "read once: from the file, not the ledger too");
+  // AT11 (R1, amended from "read once"): the copy names its original, but no field of a file record removes a ledger
+  // record, so this desk gate reads both; a CI gate, with its own ledger, reads the copy only
+  assert.equal(after.soft.reviews, 2, "the original in the local ledger and its copy in the file are two records");
   assert.equal(after.attested.length, 3, "the quarantine's flake record, and the two copies");
   assert.ok(!after.notes.some((/** @type {string} */ n) => /in the local ledger only/.test(n)));
   assert.equal(cli(root, ["lock", "--check"], DESK).code, 0, "the lock followed");
@@ -550,4 +552,30 @@ test("AT9: a retraction of a record of the file goes to the file and travels; a 
   assert.equal(q.code, 3, q.out);
   assert.match(q.err, /line 4 is not valid JSON/);
   assert.equal(readFileSync(join(root, ".harness", "quarantine.json"), "utf8").trim(), "[]", "nothing was quarantined");
+});
+
+// ───────────────────────────────────────── fix round E4c: records hardened (verify2-records.md, V2R-1 to V2R-11)
+
+test("AT11 (V2R-1, R1): no field of a file record removes a ledger record: a from_ledger naming CI's failing run leaves the run failing", () => {
+  const input = gateInput({ bodies: [...greenLedger(), result("C1.a", "fail", { format: "exit", output_sha256: "e".repeat(64) })] });
+  const failing = input.ledger[input.ledger.length - 1];
+  assert.equal(decide(input).decision, "reject");
+  const hide = att({ kind: "judgement", rev: REV, target: "C1.a", verdict: "pass", by: "x", from_ledger: failing.id });
+  const ff = att({ kind: "failfirst", rev: REV, target: "C1.a", base_rev: "b", verdict: "fail", by: "x", from_ledger: failing.id });
+  const r = decide({ ...input, attested: [hide, ff], attestedAnchored: true });
+  assert.equal(r.decision, "reject");
+  assert.equal(ob(r, "C1.a").status, "fail", ob(r, "C1.a").detail);
+});
+
+test("AT11 (V2R-2, R1): a retraction in the file takes back only a record of the file; one aimed at a ledger record is listed as stale and takes back nothing", () => {
+  const input = gateInput({ bodies: [...greenLedger(), result("C1.a", "fail", { format: "exit", output_sha256: "e".repeat(64) })] });
+  const failing = input.ledger[input.ledger.length - 1];
+  const back = att({ kind: "retract", rev: REV, retracts: failing.id, reason: "the smoke script was wrong", by: "dev" });
+  const r = decide({ ...input, attested: [back], attestedAnchored: true });
+  assert.equal(r.decision, "reject");
+  assert.equal(ob(r, "C1.a").status, "fail");
+  const line = r.attested.find((l) => l.kind === "retract");
+  assert.equal(line?.status, "stale");
+  assert.match(String(line?.why), /takes back a record that is not in \.harness\/attested\.jsonl/);
+  assert.ok(!r.notes.some((n) => /Retracted by dev/.test(n)), "nothing was taken back");
 });
