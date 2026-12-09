@@ -579,13 +579,13 @@ Evidence (nothing is run unless you use `run`)
   record --format mutation-elements --file &lt;json&gt; [--scope S]            (Stryker family)
   record --format mutation-summary --killed N --survived N [--timeout N] [--no-coverage N] [--killing C1.a,C2.a] [--scope S]   (any other tool, e.g. mutmut)
   record --format review --lens L --score 0..1 --confidence 0..1 --reviewer WHO [--note TEXT]
-  record --format failfirst --target &lt;id&gt; --base-rev REV --file &lt;xml&gt; --by WHO
+  record --format failfirst --target &lt;id&gt; --base-rev REV --file &lt;xml&gt; --by WHO   (a person attests a failing run; every report says &quot;not observed&quot;)
   record --format judgement --target &lt;id&gt; --verdict pass|fail --by WHO [--note TEXT]   (a person, at a terminal)
   record ... [--tool NAME] [--tool-version V] [--command CMD]   (any format: the tool that made the report; --scope S: how much a mutation run covered)
   record --format retract --id &lt;record id&gt; --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
   record --format waiver --target &lt;id&gt; --marker M --proof-file F --reason R --by WHO   (a person: a scan marker in F is a false alarm)
   (judgement, review, failfirst, waiver, and a retraction of one of them, are written to .harness/attested.jsonl: commit it, and CI's gate reads them)
-  run --target &lt;id&gt; [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] [--engine E --proof-file F ... [--expect-all LINE]] -- &lt;command ...&gt;   (with --engine: a proof; the command must start one of the engine's checkers and read each F)
+  run --target &lt;id&gt; [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] [--engine E --proof-file F ... [--expect-all LINE]] [--fail-first --by WHO [--file F]] -- &lt;command ...&gt;   (with --engine: a proof; the command must start one of the engine's checkers and read each F. With --fail-first: the check run on the old code must fail; F is the report the command writes)
 
 Rails
   keep add --title T [--target &lt;id&gt;] [--origin &lt;ledger id&gt;] [--oracle O] [--approved-by WHO] [--bin B]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO

@@ -6,7 +6,7 @@ import { canon } from "../skills/test-harness/scripts/lib/canon.mjs";
 import { statementHash } from "../skills/test-harness/scripts/lib/contract.mjs";
 import { scanListHash } from "../skills/test-harness/scripts/lib/ledger.mjs";
 import { decide, hasFlakeEvidence } from "../skills/test-harness/scripts/lib/gate.mjs";
-import { REV, baseContract, chainOf, gateInput, greenLedger, lenient, result, rng, shuffled, signed, strict } from "./helpers.mjs";
+import { REV, baseContract, chainOf, gateInput, greenLedger, lenient, result, rng, shuffled, signed, strict, failFirst } from "./helpers.mjs";
 
 /** @param {import("../skills/test-harness/scripts/lib/gate.mjs").Report} r @param {string} id */
 const ob = (r, id) => r.obligations.find((o) => o.id === id);
@@ -171,7 +171,7 @@ test("G6: a hard-stop obligation cannot be quarantined, and its failure halts", 
 });
 
 test("G7 order: shuffling the ledger records of different targets never changes the decision or the statuses", () => {
-  const base = [...greenLedger(), result("K1"), { kind: "review", rev: REV, lens: "claim-coverage", score: 0.9, confidence: 0.8, reviewer: "r1" }, { kind: "review", rev: REV, lens: "oracle-honesty", score: 0.7, confidence: 0.5, reviewer: "r2" }, { kind: "failfirst", rev: REV, target: "C1.a", base_rev: "x", verdict: "fail" }];
+  const base = [...greenLedger(), result("K1"), { kind: "review", rev: REV, lens: "claim-coverage", score: 0.9, confidence: 0.8, reviewer: "r1" }, { kind: "review", rev: REV, lens: "oracle-honesty", score: 0.7, confidence: 0.5, reviewer: "r2" }, failFirst("C1.a")];
   const keptBodies = [{ kind: "kept", key: "K1", title: "t" }];
   const want = decide(gateInput({ bodies: base, keptBodies }));
   const r = rng(20261207);
@@ -256,7 +256,7 @@ test("strict profile: calibration, review and reuse become gates", () => {
   assert.ok(bare.failures.some((f) => f.includes("reviewer")));
   const full = [
     ...greenLedger().map((b) => ({ ...b, author: "author-1" })),
-    ...["C1.a", "C1.b", "C2.a"].map((target) => ({ kind: "failfirst", rev: REV, target, base_rev: "base", verdict: "fail" })),
+    ...["C1.a", "C1.b", "C2.a"].map((target) => failFirst(target)),
     { kind: "mutation", rev: REV, totals: { killed: 8, survived: 1, timeout: 0, no_coverage: 1 }, kills_by_target: { "C1.a": 3, "C1.b": 3, "C2.a": 2 } },
     { kind: "review", rev: REV, lens: "claim-coverage", score: 0.9, confidence: 0.9, reviewer: "reviewer-1" },
   ];
@@ -371,7 +371,7 @@ test("calibration: a check has shown it can fail when it failed first OR killed 
   cfg.review.required = false;
   cfg.calibration.mutation.required = false;
   const kills = { kind: "mutation", rev: REV, totals: { killed: 3, survived: 0, timeout: 0, no_coverage: 0 }, kills_by_target: { "C1.a": 1, "C1.b": 1 } };
-  const ff = { kind: "failfirst", rev: REV, target: "C2.a", base_rev: "base", verdict: "fail" };
+  const ff = failFirst("C2.a");
   assert.equal(decide(gateInput({ config: cfg, bodies: [...greenLedger(), kills] })).decision, "reject", "C2.a has neither");
   assert.equal(decide(gateInput({ config: cfg, bodies: [...greenLedger(), kills, ff] })).decision, "commit");
   const ledger = chainOf([...greenLedger(), result("C1.a", "fail")]);
@@ -671,10 +671,11 @@ test("GD1, MU1, FF1, UC1, EC1 (C13): the rules that had no law, pinned", () => {
   const partial = { kind: "mutation", rev: REV, totals: { killed: 1, survived: 3, timeout: 0, no_coverage: 0 }, kills_by_target: {}, mutation_scope: "src/a.py" };
   assert.equal(decide(gateInput({ config: cfg, bodies: [...greenLedger(), partial, full] })).decision, "commit");
   assert.equal(decide(gateInput({ config: cfg, bodies: [...greenLedger(), full, partial] })).decision, "reject", "a later partial run replaces a full one");
-  // FF1: a fail-first record counts from any revision: it is about the old code
+  // FF1: a fail-first record counts from any revision of the code: it is about the old code (R4: for the contract
+  // version and obligation it was made for, observed or attested; tests/attested.test.mjs holds the rest)
   const ff = strict();
   ff.review.required = false; ff.calibration.mutation.required = false; ff.reuse.require = "off";
-  const ffs = ["C1.a", "C1.b", "C2.a"].map((target) => ({ kind: "failfirst", rev: "c".repeat(40), target, base_rev: "base", verdict: "fail" }));
+  const ffs = ["C1.a", "C1.b", "C2.a"].map((target) => failFirst(target));
   assert.equal(decide(gateInput({ config: ff, bodies: [...greenLedger(), ...ffs] })).decision, "commit");
   // UC1: the latest uncited count per report source replaces the earlier one
   const req = lenient();

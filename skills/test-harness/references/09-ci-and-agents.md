@@ -109,7 +109,9 @@ whoever can push.
 
 1. a judgement of a `policy` obligation (`record --format judgement`, a person at a terminal);
 2. a review (`record --format review`);
-3. a fail-first record (`record --format failfirst --by WHO`);
+3. a fail-first record: observed (`run --fail-first --target <id> --by WHO -- <command>`: the harness runs the check
+   on the old code and sees it fail; anyone may), or attested by a person at a terminal
+   (`record --format failfirst --by WHO --file <report>`; every report then says "attested by WHO, not observed");
 4. a waiver of a proof scan marker (`record --format waiver`, a person at a terminal);
 5. a retraction of one of these (`record --format retract`, a person at a terminal);
 6. the flake evidence a quarantine rests on: `quarantine add` writes the runs it relied on (two runs at one revision,
@@ -128,9 +130,11 @@ What the gate does with the file:
    judgement of a hard-stop obligation cannot be retracted, a waiver names one marker in one file's exact content.
    Nothing in the file can remove, replace or take back a record of the ledger: a retraction in the file takes back
    only a record of the file, so a test result CI recorded always stands.
-2. A judgement, a review, a waiver and a retraction count only for the contract they were made for. A judgement and
-   a review count only for the code they were made for. Anything else is listed as **stale**, with the reason, and
-   does not count. A fail-first record and flake evidence count from any revision, as they do in the ledger.
+2. Every record counts only for the contract version it was made for: a claim re-signed with one word changed needs
+   its own judgement, review, waiver, fail-first record and flake evidence. A judgement and a review count only for
+   the code they were made for. A fail-first record and flake evidence count from any revision of the code, but only
+   for the obligation they name, and a fail-first record only while a case that failed is among the cases of that
+   obligation run at this revision. Anything else is listed as **stale**, with the reason, and does not count.
    So a judgement or a review is about one state of the code: after the last code change of a pull request, the
    person judges (or the reviewer reviews) again, and commits the new record.
 3. Each record carries its own content hash as its id. A line whose content does not match its id was edited after

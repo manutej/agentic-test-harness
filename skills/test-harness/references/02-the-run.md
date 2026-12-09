@@ -174,10 +174,12 @@ report says so.
 ## 6. Calibrate
 
 ```bash
-# fail-first: run the NEW checks against the code BEFORE the change, and record that they failed
+# fail-first: run the NEW checks against the code BEFORE the change, and have the harness see them fail
 git stash            # or check out the base commit in a worktree
-pytest --junitxml=reports/base.xml ; git stash pop
-harness record --format failfirst --target C1.a --base-rev <base commit> --file reports/base.xml --by "Ana Souza"   # to .harness/attested.jsonl
+harness run --fail-first --target C1.a --by "test-author" --file reports/base.xml -- pytest --junitxml=reports/base.xml
+git stash pop        # to .harness/attested.jsonl, observed: the harness ran it and kept a digest of its output
+# or a person at a terminal attests a report the harness did not see made (every report says "not observed"):
+# harness record --format failfirst --target C1.a --base-rev <base commit> --file reports/base.xml --by "Ana Souza"
 
 # mutation
 harness record --format mutation-pit --file target/pit-reports/mutations.xml --tool pitest --scope changed-lines
@@ -186,12 +188,16 @@ harness record --format mutation-elements --file reports/mutation/mutation.json 
 ```
 
 A fail-first record is refused when the check passed on the base revision, and when it crashed instead of failing
-an assertion. A check of behaviour the old code already had can never fail first; it shows it can fail by killing
+an assertion. With `--file`, the report must be one the command wrote during that run. The record keeps the names of
+the cases that failed and the claim it was made for: it counts only while one of those cases is among the
+obligation's cases recorded at the current code, and only for the contract as it was signed (a re-signed claim is
+seen failing again). Without `--file` the whole command is the case, so it counts for a check recorded with
+`harness run`. Made without a terminal, it counts once a person has run `harness lock`, which lists it. A check of behaviour the old code already had can never fail first; it shows it can fail by killing
 a planted bug instead. With `"fail_first": "require"` each obligation needs one or the other: a fail-first record,
 or a mutation report in which a check citing it killed a mutant. PIT and Stryker reports name the killing test.
 A tool that reports counts only (mutmut) does not, so name the obligations yourself with `--killing`, or plant
-one bug by hand in a scratch copy, run the check, and record that failing report with
-`--format failfirst --base-rev "planted: < became <="`.
+one bug by hand in a scratch copy and run the check there with `harness run --fail-first` (or a person records that
+failing report with `--format failfirst --base-rev "planted: < became <="`).
 
 ## 7. Review
 

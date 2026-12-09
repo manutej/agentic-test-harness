@@ -47,8 +47,8 @@ See `core/characterisation-first`.
 
 A check of behaviour the code already has cannot "fail first". Show it can fail another way:
 
-1. Plant one bug by hand in a scratch copy (`harness reuse show core/essential-mutants`), run the check, and record
-   the failing report: `harness record --format failfirst --target C1.a --base-rev "planted: < became <=" --file <report>`.
+1. Plant one bug by hand in a scratch copy (`harness reuse show core/essential-mutants`) and have the harness see
+   the check fail there: `harness run --fail-first --target C1.a --by <you> --file <report> -- <test command>`.
 2. Or run a mutation tool once the suite exists: PIT for Java, mutmut for Python.
 
 ## Growing from there

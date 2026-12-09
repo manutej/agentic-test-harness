@@ -17,7 +17,7 @@ import { checkSignature, contractHash, needsEvidence, obligationsOf, statementHa
 import { mutationScore, scanListHash } from "./ledger.mjs";
 import { LEAN_STANDARD_AXIOMS } from "./proof.mjs";
 import { DEPTHS, EXIT, SCOPES, checkerOf, enginesOf } from "./taxonomy.mjs";
-import { orderAttested } from "./attest.mjs";
+import { obligationHash, orderAttested } from "./attest.mjs";
 
 /** @typedef {import("./types.mjs").Contract} Contract */
 /** @typedef {import("./types.mjs").Config} Config */
@@ -344,8 +344,10 @@ function withAttested(input, hashNow, known) {
     // AT11 (V2R-2, R1): a retraction in the file takes back a record of the file, never one of the ledger: a test
     // result is taken back, if ever, where it was recorded, and one CI recorded always stands
     if (r.kind === "retract" && !inFile.has(String(r.retracts ?? ""))) { stale.set(r.id, "takes back a record that is not in .harness/attested.jsonl: a retraction in this file applies only to records of this file, and a test result is taken back, if ever, where it was recorded"); continue; }
-    const bound = r.kind === "judgement" || r.kind === "review" || r.kind === "retract" || r.kind === "waiver";
-    if (bound && r.contract_sha256 !== hashNow) stale.set(r.id, `made for another version of the contract (${String(r.contract_sha256).slice(0, 12)}; now ${hashNow.slice(0, 12)}): the contract changed since, so the person makes it again`);
+    // FF1, AT4 (R4, V2R-3): every kind is bound to the contract version it was made for: a fail-first record and flake
+    // evidence are about a claim as it was signed, so a re-signed claim needs its own
+    if (r.contract_sha256 !== hashNow) stale.set(r.id, `made for another version of the contract (${String(r.contract_sha256).slice(0, 12)}; now ${hashNow.slice(0, 12)}): the contract changed since, so ${r.kind === "failfirst" ? "the check is seen failing again for the claim as it is signed now" : r.kind === "flake" ? "a person adds the quarantine again (lift, then add)" : "the person makes it again"}`);
+    else if ((r.kind === "failfirst" || r.kind === "flake") && r.obligation_sha256 !== obligationHash(input.contract, String(r.target ?? ""))) stale.set(r.id, `made for another statement of ${String(r.target)}`);
     else if ((r.kind === "judgement" || r.kind === "review") && r.rev !== input.rev) stale.set(r.id, `made for other code (${String(r.rev).slice(0, 17)}; ${whatChanged(/** @type {ChainRecord} */ ({ ...r, prev: "" }), input.tops ?? null).split(". A report")[0]}): the person makes it again at this code`);
     else if (r.kind !== "retract" && r.kind !== "review" && !known.has(String(r.target ?? ""))) stale.set(r.id, `names ${String(r.target)}, which is not an obligation or a kept case of this contract`);
   }
@@ -360,10 +362,20 @@ function withAttested(input, hashNow, known) {
       const takenBy = all.find((x) => x.kind === "retract" && x.retracts === r.id && !gone.has(x.id));
       /** @type {AttestedLine["status"]} */
       const status = !anchored ? "not anchored" : stale.has(r.id) ? "stale" : gone.has(r.id) ? "retracted" : "counts";
-      const verdict = r.kind === "judgement" || r.kind === "failfirst" ? String(r.verdict) : r.kind === "review" ? `${String(r.lens)} ${String(r.score)} @ ${String(r.confidence)}` : r.kind === "waiver" ? `"${String(r.marker)}" in ${String(r.path)}` : r.kind === "flake" ? `flaky: ${(/** @type {unknown[]} */ (Array.isArray(r.cases) ? r.cases : [])).map((c) => caseLabel(String(c))).join(", ")}` : r.kind === "retract" ? `takes back ${String(r.retracts).slice(0, 12)}` : "";
+      const verdict = r.kind === "failfirst" ? ffHow(r) : r.kind === "judgement" ? String(r.verdict) : r.kind === "review" ? `${String(r.lens)} ${String(r.score)} @ ${String(r.confidence)}` : r.kind === "waiver" ? `"${String(r.marker)}" in ${String(r.path)}` : r.kind === "flake" ? `flaky: ${(/** @type {unknown[]} */ (Array.isArray(r.cases) ? r.cases : [])).map((c) => caseLabel(String(c))).join(", ")}` : r.kind === "retract" ? `takes back ${String(r.retracts).slice(0, 12)}` : "";
       return { id: r.id.slice(0, 12), kind: String(r.kind), target: String(r.target ?? (r.kind === "review" ? "(review)" : "")), verdict, by: String(r.by ?? "?"), on: String(r.on ?? ""), via: String(r.via ?? ""), status, why: stale.get(r.id) ?? (status === "retracted" ? `taken back by ${String(takenBy?.by ?? "?")} (record ${String(takenBy?.id ?? "").slice(0, 12)})` : ""), committed: committed === null ? null : committed.has(r.id) };
     }).sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.target < b.target ? -1 : a.target > b.target ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
   };
+}
+
+/**
+ * FF1 (R4): how a fail-first record is known, as every report says it.
+ * @param {Record<string, unknown>} r
+ */
+function ffHow(r) {
+  if (r.how === "observed") return `fail (observed: \`${(Array.isArray(r.command) ? r.command : []).join(" ")}\` failed on ${String(r.base_rev ?? "").slice(0, 12)})`;
+  if (r.how === "attested") return `fail (attested by ${String(r.by ?? "?")}, not observed)`;
+  return "fail (neither observed by harness run nor attested by a person: does not count)";
 }
 
 /** @param {string} name */
@@ -671,10 +683,20 @@ export function decide(input) {
   else notes.push("UNCALIBRATED: no mutation run at this revision. Green here does not show the suite can fail.");
   // a check has shown it can fail when it failed on the old code (fail-first) or killed a planted bug at this revision.
   // The second route exists because a check of behaviour the old code already had can never fail first.
-  const failFirstSeen = new Set(ledger.filter((r) => r.kind === "failfirst").map((r) => String(r.target)));
+  // FF1 (R4, V2R-3): a fail-first record counts only for the contract version and obligation it was made for, when the
+  // harness observed the run (harness run --fail-first: output_sha256) or a named person attested it, and only while one
+  // of the cases that failed is among the target's cases at this revision (the same check, not another test)
+  const casesNow = (/** @type {string} */ t) => new Set((byTarget.get(t) ?? []).flatMap((r) => casesOf(r).map((c) => c.name)));
+  const ffCounts = (/** @type {ChainRecord} */ r) => r.kind === "failfirst" && r.contract_sha256 === hashNow && r.obligation_sha256 === obligationHash(contract, String(r.target ?? "")) && Array.isArray(r.cases) && r.cases.some((c) => casesNow(String(r.target)).has(String(c))) && ((r.how === "observed" && typeof r.output_sha256 === "string") || (r.how === "attested" && typeof r.by === "string" && r.by.trim() !== ""));
+  const ffCounted = ledger.filter(ffCounts);
+  const failFirstSeen = new Set(ffCounted.map((r) => String(r.target)));
+  /** @type {Map<string, Set<string>>} */
+  const attestedFF = new Map();
+  for (const r of ffCounted.filter((x) => x.how === "attested")) attestedFF.set(String(r.by), new Set([...(attestedFF.get(String(r.by)) ?? []), String(r.target)]));
+  for (const [by, ts] of [...attestedFF.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) notes.push(`Fail-first attested by ${by}, not observed: ${[...ts].sort().join(", ")}. A person says the check failed on the old code; the harness did not see it fail (harness run --fail-first does).`);
   const killsNow = /** @type {Record<string, number>} */ (mut?.kills_by_target ?? {});
   const failFirstMissing = evidenceObs.filter((o) => !failFirstSeen.has(o.id) && !(killsNow[o.id] > 0)).map((o) => o.id);
-  if (failFirstMissing.length && config.calibration.fail_first === "require") failures.push(`calibration: never seen failing: ${failFirstMissing.join(", ")}. Record a fail-first run (\`harness record --format failfirst\`) or a mutation report in which a check citing each of them kills a planted bug. A fail-first run is ${LOCAL_ONLY.slice(LOCAL_ONLY.indexOf("made"))}`);
+  if (failFirstMissing.length && config.calibration.fail_first === "require") failures.push(`calibration: never seen failing: ${failFirstMissing.join(", ")}. Run the check on the old code with \`harness run --fail-first\` (observed), have a person attest a failing run (\`harness record --format failfirst\`, at a terminal), or record a mutation report in which a check citing each of them kills a planted bug. A fail-first run is ${LOCAL_ONLY.slice(LOCAL_ONLY.indexOf("made"))}`);
   else if (failFirstMissing.length && config.calibration.fail_first === "warn") notes.push(`Never seen failing (no fail-first record, no planted bug killed): ${failFirstMissing.join(", ")}.`);
 
   // uncited failures: a failing test that names no obligation gates nothing, so it must at least be seen

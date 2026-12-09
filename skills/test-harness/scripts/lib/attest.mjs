@@ -35,6 +35,18 @@ export function attestedId(body) {
   return hashOf(rest);
 }
 
+/**
+ * FF1, AT4 (R4): what a fail-first record or flake evidence is about: one obligation, by its id and the statement of
+ * its claim (a kept case, by its key). Changing one word of the claim gives another hash.
+ * @param {{ claims?: Array<{ id: string, statement: string, obligations: Array<{ id: string }> }> }} contract
+ * @param {string} id
+ * @returns {string}
+ */
+export function obligationHash(contract, id) {
+  for (const cl of contract.claims ?? []) for (const o of cl.obligations ?? []) if (o.id === id) return hashOf({ id, statement: cl.statement });
+  return hashOf({ id, kept: true });
+}
+
 /** @param {unknown} v @returns {v is string} */
 const text = (v) => typeof v === "string" && v.trim() !== "";
 /** @param {unknown} v */
@@ -82,8 +94,15 @@ export function attestedIssue(r) {
     case "review": return text(r.rev) && text(r.lens) && text(r.reviewer) && typeof r.score === "number" && typeof r.confidence === "number" ? "" : "a review needs rev, lens, reviewer, score and confidence";
     case "retract": return text(r.retracts) && text(r.reason) ? "" : "a retraction needs retracts (the id it takes back) and a reason";
     case "waiver": return text(r.marker) && text(r.path) && typeof r.sha256 === "string" && /^[0-9a-f]{64}$/.test(r.sha256) && text(r.reason) ? "" : "a waiver needs its marker, its file (path) and that file's sha256, and a reason";
-    case "failfirst": return text(r.base_rev) && r.verdict === "fail" ? "" : "a fail-first record needs base_rev and verdict fail";
-    case "flake": return flakeIssue(r);
+    case "failfirst": {
+      // FF1 (R4): bound to its obligation and its failing cases, and says how it is known: observed by `harness run`, or attested by a person
+      if (!(text(r.base_rev) && r.verdict === "fail")) return "a fail-first record needs base_rev and verdict fail";
+      if (!Array.isArray(r.cases) || r.cases.length === 0 || r.cases.some((c) => typeof c !== "string")) return "a fail-first record names the cases that failed (cases): one made before they were kept is made again (harness run --fail-first, or a person with record --format failfirst)";
+      if (typeof r.obligation_sha256 !== "string" || !/^[0-9a-f]{64}$/.test(r.obligation_sha256)) return "a fail-first record names the obligation it is for (obligation_sha256)";
+      if (r.how === "observed") return typeof r.output_sha256 === "string" && /^[0-9a-f]{64}$/.test(r.output_sha256) && Array.isArray(r.command) && r.command.length > 0 && r.command.every((x) => typeof x === "string") ? "" : "an observed fail-first record carries what harness run saw (output_sha256 and command)";
+      return r.how === "attested" ? "" : 'a fail-first record says how it is known (how: "observed" by harness run, or "attested" by a person)';
+    }
+    case "flake": return typeof r.obligation_sha256 === "string" && /^[0-9a-f]{64}$/.test(r.obligation_sha256) ? flakeIssue(r) : "a flake record names the obligation it is for (obligation_sha256)";
     default: return "";
   }
 }

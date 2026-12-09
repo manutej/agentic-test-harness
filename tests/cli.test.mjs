@@ -407,13 +407,13 @@ test("I5 (X-14): when the report files cannot be written, the gate still exits w
 test("fail-first: a new check that passes on the base revision is refused", () => {
   const root = project();
   const passing = put(root, "base-pass.xml", JUNIT_GREEN);
-  const r = cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", passing, "--by", "Ana"]);
+  const r = cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", passing, "--by", "Ana"], SIGN);
   assert.equal(r.code, 3);
   assert.match(r.err, /does not test the change/);
   const failing = put(root, "base-fail.xml", '<testsuite><testcase classname="t" name="[C1.a] x"><failure message="expected refusal"/></testcase></testsuite>');
-  assert.equal(cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", failing, "--by", "Ana"]).code, 0);
+  assert.equal(cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", failing, "--by", "Ana"], SIGN).code, 0, "R4: a person attests it");
   const crash = put(root, "base-crash.xml", '<testsuite><testcase classname="t" name="[C1.a] x"><error message="ImportError"/></testcase></testsuite>');
-  assert.equal(cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", crash, "--by", "Ana"]).code, 3, "a crash is not a failing assertion");
+  assert.equal(cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", crash, "--by", "Ana"], SIGN).code, 3, "a crash is not a failing assertion");
 });
 
 test("reuse loop: search, show, capture, then cite the captured item", () => {
@@ -721,12 +721,12 @@ test("X9 (C6, X-8): any report file is refused for different code: mutation-elem
   const ff = put(root, "reports/ff.xml", '<testsuite><testcase classname="t" name="[C1.a] x"><failure message="expected refusal"/></testcase></testsuite>');
   git(["add", "."]); git(["commit", "-q", "-m", "one"]);
   assert.equal(cli(root, ["record", "--format", "mutation-elements", "--file", mut]).code, 0);
-  assert.equal(cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", ff, "--by", "Ana"]).code, 0);
+  assert.equal(cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", ff, "--by", "Ana"], SIGN).code, 0);
   put(root, "app.py", "x = 2\n");
   const m2 = cli(root, ["record", "--format", "mutation-elements", "--file", mut]);
   assert.equal(m2.code, 3, m2.out);
   assert.match(m2.err, /already recorded for other code/);
-  const f2 = cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", ff, "--by", "Ana"]);
+  const f2 = cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", ff, "--by", "Ana"], SIGN);
   assert.equal(f2.code, 3, f2.out);
   assert.match(f2.err, /already recorded for other code/);
 });

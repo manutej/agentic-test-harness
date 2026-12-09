@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decide } from "../skills/test-harness/scripts/lib/gate.mjs";
 import { exportTnh } from "../skills/test-harness/scripts/lib/tnh.mjs";
-import { REV, baseContract, gateInput, greenLedger, result, strict } from "./helpers.mjs";
+import { REV, baseContract, gateInput, greenLedger, result, strict, failFirst } from "./helpers.mjs";
 
 const review = (/** @type {string} */ lens, score = 0.9, confidence = 0.8) => ({ kind: "review", rev: REV, lens, score, confidence, reviewer: "reviewer-1" });
 /** @param {Array<Record<string, unknown>>} bodies @param {Array<Record<string, unknown>>} [keptBodies] */
@@ -56,7 +56,7 @@ test("TN4: the export is never greener than the gate: calibration and review fai
   cfg.review.weights = { "claim-coverage": 2 };
   const bodies = [
     ...greenLedger(),
-    ...["C1.a", "C1.b", "C2.a"].map((target) => ({ kind: "failfirst", rev: REV, target, base_rev: "base", verdict: "fail" })),
+    ...["C1.a", "C1.b", "C2.a"].map((target) => failFirst(target)),
     { kind: "mutation", rev: REV, totals: { killed: 1, survived: 9, timeout: 0, no_coverage: 0 }, kills_by_target: {} },
     { kind: "review", rev: REV, lens: "claim-coverage", score: 0.2, confidence: 1, reviewer: "r1" },
     { kind: "review", rev: REV, lens: "claim-coverage", score: 0.95, confidence: 1, reviewer: "r2" },

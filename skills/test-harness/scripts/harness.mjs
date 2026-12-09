@@ -23,7 +23,7 @@ import { addPack, allItems, capture, exportPack, loadPacks, search } from "./lib
 import { proofSummary, renderGate, renderGuide, renderIndex, renderMap } from "./lib/report.mjs";
 import { BINS, EXIT, ORACLES, PACK_KINDS, checkEngineDefs, checkerListIssues, checkerOf, enginesOf, isOneOf } from "./lib/taxonomy.mjs";
 import { exportTnh } from "./lib/tnh.mjs";
-import { UNION_LINE, appendAttested, attestedDigest, parseAttested, readAttested } from "./lib/attest.mjs";
+import { UNION_LINE, appendAttested, attestedDigest, obligationHash, parseAttested, readAttested } from "./lib/attest.mjs";
 
 /** @typedef {import("./lib/types.mjs").Contract} Contract */
 /** @typedef {import("./lib/types.mjs").Config} Config */
@@ -42,7 +42,7 @@ class Refusal extends Error {
 }
 
 /** Options that take no value. */
-const BOOL_FLAGS = new Set(["strict", "json", "check", "timed-out", "help", "with-ledger", "here", "from-ledger"]);
+const BOOL_FLAGS = new Set(["strict", "json", "check", "timed-out", "help", "with-ledger", "here", "from-ledger", "fail-first"]);
 /** Options that take exactly one value (some may be repeated). Anything else is refused: a typo must never be silently dropped. */
 const VALUE_FLAGS = new Set(["root", "as-of", "rev", "by", "format", "file", "target", "seed", "author", "tool", "tool-version", "command", "exit-code", "output-file", "expect", "expect-all", "engine", "proof-file",
   "killed", "survived", "timeout", "no-coverage", "scope", "lens", "score", "confidence", "reviewer", "note", "base-rev", "verdict", "timeout-ms", "title", "origin", "oracle", "approved-by", "bin",
@@ -1197,9 +1197,13 @@ function cmdRecord(root, flags) {
     if (v === "pass") throw new Refusal(`${target} passed on the base revision: it does not test the change (a new check must fail first)`);
     if (v !== "fail") throw new Refusal(`${target} was ${v} on the base revision, not a failing assertion: fail-first needs a real failure, not a crash or a skip`);
     const by = opt(flags, "by") ?? opt(flags, "author");
-    if (by === undefined || by.trim() === "") throw new Refusal(["--by is required: who made this failing run (a person, or the agent that planted the bug).", "A fail-first record is committed with the code in .harness/attested.jsonl, and every gate report names who made it."]);
-    const r = attest(root, flags, { kind: "failfirst", rev, target, base_rev: req(flags, "base-rev"), verdict: v, source: src, by, via: process.stdin.isTTY ? "terminal" : "no-terminal" });
-    say(`${target}  failed first on ${String(r.base_rev).slice(0, 12)}  ${r.id.slice(0, 12)}`, ATTESTED_SAID);
+    if (by === undefined || by.trim() === "") throw new Refusal(["--by is required: the person who attests this failing run.", "A fail-first record is committed with the code in .harness/attested.jsonl, and every gate report names who attested it."]);
+    // FF1 (R4, V2R-3): a report file handed in is not a run the harness saw, so a person attests it at a terminal and every
+    // report says "attested by <who>, not observed". `harness run --fail-first` is the observed route (anyone, an agent too)
+    const via = (() => { try { return personOnly("attesting a fail-first run"); } catch (e) { throw new Refusal([...(e instanceof Refusal ? e.lines : []), `The harness did not see this report made. To show a check fails first without a person, let the harness run it on the old code: harness run --fail-first --target ${target} --by <who> --file <report> -- <test command>`]); } })();
+    const failed = [...new Set(cases.filter((c) => c.status !== "pass").map((c) => c.name))].sort();
+    const r = attest(root, flags, { kind: "failfirst", rev, target, base_rev: req(flags, "base-rev"), verdict: v, cases: failed, how: "attested", obligation_sha256: obligationHash(contract, target), source: src, by, via });
+    say(`${target}  failed first on ${String(r.base_rev).slice(0, 12)}, attested by ${by} (not observed): ${failed.map((n) => n || "(the whole check)").join(", ")}  ${r.id.slice(0, 12)}`, ATTESTED_SAID);
     return EXIT.commit;
   }
   if (format === "judgement") {
@@ -1306,6 +1310,13 @@ function cmdRun(root, flags, rest) {
     }
     if (untied.length) throw new Refusal([`the command does not read ${untied.join(", ")}: it is not one of its arguments, under a folder it names, or in the Lake package or Cargo crate it builds.`, "Name each proof file in the command (lake env lean Proofs/Main.lean; verus src/lib.rs), or run the build that holds it (lake build; cargo verus build; cargo kani). Nothing was run or recorded."]);
   }
+  const failFirst = flags["fail-first"] === true;
+  if (failFirst && engine !== undefined) throw new Refusal("--fail-first is for checks, not proofs: give no --engine");
+  if (!failFirst && many(flags, "file").length) throw new Refusal("--file is for --fail-first: the report the command writes");
+  const ffBy = failFirst ? opt(flags, "by") ?? opt(flags, "author") : undefined;
+  if (failFirst && (ffBy === undefined || ffBy.trim() === "")) throw new Refusal("--by is required with --fail-first: who ran the check on the old code (a person, or the agent)");
+  const ffFiles = failFirst ? many(flags, "file").map((f) => resolve(f)) : [];
+  const ffBefore = new Map(ffFiles.map((f) => [f, existsSync(f) ? sha256(readFileSync(f)) : ""]));
   const plan = planRun(rest, process.platform, process.env, existsSync);
   const r = spawnSync(plan.file, plan.args, { cwd: root, encoding: "utf8", timeout, maxBuffer: 256 * 1024 * 1024, windowsVerbatimArguments: plan.windowsVerbatimArguments });
   const out = (r.stdout ?? "") + (r.stderr ?? "");
@@ -1318,6 +1329,28 @@ function cmdRun(root, flags, rest) {
   if (verdict === "pass" && proofFiles && (expect !== undefined || expectAll !== undefined)) verdict = outputProves(out, expect, expectAll, onlyLine(root, engine ?? "", expect, expectAll)) ? "pass" : "fail";
   else if (verdict === "pass" && expect !== undefined && !out.includes(expect)) verdict = "fail";
   const runRev = revDetailOf(root, flags);
+  // FF1 (R4, V2R-3): the observed route to a fail-first record: the harness runs the check on the old code and sees it
+  // fail. With --file, the JUnit report the command wrote during this run names the cases that failed.
+  if (failFirst) {
+    if (timedOut || r.error) throw new Refusal(`${rest[0]} ${timedOut ? "timed out" : "could not finish"}: a fail-first run needs a failing check, not a crash. Nothing was recorded.`);
+    /** @type {string[]} */
+    let failed = [""];
+    /** @type {Record<string, unknown> | undefined} */
+    let src;
+    if (ffFiles.length) {
+      for (const f of ffFiles) if (!existsSync(f) || sha256(readFileSync(f)) === ffBefore.get(f)) throw new Refusal(`${f} was not written by this run (${existsSync(f) ? "its content is what it was before the command ran" : "it does not exist"}): give the report the command writes. Nothing was recorded.`);
+      const srcs = reportFiles(ffFiles);
+      const { known, retired } = knownTargets(root, contract);
+      const cases = srcs.flatMap((one) => groupJUnit(one.text, { known, retired }).byTarget.get(target) ?? []);
+      if (cases.length === 0) throw new Refusal(`the report this run wrote has no case citing ${target}. Nothing was recorded.`);
+      if (verdictOf(cases) !== "fail") throw new Refusal(`${target} was ${verdictOf(cases)} in this run, not a failing assertion: a fail-first run must fail on the old code. Nothing was recorded.`);
+      failed = [...new Set(cases.filter((c) => c.status !== "pass").map((c) => c.name))].sort();
+      src = srcs.length === 1 ? { path: srcs[0].path, sha256: srcs[0].sha256 } : { path: `${srcs.length} report files`, sha256: sha256(srcs.map((x) => x.sha256).join("\n")), files: srcs.map((x) => ({ path: x.path, sha256: x.sha256 })) };
+    } else if (r.status === 0) throw new Refusal(`${rest.join(" ")} passed (exit 0): a fail-first run must fail on the old code. Nothing was recorded.`);
+    const rec = attest(root, flags, { kind: "failfirst", rev: runRev.rev, target, base_rev: runRev.rev, verdict: "fail", cases: failed, how: "observed", obligation_sha256: obligationHash(contract, target), output_sha256: sha256(out), command: rest, exit_code: r.status ?? -1, ...(src ? { source: src } : {}), by: String(ffBy), via: process.stdin.isTTY ? "terminal" : "no-terminal" });
+    say(`${target}  FAILED FIRST, observed: \`${rest.join(" ")}\` exit ${r.status ?? "none"} at ${runRev.rev.slice(0, 17)}; failing: ${failed.map((n) => n || "(the whole check)").join(", ")}  ${rec.id.slice(0, 12)}`, ATTESTED_SAID);
+    return EXIT.commit;
+  }
   /** @type {Record<string, unknown> | undefined} */
   let proof;
   if (proofFiles && engine !== undefined) {
@@ -1446,7 +1479,7 @@ function cmdAttest(root, flags) {
     say(`copied ${String(r.kind)} ${String(r.target ?? r.lens ?? "")} ${id.slice(0, 12)} -> ${record.id.slice(0, 12)}${typeof r.contract_sha256 === "string" && r.contract_sha256 !== hashNow ? " (made for an older contract: it will be listed as stale)" : ""}`);
   }
   for (const f of usable) {
-    const { record } = refusing(() => appendAttested(p.attested, { kind: "flake", target: f.q.target, cases: f.evidence.cases, runs: f.evidence.runs, by: String(f.q.owner ?? "") || "(not named)", reason: String(f.q.reason ?? ""), via, on, contract_sha256: hashNow }));
+    const { record } = refusing(() => appendAttested(p.attested, { kind: "flake", target: f.q.target, cases: f.evidence.cases, runs: f.evidence.runs, obligation_sha256: obligationHash(contract, f.q.target), by: String(f.q.owner ?? "") || "(not named)", reason: String(f.q.reason ?? ""), via, on, contract_sha256: hashNow }));
     n++;
     say(`copied the flake evidence of ${f.q.target} (${f.evidence.runs.length} run(s)) -> ${record.id.slice(0, 12)}`);
   }
@@ -1499,7 +1532,7 @@ function cmdQuarantine(root, pos, flags) {
   // AT6 (VA-7): the runs the quarantine rests on travel with it, so a CI gate with a fresh ledger sees the same flake.
   // A run carried there is never a pass: the gate reads it only as flake evidence. Written first: if the file cannot
   // take it, nothing is quarantined.
-  const flake = attest(root, flags, { kind: "flake", target, cases, runs: evidence.runs, by: opt(flags, "by") ?? owner, reason, via });
+  const flake = attest(root, flags, { kind: "flake", target, cases, runs: evidence.runs, obligation_sha256: obligationHash(contract, target), by: opt(flags, "by") ?? owner, reason, via });
   const before = hashOf(readQuarantine(p.quarantine));
   writeFileSync(p.quarantine, JSON.stringify(list, null, 2) + "\n");
   advanceLock(root, "quarantine", before);
@@ -1799,13 +1832,13 @@ Evidence (nothing is run unless you use \`run\`)
   record --format mutation-elements --file <json> [--scope S]            (Stryker family)
   record --format mutation-summary --killed N --survived N [--timeout N] [--no-coverage N] [--killing C1.a,C2.a] [--scope S]   (any other tool, e.g. mutmut)
   record --format review --lens L --score 0..1 --confidence 0..1 --reviewer WHO [--note TEXT]
-  record --format failfirst --target <id> --base-rev REV --file <xml> --by WHO
+  record --format failfirst --target <id> --base-rev REV --file <xml> --by WHO   (a person attests a failing run; every report says "not observed")
   record --format judgement --target <id> --verdict pass|fail --by WHO [--note TEXT]   (a person, at a terminal)
   record ... [--tool NAME] [--tool-version V] [--command CMD]   (any format: the tool that made the report; --scope S: how much a mutation run covered)
   record --format retract --id <record id> --reason R --by WHO                (a person takes back a mistaken record, or a retraction)
   record --format waiver --target <id> --marker M --proof-file F --reason R --by WHO   (a person: a scan marker in F is a false alarm)
   (judgement, review, failfirst, waiver, and a retraction of one of them, are written to .harness/attested.jsonl: commit it, and CI's gate reads them)
-  run --target <id> [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] [--engine E --proof-file F ... [--expect-all LINE]] -- <command ...>   (with --engine: a proof; the command must start one of the engine's checkers and read each F)
+  run --target <id> [--seed S] [--author A] [--expect TEXT] [--timeout-ms N] [--engine E --proof-file F ... [--expect-all LINE]] [--fail-first --by WHO [--file F]] -- <command ...>   (with --engine: a proof; the command must start one of the engine's checkers and read each F. With --fail-first: the check run on the old code must fail; F is the report the command writes)
 
 Rails
   keep add --title T [--target <id>] [--origin <ledger id>] [--oracle O] [--approved-by WHO] [--bin B]   ·   keep list   ·   keep retire --key K1 --reason R --by WHO

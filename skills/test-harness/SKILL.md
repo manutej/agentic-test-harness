@@ -73,7 +73,8 @@ Depth is the axis the pyramid leaves out. `harness guide <word>` explains a word
 5. **Run and record.** Run the team's own test command into an empty report folder, then
    `harness record --format junit --file <report or folder> --seed <seed> --author <who wrote the checks>`.
    Record failures too. Record all reports of one run in one command.
-6. **Calibrate.** Show the checks can fail: a fail-first run for new checks (`--format failfirst`) or a mutation
+6. **Calibrate.** Show the checks can fail: a fail-first run for new checks (`harness run --fail-first` on the old
+   code, so the harness sees it fail) or a mutation
    report (`--format mutation-pit` for PIT, `mutation-elements` for Stryker, `mutation-summary` for anything else).
 7. **Review, by someone else.** A different agent or person, started fresh, scores the work with the review lenses
    (`harness reuse search review --kind rubric`) and records `harness record --format review ...`. A reviewer who

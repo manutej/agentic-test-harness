@@ -7,6 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { idOf } from "../skills/test-harness/scripts/lib/chain.mjs";
 import { contractHash } from "../skills/test-harness/scripts/lib/contract.mjs";
+import { obligationHash } from "../skills/test-harness/scripts/lib/attest.mjs";
 
 export const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO = resolve(HERE, "..");
@@ -144,4 +145,14 @@ export function tty(root, args, input = "", env = {}) {
   const r = spawnSync("script", ["-qec", line, "/dev/null"], { encoding: "utf8", env: { ...process.env, HARNESS_SIGN_NONINTERACTIVE: "", ...env }, input });
   if (r.error) return null;
   return { code: r.status ?? -1, out: (r.stdout ?? "").replace(/\r\n/g, "\n").replace(/\x1b\[[0-9;]*[A-Za-z]/g, "") };
+}
+
+/**
+ * FF1 (R4): a fail-first ledger body that counts: observed by `harness run --fail-first` (output_sha256, command), for the
+ * contract version and obligation it names, with the whole check ("") as its failing case.
+ * @param {string} target
+ * @param {any} [contract] defaults to the signed base contract
+ */
+export function failFirst(target, contract = signed(baseContract())) {
+  return { kind: "failfirst", rev: "c".repeat(40), target, base_rev: "c".repeat(40), verdict: "fail", cases: [""], how: "observed", output_sha256: "d".repeat(64), command: ["pytest"], obligation_sha256: obligationHash(contract, target), contract_sha256: contractHash(contract), by: "dev" };
 }

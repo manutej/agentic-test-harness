@@ -11,7 +11,7 @@ import { delimiter, dirname, join } from "node:path";
 import { REPO, REV, baseContract, cli, gateInput, greenLedger, lenient, result, signed, tmp, tty, writeContract } from "./helpers.mjs";
 import { decide } from "../skills/test-harness/scripts/lib/gate.mjs";
 import { canon } from "../skills/test-harness/scripts/lib/canon.mjs";
-import { attestedId, readAttested } from "../skills/test-harness/scripts/lib/attest.mjs";
+import { attestedId, obligationHash, readAttested } from "../skills/test-harness/scripts/lib/attest.mjs";
 import { contractHash } from "../skills/test-harness/scripts/lib/contract.mjs";
 import { idOf } from "../skills/test-harness/scripts/lib/chain.mjs";
 
@@ -338,12 +338,12 @@ test("AT1, AT6 attack: a passing result put in the file is refused, and the runs
   assert.match(readAttested(f).problems.join("\n"), /line 1 \(result C1\.a by x\): it is a test result/);
   // the runs of a flake record, both passing, for an obligation with no result at this code: still no evidence
   const runs = [{ ...result("C1.a"), prev: "" }, { ...result("C1.a", "pass", { author: "y" }), prev: "" }].map((r) => ({ ...r, id: idOf(r) }));
-  const flake = att({ kind: "flake", target: "C1.a", cases: [""], runs, by: "x" });
+  const flake = att({ kind: "flake", target: "C1.a", cases: [""], runs, by: "x", obligation_sha256: obligationHash(signed(baseContract()), "C1.a") });
   const r = decide(gateInput({ bodies: greenLedger().slice(1), attested: [flake] }));
   assert.equal(r.obligations.find((o) => o.id === "C1.a")?.status, "fail");
   assert.match(String(r.obligations.find((o) => o.id === "C1.a")?.detail), /no evidence for this code/);
   // and a run whose content was changed inside the flake record is refused
-  const edited = att({ kind: "flake", target: "C1.a", cases: [""], runs: [runs[0], { ...runs[1], verdict: "fail" }], by: "x" });
+  const edited = att({ kind: "flake", target: "C1.a", cases: [""], runs: [runs[0], { ...runs[1], verdict: "fail" }], by: "x", obligation_sha256: obligationHash(signed(baseContract()), "C1.a") });
   writeFileSync(f, canon(edited) + "\n");
   assert.match(readAttested(f).problems.join("\n"), /does not match its own id/);
 });
@@ -543,12 +543,15 @@ test("AT9: a retraction of a record of the file goes to the file and travels; a 
   const g = JSON.parse(cli(root, ["gate", "--as-of", TODAY, "--json"], DESK).out);
   assert.equal(g.attested.find((/** @type {any} */ l) => l.kind === "judgement").status, "retracted");
   assert.equal(ob(g, "C2.p").status, "fail");
-  // fail-first: who made the failing run is named
+  // fail-first from a report file: a person attests it (R4), and who is named
   const base = report([["[C1.a] refuses an overlapping slot", "fail"]]);
-  const noBy = cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", base], DESK);
+  const noBy = cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", base], { ...DESK, ...SIGN });
   assert.equal(noBy.code, 3);
   assert.match(noBy.err, /--by is required/);
-  assert.equal(cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", base, "--by", "dev"], DESK).code, 0);
+  const agent = cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", base, "--by", "dev"], DESK);
+  assert.equal(agent.code, 3, "R4: without a terminal, a report file handed in is not attested by anyone");
+  assert.match(agent.err, /attesting a fail-first run needs a person at a terminal[\s\S]*harness run --fail-first --target C1\.a/);
+  assert.equal(cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", base, "--by", "dev"], { ...DESK, ...SIGN }).code, 0);
   // a bad line in the file: nothing more is written to it, and quarantine add sets nothing aside
   writeFileSync(file, readFileSync(file, "utf8") + "{not json\n");
   const q = cli(root, ["quarantine", "add", "--target", "C1.f", "--reason", "r", "--owner", "dev", "--expires", inDays(10), "--as-of", TODAY], { ...DESK, ...SIGN });
@@ -685,4 +688,93 @@ test("AT7 (R3, M16) at a pseudo-terminal: a person's record moves the lock; afte
   const yes = tty(root, ["lock", "--as-of", TODAY], "lock\n");
   assert.equal(yes?.code, 0, yes?.out);
   assert.equal(cli(root, ["lock", "--check"], DESK).code, 0);
+});
+
+/** A fail-first record as R4 asks for it: bound to the contract and the obligation, with the cases that failed. @param {any} contract @param {string} target @param {Record<string, unknown>} [extra] */
+const ffFor = (contract, target, extra = {}) => attFor(contract, { kind: "failfirst", rev: "c".repeat(40), target, base_rev: "c".repeat(40), verdict: "fail", cases: [""], how: "observed", output_sha256: "d".repeat(64), command: ["pytest", "-k", target], obligation_sha256: obligationHash(contract, target), by: "dev", ...extra });
+
+test("FF1, AT4 (V2R-3, R4): a fail-first record counts only for the contract version and obligation it was made for, and only while a case that failed is among the target's cases now", () => {
+  const cfg = lenient();
+  cfg.calibration.fail_first = "require";
+  const c = signed(baseContract());
+  const all = ["C1.a", "C1.b", "C2.a"].map((t) => ffFor(c, t));
+  assert.equal(decide(gateInput({ contract: c, config: cfg, attested: all })).decision, "commit");
+  // the claim re-signed with one word changed: every fail-first record of the old version is stale
+  const c2 = baseContract();
+  c2.claims[0].statement += " Really.";
+  const r = decide(gateInput({ contract: signed(c2), config: cfg, attested: all }));
+  assert.equal(r.decision, "reject");
+  assert.match(r.failures.join("\n"), /never seen failing: C1\.a, C1\.b, C2\.a/);
+  assert.ok(r.attested.every((l) => l.status === "stale" && /another version of the contract/.test(l.why)), JSON.stringify(r.attested));
+  // a fail-first record whose failing case is not among C1.a's cases at this revision: not this check
+  const other = decide(gateInput({ contract: c, config: cfg, attested: [ffFor(c, "C1.a", { cases: ["test_C1_a__adds_two"] }), all[1], all[2]] }));
+  assert.match(other.failures.join("\n"), /never seen failing: C1\.a/);
+  // a hand-written record with no mark of observation and no person: does not count
+  const bare = attFor(c, { kind: "failfirst", rev: REV, target: "C1.a", base_rev: "deadbeef", verdict: "fail", by: "agent", cases: [""], obligation_sha256: obligationHash(c, "C1.a") });
+  assert.match(decide(gateInput({ contract: c, config: cfg, attested: [bare, all[1], all[2]] })).failures.join("\n"), /never seen failing: C1\.a/);
+});
+
+test("FF1 (V2R-3, R4): an attested fail-first record counts, and every report says attested by who, not observed; an old ledger fail-first record without these marks does not count", () => {
+  const cfg = lenient();
+  cfg.calibration.fail_first = "require";
+  const c = signed(baseContract());
+  const att1 = ffFor(c, "C1.a", { how: "attested", output_sha256: undefined, command: undefined, by: "Ana", via: "terminal" });
+  const r = decide(gateInput({ contract: c, config: cfg, attested: [att1, ffFor(c, "C1.b"), ffFor(c, "C2.a")] }));
+  assert.equal(r.decision, "commit", r.failures.join("\n"));
+  assert.ok(r.notes.some((n) => /Fail-first attested by Ana, not observed: C1\.a/.test(n)), r.notes.join("\n"));
+  assert.match(String(r.attested.find((l) => l.target === "C1.a")?.verdict), /attested by Ana, not observed/);
+  const old = ["C1.a", "C1.b", "C2.a"].map((target) => ({ kind: "failfirst", rev: "c".repeat(40), target, base_rev: "base", verdict: "fail" }));
+  assert.equal(decide(gateInput({ contract: c, config: cfg, bodies: [...greenLedger(), ...old] })).decision, "reject");
+});
+
+test("Q2, AT4 (V2R-3, R4): flake evidence is bound to the contract version and its obligation: re-signed, the quarantine has no evidence until a person adds it again", () => {
+  const c = signed(baseContract());
+  const runs = [result("C2.a", "pass"), result("C2.a", "fail")].map((b, i) => { const x = { ...b, author: `r${i}`, prev: "" }; return { ...x, id: idOf(x) }; });
+  const flake = attFor(c, { kind: "flake", target: "C2.a", cases: [""], runs, by: "ana", reason: "timing", obligation_sha256: obligationHash(c, "C2.a") });
+  const q = [{ target: "C2.a", reason: "timing", owner: "ana", expires: "2026-12-31", added: "2026-12-07", via: "terminal", cases: [""] }];
+  assert.equal(ob(decide(gateInput({ contract: c, attested: [flake], quarantine: q })), "C2.a").status, "quarantined");
+  const c2 = baseContract();
+  c2.claims[1].statement += " Really.";
+  const r = decide(gateInput({ contract: signed(c2), attested: [flake], quarantine: q }));
+  assert.equal(ob(r, "C2.a").status, "fail");
+  assert.equal(r.attested[0].status, "stale");
+});
+
+test("FF1 (V2R-3, R4) CLI: an agent's hand-written JUnit is not a fail-first run; harness run --fail-first sees the check fail, and the record counts once a person locks it; re-signed with one word changed, it does not", () => {
+  const root = desk({ quarantine: false });
+  const cfgFile = join(root, ".harness", "config.json");
+  writeFileSync(cfgFile, JSON.stringify({ ...JSON.parse(readFileSync(cfgFile, "utf8")), calibration: { fail_first: "require" } }, null, 2) + "\n");
+  assert.equal(cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
+  const fake = report([["[C1.a] refuses an overlapping slot", "fail"]]);
+  assert.equal(cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "deadbeef", "--file", fake, "--by", "agent"], DESK).code, 3, "the verifier's attack: no terminal, no switch");
+  const out = join(tmp(), "base.xml");
+  const script = (/** @type {string} */ status) => put(tmp(), "t.mjs", `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(out)}, ${JSON.stringify(readFileSync(report([["[C1.a] refuses an overlapping slot", status], ["[C1.f] steady case", "pass"]]), "utf8"))});\nprocess.exit(${status === "fail" ? 1 : 0});\n`);
+  const passes = cli(root, ["run", "--fail-first", "--target", "C1.a", "--by", "agent", "--file", out, "--", process.execPath, script("pass")], DESK);
+  assert.equal(passes.code, 3, "it must fail on the old code");
+  assert.match(passes.err, /C1\.a was pass in this run/);
+  const stale = cli(root, ["run", "--fail-first", "--target", "C1.a", "--by", "agent", "--file", out, "--", process.execPath, "-e", "process.exit(1)"], DESK);
+  assert.equal(stale.code, 3, "a report the run did not write");
+  assert.match(stale.err, /was not written by this run/);
+  const seen = cli(root, ["run", "--fail-first", "--target", "C1.a", "--by", "agent", "--file", out, "--", process.execPath, script("fail")], DESK);
+  assert.equal(seen.code, 0, seen.err);
+  assert.match(seen.out, /FAILED FIRST, observed: .* failing: t › \[C1\.a\] refuses an overlapping slot/);
+  const env = { ...DESK };
+  for (const t of ["C1.f"]) assert.equal(cli(root, ["run", "--fail-first", "--target", t, "--by", "agent", "--", process.execPath, "-e", "process.exit(1)"], env).code, 0);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", report(GREEN), "--author", "dev"], DESK).code, 0);
+  assert.equal(cli(root, ["gate", "--as-of", TODAY], DESK).code, 3, "made without a terminal: not anchored until a person locks");
+  assert.equal(cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
+  const g = JSON.parse(cli(root, ["gate", "--as-of", TODAY, "--json"], DESK).out);
+  // C1.a's failing case runs at this revision: seen failing; C1.f's whole-check fail-first names a case ("") that no run here has
+  assert.deepEqual(g.calibration.fail_first_missing, ["C1.f"]);
+  assert.match(g.attested.find((/** @type {any} */ l) => l.kind === "failfirst" && l.target === "C1.a").verdict, /^fail \(observed: `.*` failed on /);
+  // the claim re-signed with one word changed: the fail-first record does not carry over
+  const c = JSON.parse(readFileSync(join(root, ".harness", "contract.json"), "utf8"));
+  c.claims[0].statement = c.claims[0].statement.replace("No two", "No two or more");
+  delete c.signature;
+  writeContract(root, c);
+  assert.equal(cli(root, ["sign", "--by", "Ana", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
+  assert.equal(cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
+  const re = JSON.parse(cli(root, ["gate", "--as-of", TODAY, "--json"], DESK).out);
+  assert.deepEqual(re.calibration.fail_first_missing, ["C1.a", "C1.f"]);
+  assert.ok(re.attested.filter((/** @type {any} */ l) => l.kind === "failfirst").every((/** @type {any} */ l) => l.status === "stale"));
 });

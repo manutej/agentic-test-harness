@@ -8,7 +8,8 @@ Stated plainly, so nobody discovers them in production.
    The defence is who records (CI, from its own run), not the file format.
 2. **The signature is a statement, not a proof of identity.** Every act only a person may do refuses without a
    terminal: `harness sign`, `harness lock` (writing it; `lock --check` is open to all), `quarantine add`,
-   `keep retire`, `record --format judgement`, `record --format retract`, `record --format waiver` and
+   `keep retire`, `record --format judgement`, `record --format retract`, `record --format waiver`,
+   `record --format failfirst` (a report file the harness did not see made; `run --fail-first` is open to all) and
    `attest --from-ledger`. "A terminal" means standard input is one: a pseudo-terminal (`script -qc "..." /dev/null`,
    `expect`, an agent's terminal tool) passes, and the record says `via: terminal` (V2A-6). Anyone who can edit
    `.harness/` can also write a signature block, a lock, a quarantine entry or a record by hand. The defence is code
@@ -55,6 +56,12 @@ Stated plainly, so nobody discovers them in production.
    `git diff .harness/attested.jsonl` for the rest. Records an older version left in the local
    ledger count only at the desk until a person runs `harness attest --from-ledger`. A
    required fail-first and mutation can be met without the file too: a mutation run CI makes itself counts.
+   A fail-first record "observed" by `harness run --fail-first` means the harness ran that command and saw it fail:
+   the command is in the record and in every report, but the harness cannot tell a real test from a script that
+   writes a failing report and exits 1, so a person reads the command when they lock. One "attested" by a person is
+   their word, and every report says "attested by <who>, not observed". A fail-first record counts only for the
+   contract version it was made for: after a claim is re-signed, the check must be seen failing again (on the old
+   code, or against a planted bug), or killed by a mutant.
 12. **One report is one run only byte for byte.** The same bytes count once toward `min_runs`; a rerun is trusted to
    be a rerun. A report edited by one byte, or one run's per-class files recorded in separate commands, counts as more
    than one run (VA-10). CI recording its own runs is the defence.
