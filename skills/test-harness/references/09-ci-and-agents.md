@@ -185,7 +185,7 @@ The copy never removes its original: the gate at your desk reads both, and CI, w
 
 #### The walk, from a desk to CI
 
-Run for real with Git, pytest 9.1 and this skill installed with `--target copilot`, on 8 December 2026.
+Run for real with Git, pytest 9.1 and this skill installed with `--target copilot`, on 9 December 2026.
 `HARNESS_SIGN_NONINTERACTIVE=1` stands for a person at a terminal (signing, the quarantine, the judgement, the lock);
 outside tests and demos, a person types those commands. `harness` is
 `node .github/skills/test-harness/scripts/harness.mjs`, as in the template.
@@ -195,19 +195,23 @@ loaded machine) and `C2.p` (a `policy` obligation Dana judges).
 
 ```
 $ harness sign --by "Ana"
+Signed by Ana on 2026-12-09.
 $ pytest --junitxml=reports/run1.xml;          harness record --format junit --file reports/run1.xml --author dev
-C1.a  PASS  (1 case(s))  12b1fc3dfa3a
-C1.f  PASS  (2 case(s))  e93e8b963ac0
+C1.a  PASS  (1 case(s))  7604d1282fd1
+C1.f  PASS  (2 case(s))  e330899b8f96
 $ SLOW=1 pytest --junitxml=reports/run2.xml;   harness record --format junit --file reports/run2.xml --author dev
-C1.a  PASS  (1 case(s))  9dea5e27fa92
-C1.f  FAIL  (2 case(s))  9659962e62b4
+C1.a  PASS  (1 case(s))  6e1d2f3ef617
+C1.f  FAIL  (2 case(s))  85f9268f32c1
 $ harness quarantine add --target C1.f --reason "answers_fast fails on a loaded machine" --owner dev --expires 2027-01-31
-Flake evidence (2 run(s)) written to .harness/attested.jsonl  b71e6a396705: commit it with quarantine.json.
+Flake evidence (2 run(s)) written to .harness/attested.jsonl  d47d72a7437d: commit it with quarantine.json.
 C1.f quarantined until 2027-01-31. Set aside: tests.test_booking › test_C1_f__answers_fast.
 $ harness record --format judgement --target C2.p --verdict pass --by Dana --note "read the refusal page"
-C2.p  judged pass by Dana  9d5dbdd0cfe3
+C2.p  judged pass by Dana  287a32572adf
 Written to .harness/attested.jsonl: commit it with the code, and every gate reads it, CI's included.
 $ harness lock
+.harness/attested.jsonl since the last lock (2 change(s); each line says how its record claims it was made: a line written by hand can claim anything, so read `git diff .harness/attested.jsonl` too):
+  + flake C1.f flaky: tests.test_booking › test_C1_f__answers_fast by dev (without a terminal: the test switch) on 2026-12-09  d47d72a7437d
+  + judgement C2.p pass by Dana (without a terminal: the test switch) on 2026-12-09  287a32572adf
 LOCK: written (3 obligation(s), kept 0, ledger not anchored). Commit .harness/lock.json.
 $ git add -A && git commit -m "..."
 $ git ls-files .harness
@@ -220,53 +224,69 @@ $ git ls-files .harness
 .harness/quarantine.json
 ```
 
-In CI: a fresh checkout of that commit, no ledger, and the template's steps (`assets/ci-github-actions.yml`): run the
-tests into `$RUNNER_TEMP/reports`, record, `lock --check`, gate.
+`harness lock` lists the two records before it accepts them. Typed at a terminal, the person is asked twice in this
+walk: "sign" when signing, and "lock" here. The quarantine and the judgement, made at a terminal, ask nothing; and
+once a lock exists, a record a person makes at a terminal moves it with no question.
+
+In CI: a fresh checkout of that commit (`git clone --depth 1` gives the same output), no ledger, and the template's
+steps (`assets/ci-github-actions.yml`): run the tests into `$RUNNER_TEMP/reports`, record, `lock --check`, gate.
 
 ```
-$ harness record --format junit --file "$RUNNER_TEMP/reports/pytest.xml" --seed 20261207 --tool pytest --author ci-bot
-C1.a  PASS  (1 case(s))  2f62abd2a9e1
-C1.f  PASS  (2 case(s))  66650f8d3bc2
+$ harness record --format junit --file $RUNNER_TEMP/reports/pytest.xml --seed 20261207 --tool pytest --author ci-bot
+C1.a  PASS  (1 case(s))  225f486ef340
+C1.f  PASS  (2 case(s))  3d6cec455757
 $ harness lock --check
 LOCK: unchanged
 $ harness gate
-GATE: COMMIT (exit 0) for code state tree.e324910b9fa7
+GATE: COMMIT (exit 0) for code state tree.5af774b01f56
   2 of 3 obligation(s) pass; 1 open; kept 0/0.
   from .harness/attested.jsonl (2):
-    counts  flake C1.f flaky: tests.test_booking › test_C1_f__answers_fast by dev on 2026-12-08 (no terminal: test switch)  b71e6a396705
-    counts  judgement C2.p pass by Dana on 2026-12-08 (no terminal: test switch)  9d5dbdd0cfe3
+    used      flake C1.f flaky: tests.test_booking › test_C1_f__answers_fast by dev on 2026-12-09 (no terminal: test switch)  d47d72a7437d
+    used      judgement C2.p pass by Dana on 2026-12-09 (no terminal: test switch)  287a32572adf
+    2 used; not counted: 0 stale, 0 unused, 0 retracted, 0 not anchored
   Report: .harness/GATE.md
 ```
 
 `C2.p` passes on Dana's committed judgement. The quarantine holds: its flake evidence came with it, and the other case
-of `C1.f` ran at this code. Had that other case failed, `C1.f` would fail.
+of `C1.f` ran at this code. Had that other case failed, `C1.f` would fail. The records the decision used are listed
+first; anything that did not count is counted after them.
 
 One line of `src/booking.py` changes, and CI runs again (a new job, so a fresh ledger):
 
 ```
 $ harness gate
-GATE: REJECT (exit 2) for code state tree.2d106095df43
-  failed:  C2.p: no judgement recorded at this revision (judge: Dana). 1 judgement(s) in .harness/attested.jsonl do not count here: by Dana on 2026-12-08, made for other code (tree.e324910b9fa7; changed, appeared or disappeared since, at the top of the repository: src/): the person makes it again at this code. That record is made by a person or a reviewer: ...
+GATE: REJECT (exit 2) for code state tree.e122f2a41aae
+  failed:  C2.p: no judgement recorded at this revision (judge: Dana). 1 judgement(s) in .harness/attested.jsonl do not count here: by Dana on 2026-12-09, made for other code (tree.5af774b01f56; chang ...
   1 of 3 obligation(s) pass; 1 open; kept 0/0.
   from .harness/attested.jsonl (2):
-    STALE   judgement C2.p pass by Dana on 2026-12-08 (no terminal: test switch)  9d5dbdd0cfe3: made for other code (...): the person makes it again at this code
-    counts  flake C1.f flaky: tests.test_booking › test_C1_f__answers_fast by dev on 2026-12-08 (no terminal: test switch)  b71e6a396705
+    used      flake C1.f flaky: tests.test_booking › test_C1_f__answers_fast by dev on 2026-12-09 (no terminal: test switch)  d47d72a7437d
+    1 used; not counted: 1 stale, 0 unused, 0 retracted, 0 not anchored; each listed in .harness/GATE.md
+    STALE     judgement C2.p pass by Dana on 2026-12-09 (no terminal: test switch)  287a32572adf: made for other code (tree.5af774b01f56; changed, appeared or disappeared since, at the top of the repo ...
+  Report: .harness/GATE.md
 ```
 
 Dana's judgement was about other code: it no longer counts, and the report says so. The flake evidence still counts
-(it is evidence about the test, from any revision).
+(it is evidence about the test, from any revision of the code, for the claim as it was signed).
 
 Back on the committed code, someone edits the committed file by hand and turns the verdict into `fail`:
 
 ```
 $ harness lock --check
 LOCK: DRIFT
-  .harness/attested.jsonl changed since the lock (a line added, removed or edited outside the harness commands, or a merge): a person reads `git diff .harness/attested.jsonl`, then runs `harness lock`
-  refused: .harness/attested.jsonl line 2 (judgement C2.p by Dana): its content does not match its id, so it was edited after it was made (a verdict, a name, a date?). A record is never edited: remove the line, and the person makes the record again with its harness command
+  .harness/attested.jsonl changed since the lock (a record made without a terminal, a line added, removed or edited by hand, or a merge); none of its records counts until a person reads them and runs ...
+    - judgement C2.p pass by Dana (without a terminal: the test switch) on 2026-12-09  287a32572adf
+  refused: .harness/attested.jsonl line 2 (judgement C2.p by Dana): its content does not match its id, so it was edited after it was made (a verdict, a name, a date?). A record is never edited: remove ...
 $ harness gate
-GATE: INVALID (exit 3) for code state tree.e324910b9fa7
-  refused: .harness/attested.jsonl changed without the lock following: ...
-  refused: .harness/attested.jsonl line 2 (judgement C2.p by Dana): its content does not match its id, ...
+GATE: INVALID (exit 3) for code state tree.5af774b01f56
+  refused: .harness/attested.jsonl changed without the lock following: a record was made without a terminal (by an agent, a script or the test switch), or a line was added, removed or edited by hand, ...
+  refused: .harness/attested.jsonl line 2 (judgement C2.p by Dana): its content does not match its id, so it was edited after it was made (a verdict, a name, a date?). A record is never edited: remove ...
+  failed:  C1.f: quarantined, but its flake evidence in .harness/attested.jsonl is not anchored by the lock, so it does not count here: a person reads it (harness lock lists it) and runs harness lock ...
+  failed:  C2.p: no judgement recorded at this revision (judge: Dana). That record is made by a person or a reviewer: the harness command writes it to .harness/attested.jsonl, which goes into Git with ...
+  1 of 3 obligation(s) pass; 0 open; kept 0/0.
+  from .harness/attested.jsonl (1):
+    0 used; not counted: 0 stale, 0 unused, 0 retracted, 1 not anchored; each listed in .harness/GATE.md
+    NOT ANCHORED flake C1.f flaky: tests.test_booking › test_C1_f__answers_fast by dev on 2026-12-09 (no terminal: test switch)  d47d72a7437d: not anchored by the lock: the lock is missing or does not ...
+  Report: .harness/GATE.md
 ```
 
 `tests/attested.test.mjs` plays the same walk on every `npm test`, with the template's own steps.

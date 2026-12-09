@@ -378,7 +378,7 @@ core/intervals  (generator)  Generating intervals and schedules
       <li><div><h3>Run the team's tests and write JUnit XML</h3><p>Fail the job if the test tool wrote no report.</p></div></li>
       <li><div><h3>Record, then check the lock, then gate</h3>${cmd('harness record --format junit --file "$RUNNER_TEMP/reports" --author "$GITHUB_ACTOR"\nharness lock --check\nharness gate')}</div></li>
       <li><div><h3>Publish <code>.harness/GATE.md</code> in the job summary</h3><p>Never pass <code>--rev</code> or <code>--as-of</code> to the gating command.</p></div></li>
-      <li><div><h3>What a run cannot make, CI reads from the code</h3><p>A person's judgement, a review, a fail-first record, a waiver and a quarantine's flake evidence are written to <code>.harness/attested.jsonl</code>, which is committed. CI's gate reads it and lists each record it took from it. A judgement or a review counts only for the code it was made for.</p></div></li>
+      <li><div><h3>What a run cannot make, CI reads from the code</h3><p>A person's judgement, a review, a fail-first record, a waiver and a quarantine's flake evidence are written to <code>.harness/attested.jsonl</code>, which is committed. CI's gate reads it and lists each record it took from it, the ones it used first. A judgement or a review counts only for the code it was made for; every record, only while the committed lock anchors the file. One made without a terminal waits until a person, shown it by <code>harness lock</code>, accepts it.</p></div></li>
     </ol>
     <div class="plate">
       <div class="ph"><h3>Protect the files that weaken the gate when edited</h3><p>In <code>CODEOWNERS</code>:</p></div>
@@ -398,7 +398,7 @@ core/intervals  (generator)  Generating intervals and schedules
   ${head(11, "limits", "What it does not prove", ["references/10-limits.md"], "The limits are part of the product. These are the ones to know before you rely on a green gate.")}
   <ol class="steps cols">
     <li><div><h3>It records; it does not run</h3><p><code>harness record</code> stores what a report says. A hand-written report is accepted. The defence is CI recording from its own run.</p></div></li>
-    <li><div><h3>A signature is a statement, not proof of identity</h3><p>The CLI refuses to sign without a terminal. It cannot prove who was at the keyboard. A record in <code>.harness/attested.jsonl</code> is trusted exactly as far, and no further.</p></div></li>
+    <li><div><h3>A signature is a statement, not proof of identity</h3><p>The CLI refuses to sign without a terminal. It cannot prove who was at the keyboard. A record in <code>.harness/attested.jsonl</code> is trusted exactly as far as the lock and the signature, and no further.</p></div></li>
     <li><div><h3>The settings are not signed</h3><p>Anyone can relax <code>.harness/config.json</code>. Every gate report prints what the settings let through.</p></div></li>
     <li><div><h3>Commit means “nothing recorded contradicts the signed claims”</h3><p>It does not mean the claims are the right ones.</p></div></li>
     <li><div><h3>No law of the gate is machine-proven</h3><p>The laws are held by example and by seeded generated tests.</p></div></li>

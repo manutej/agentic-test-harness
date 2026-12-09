@@ -1039,3 +1039,15 @@ test("AT7 (R3): a record removed in a commit is listed with its kind, target and
   assert.equal(chk.code, 2);
   assert.match(chk.out, new RegExp(`- judgement C2\\.p pass by Dana \\(without a terminal: the test switch\\) on \\S+ {2}${j.id.slice(0, 12)}`));
 });
+
+test("AT12 (R2): a failure says when the records it needs are in the file but not anchored by the lock", () => {
+  const c = policyContract();
+  const j = attFor(c, { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana" });
+  const r = decide(gateInput({ contract: c, attested: [j], attestedAnchored: false }));
+  assert.match(String(r.obligations.find((o) => o.id === "C1.h")?.detail), /1 judgement\(s\) in \.harness\/attested\.jsonl do not count here: by Dana on 2026-12-07, not anchored by the lock/);
+  const s2 = signed(baseContract());
+  const runs = [result("C2.a", "pass"), result("C2.a", "fail")].map((b, i) => { const x = { ...b, author: `r${i}`, prev: "" }; return { ...x, id: idOf(x) }; });
+  const flake = attFor(s2, { kind: "flake", target: "C2.a", cases: [""], runs, by: "ana", reason: "timing", obligation_sha256: obligationHash(s2, "C2.a") });
+  const q = [{ target: "C2.a", reason: "timing", owner: "ana", expires: "2026-12-31", added: "2026-12-07", via: "terminal", cases: [""] }];
+  assert.match(ob(decide(gateInput({ contract: s2, attested: [flake], quarantine: q, attestedAnchored: false })), "C2.a").detail, /flake evidence in \.harness\/attested\.jsonl is not anchored by the lock/);
+});

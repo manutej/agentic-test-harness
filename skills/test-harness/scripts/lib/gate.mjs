@@ -572,7 +572,7 @@ export function decide(input) {
       }
       const ok = last !== undefined && last.verdict === "pass" && typeof last.by === "string" && last.by.trim() !== "";
       // AT4: a judgement made for other code is listed as stale, and the failure says so
-      const staleHere = lines.filter((l) => l.kind === "judgement" && l.target === o.id && l.status === "stale");
+      const staleHere = lines.filter((l) => l.kind === "judgement" && l.target === o.id && (l.status === "stale" || l.status === "not anchored"));
       if (!ok) { put({ ...base, status: "fail", detail: `no judgement recorded at this revision (judge: ${o.judge}).${staleHere.length ? ` ${staleHere.length} judgement(s) in .harness/attested.jsonl do not count here: ${staleHere.map((l) => `by ${l.by} on ${l.on}, ${l.why}`).join("; ")}.` : ""} ${LOCAL_ONLY}` }); continue; }
       // PJ1: who judged is shown against the judge the contract names, every time
       const someoneElse = String(last.by).trim() !== String(o.judge ?? "").trim();
@@ -600,6 +600,7 @@ export function decide(input) {
       if (o.hard_stop) put({ ...base, status: "fail", detail: "a hard-stop obligation cannot be quarantined" });
       else if (here.length === 0) put({ ...base, status: "fail", detail: `no evidence for this code: a quarantine sets aside failing cases, it does not stand in for a run. Rerun the tests and record again: at least one case not set aside must run at this code` });
       else if (others.length > 0 && !ranOthers) put({ ...base, status: "fail", detail: `no evidence for this code: a quarantine sets aside failing cases, it does not stand in for a run. Only the set-aside case(s) were recorded; did not run at this revision: ${others.map(caseLabel).sort().slice(0, 5).join(", ")}${others.length > 5 ? ` and ${others.length - 5} more` : ""}` });
+      else if (unproven.length && lines.some((l) => l.kind === "flake" && l.target === o.id && l.status === "not anchored")) put({ ...base, status: "fail", detail: `quarantined, but its flake evidence in .harness/attested.jsonl is not anchored by the lock, so it does not count here: a person reads it (harness lock lists it) and runs harness lock in a terminal` });
       else if (unproven.length) put({ ...base, status: "fail", detail: `quarantined without evidence: neither the ledger nor .harness/attested.jsonl shows ${unproven.map(caseLabel).join(", ")} both passing and failing at one revision. \`harness quarantine add\` writes the runs it rested on to .harness/attested.jsonl, which goes into Git with the code; a quarantine added by an older version did not: a person runs \`harness attest --from-ledger\` where those runs are recorded, or lifts the quarantine and adds it again (references/09-ci-and-agents.md, Records that travel)` });
       else if (q.expires < asOf) put({ ...base, status: "fail", detail: `quarantine expired on ${q.expires} (owner: ${q.owner})` });
       else if (steady.length) put({ ...base, status: "fail", detail: `failed at this revision in case(s) the quarantine does not cover: ${steady.join(", ")}. The quarantine sets aside only ${q.cases.map(caseLabel).join(", ")}` });
