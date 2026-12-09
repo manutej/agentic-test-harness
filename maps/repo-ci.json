@@ -10,7 +10,7 @@
     }
   ],
   "seen": {
-    "digest": "ed7d62135c46693e",
+    "digest": "8fbae3439e932228",
     "by": "Claude Opus builder (not yet read by a person)"
   },
   "start": "setup",
@@ -19,7 +19,7 @@
       "name": "setup",
       "label": "Set up nine runners",
       "who": "ci",
-      "does": "Three systems by Node 18, 20 and 22. A separate job builds the Java example and is allowed to fail."
+      "does": "Three systems by Node 18, 20 and 22. Other jobs: the Java example (may fail); proofs with real Lean and z3 (not yet run)."
     },
     {
       "name": "typecheck",

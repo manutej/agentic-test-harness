@@ -39,6 +39,30 @@ jobs:
         shell: bash
         run: node tools/maps.mjs touched --base "${{ github.event.pull_request.base.sha || github.event.before }}" --summary >> "$GITHUB_STEP_SUMMARY"
 
+  proof-checkers:
+    # V2P-12: the tests that need real checkers (Lean 4.15 and Lake, z3) skip, saying so, where they are absent. This job
+    # installs them so CI runs those tests too. Written in fix round E4b and not yet run on GitHub: the first run is
+    # the check that the install lines work.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Install Lean 4.15.0 (elan) and z3 (PyPI z3-solver)
+        shell: bash
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.15.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          pip install z3-solver
+      - run: npm ci
+      - name: The proof tests with real Lean and z3 (none may skip here)
+        shell: bash
+        run: |
+          node --test tests/lean-pin.test.mjs tests/smt.test.mjs 2>&1 | tee proof-tests.log
+          ! grep -q "SKIPPED: no" proof-tests.log
+
   java-example:
     # The Java example was never built where this repository was written. This job is the first real run:
     # it is allowed to fail until someone confirms the dependency versions, and it uploads the reports either way.
