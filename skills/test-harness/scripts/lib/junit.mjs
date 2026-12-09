@@ -4,13 +4,18 @@
  * It reads structure only: testcase elements and their failure / error / skipped children.
  * Laws: JU1 a testcase with no child verdict is a pass · JU2 failure, error and skipped are never a pass ·
  *       JU3 entities in names are decoded · JU4 text that is not a JUnit report yields zero cases, never a pass ·
- *       JU6 a <property name="claim" value="C1.a"/> inside a testcase is read as a citation (pytest record_property).
+ *       JU6 a <property name="claim" value="C1.a"/> inside a testcase is read as a citation (pytest record_property) ·
+ *       JU9 a report in which any element, comment or CDATA block is left open was cut off, and is refused ·
+ *       JU10 every failure, error or skipped element is read, inside a testcase, or the report is refused ·
+ *       JU11 a report that declares its own entities is refused.
  */
 
 /** @typedef {"pass" | "fail" | "error" | "skipped"} CaseStatus */
 /** @typedef {{ name: string, classname: string, status: CaseStatus, message: string, time_ms: number, claims: string[] }} TestCase */
 
 const TAG = /<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->|<(\/?)([A-Za-z_][\w.:-]*)((?:\s+[\w.:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g;
+// comments and CDATA in one pass, the way TAG reads them, so "<!--" printed inside CDATA cannot swallow later cases
+const STRIP = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g;
 const ATTR = /([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 
 /**
@@ -47,7 +52,7 @@ function attrs(raw) {
  * @returns {number}
  */
 export function countTestcaseTags(xml) {
-  const bare = xml.replace(/<!--[\s\S]*?-->/g, "").replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "");
+  const bare = xml.replace(STRIP, "");
   return (bare.match(/<testcase[\s/>]/g) ?? []).length;
 }
 
@@ -93,4 +98,44 @@ export function parseJUnit(xml) {
   }
   if (cur) cases.push(cur);
   return cases;
+}
+
+const VERDICT = /^(failure|error|skipped|flakyFailure|flakyError|rerunFailure|rerunError)$/;
+
+/**
+ * JU9, JU10, JU11: why this report cannot be trusted even though every testcase element was read, or "" when it can.
+ * Each is a fail-open trap: a file cut off before a failure, a failure written in a form this reader skips, or an
+ * entity this reader does not expand would otherwise turn a failing test into a pass.
+ * @param {string} xml
+ * @returns {string}
+ */
+export function reportProblem(xml) {
+  const bare = xml.replace(STRIP, "");
+  // JU11: entities declared inside the file are not expanded by this reader, so they could hide a verdict
+  if (/<!ENTITY/i.test(bare)) return "the file declares its own XML entities, which this reader does not expand";
+  // JU9: a comment or CDATA block that never ends, or an element that is never closed, means the file was cut off
+  if (bare.includes("<!--") || bare.includes("<![CDATA[")) return "the file ends inside a comment or CDATA block, so it was cut off and later results may be missing";
+  if (/<[^>]*$/.test(bare)) return "the file ends in the middle of a tag, so it was cut off and later results may be missing";
+  const tags = [...bare.matchAll(TAG)].filter((m) => m[2]);
+  if ((bare.match(/<\/?[A-Za-z_]/g) ?? []).length !== tags.length) return "a tag in the file could not be read, so the file is damaged or uses a layout this reader does not know";
+  /** @type {string[]} */
+  const open = [];
+  for (const m of tags) {
+    const name = m[2];
+    if (m[4] === "/") continue;
+    if (m[1] !== "/") { open.push(name); continue; }
+    if (open.pop() !== name) return `the element </${name}> does not close the element opened before it, so the file is damaged or holds a tag this reader cannot read`;
+  }
+  if (open.length) return `the file ends before its closing </${open[0]}> tag, so it was cut off and later results may be missing`;
+  // JU10: count verdict elements written in any form, then those the reader takes inside a testcase
+  const written = (bare.match(/<(?:[\w.-]+:)?(?:failure|error|skipped|flakyFailure|flakyError|rerunFailure|rerunError)(?=[\s/>])/gi) ?? []).length;
+  let read = 0;
+  let inCase = false;
+  for (const m of bare.matchAll(TAG)) {
+    const name = m[2];
+    if (!name) continue;
+    if (name === "testcase") { inCase = m[1] !== "/" && m[4] !== "/"; continue; }
+    if (inCase && m[1] !== "/" && VERDICT.test(name)) read += 1;
+  }
+  return written === read ? "" : `${written - read} failure, error or skipped element(s) could not be read, or sit outside any test case`;
 }

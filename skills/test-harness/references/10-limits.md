@@ -49,8 +49,10 @@ Stated plainly, so nobody discovers them in production.
 6. **No law of the gate is machine-proven.** The gate's laws are held by example and seeded generated tests
    (`docs/ONTOLOGY.md` in the agentic-test-harness repository lists each law, its tier and its test). A Lean or Bend model of `decide` is an open hole.
 7. **The JUnit reader is a tokenizer, not an XML parser.** It handles the layouts above, comments and CDATA, and
-   refuses a file when it cannot account for every `testcase` element. Exotic XML (DTD entities, namespaces on
-   `testcase`) is refused, not guessed at.
+   refuses a file when it cannot account for every `testcase` element, when the file was cut off before its closing
+   tag, or when a `failure`, `error` or `skipped` element cannot be read inside a test case. Exotic XML (entities
+   declared in the file, namespaces on `testcase` or on a verdict, verdicts in capitals) is refused, not guessed at. The totals a runner writes on
+   `testsuite` (`tests="9" failures="4"`) are not compared with what was read.
 8. **Windows is untested.** The code avoids POSIX-only calls, and CI runs on Windows, but nothing here was run there.
 
 ## About testing with agents

@@ -373,6 +373,23 @@ test("X7: a report the reader cannot fully account for is refused whole", () => 
   assert.match(cli(root, ["record", "--format", "junit", "--file", put(root, "flaky.xml", flaky), "--seed", "1"]).out, /C1\.a\s+FAIL/, "JU7: a rerun that failed first is not a clean pass");
 });
 
+test("JU9, JU10: a report cut off before a failure, or with a failure the reader skips, is refused and the gate cannot commit on it", () => {
+  const root = project();
+  const whole = '<testsuite><testcase classname="t" name="C1_b__y"/><testcase classname="t" name="C2_a__z"/><testcase classname="t" name="C1_a__x"><failure message="boom"/></testcase></testsuite>';
+  const cut = whole.slice(0, whole.indexOf("<failure"));
+  const r = cli(root, ["record", "--format", "junit", "--file", put(root, "cut.xml", cut), "--seed", "1"]);
+  assert.equal(r.code, 3);
+  assert.match(r.err, /cut off/);
+  assert.equal(existsSync(join(root, ".harness", "ledger.jsonl")), false, "nothing was recorded");
+  assert.notEqual(cli(root, ["gate"]).code, 0, "with nothing recorded the gate does not commit");
+  const hidden = whole.replace('<failure message="boom"/>', "<failure message=boom/>");
+  const h = cli(root, ["record", "--format", "junit", "--file", put(root, "hidden.xml", hidden), "--seed", "1"]);
+  assert.equal(h.code, 3);
+  assert.match(h.err, /could not be read/);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", put(root, "whole.xml", whole), "--seed", "1"]).code, 0, "the whole report is recorded");
+  assert.equal(cli(root, ["gate"]).code, 2, "and its failure rejects");
+});
+
 test("lock: relaxing the gate settings or editing a cited pack item is reported; a gate with no lock says so", () => {
   const root = project();
   cli(root, ["record", "--format", "junit", "--file", put(root, "r.xml", JUNIT_GREEN), "--seed", "1"]);

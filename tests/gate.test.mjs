@@ -158,6 +158,19 @@ test("G6 weaker is louder: quarantine needs recorded disagreement, shows as open
   assert.equal(decide(gateInput({ quarantine: q, bodies, asOf: "2027-01-01" })).decision, "reject");
 });
 
+test("G3, G6 boundaries: a hole and a quarantine still hold on their expiry date and fail the day after", () => {
+  assert.equal(decide(gateInput({ asOf: "2027-01-31" })).decision, "commit", "the fixture's hole expires 2027-01-31");
+  assert.equal(decide(gateInput({ asOf: "2027-02-01" })).decision, "reject");
+  const q = [{ target: "C2.a", reason: "timing", owner: "ana", expires: "2026-12-31" }];
+  const bodies = [...greenLedger(), result("C2.a", "fail")];
+  assert.equal(ob(decide(gateInput({ quarantine: q, bodies, asOf: "2026-12-31" })), "C2.a")?.status, "quarantined");
+  assert.equal(ob(decide(gateInput({ quarantine: q, bodies, asOf: "2027-01-01" })), "C2.a")?.status, "fail");
+  const kept = [{ kind: "kept", key: "K1", title: "t" }];
+  const flaky = [...greenLedger(), result("K1"), result("K1", "fail")];
+  const onTheDay = decide(gateInput({ keptBodies: kept, bodies: flaky, quarantine: [{ target: "K1", reason: "r", owner: "o", expires: "2026-12-31" }], asOf: "2026-12-31" }));
+  assert.match(onTheDay.kept[0].detail, /a kept case that is not running is not kept/, "G5: a kept case is not excused by quarantine, even on its last day");
+});
+
 test("G6: a hard-stop obligation cannot be quarantined, and its failure halts", () => {
   const c = baseContract();
   c.claims[1].hard_stop = true;
@@ -231,6 +244,17 @@ test("proof: a proof about a model holds only while its bridge to real code pass
   c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "model", statement: "theorem no_overlap : P", bridge: "C1.b" } });
   const r = decide(gateInput({ contract: signed(c), bodies: [result("C1.a"), result("C1.b", "fail", { seed: "1" }), result("C2.a"), result("C1.p", "pass", { format: "proof", proof: goodProof })] }));
   assert.match(ob(r, "C1.p")?.detail ?? "", /bridge/);
+  assert.equal(ob(r, "C1.p")?.status, "fail");
+});
+
+test("G3 proof: a proof about a model does not pass while its bridge is only quarantined, and the gate rejects", () => {
+  const c = baseContract();
+  c.claims[0].obligations.push({ id: "C1.p", scope: "logic", depth: "proven", oracle: "specified", novel: "n", proof: { engine: "lean4", subject: "model", statement: "theorem no_overlap : P", bridge: "C2.a" } });
+  const bodies = [...greenLedger(), result("C2.a", "fail"), result("C1.p", "pass", { format: "proof", proof: goodProof })];
+  const r = decide(gateInput({ contract: signed(c), bodies, quarantine: [{ target: "C2.a", reason: "timing", owner: "ana", expires: "2026-12-31" }] }));
+  assert.equal(ob(r, "C2.a")?.status, "quarantined", "the bridge itself is excused for now");
+  assert.equal(ob(r, "C1.p")?.status, "fail", "but a proof that leans on it is not");
+  assert.equal(r.decision, "reject");
 });
 
 test("strict profile: calibration, review and reuse become gates", () => {
@@ -255,6 +279,10 @@ test("strict profile: calibration, review and reuse become gates", () => {
   assert.equal(decide(gateInput({ config: cfg, bodies: anonymous })).decision, "reject", "G4: independence cannot be shown when results do not say who wrote the checks");
   const noConfidence = full.map((b) => (b.kind === "review" ? { ...b, confidence: 0 } : b));
   assert.equal(decide(gateInput({ config: cfg, bodies: noConfidence })).decision, "reject", "a review with no confidence is no evidence");
+  const atMin = full.map((b) => (b.kind === "mutation" ? { ...b, totals: { killed: 6, survived: 4, timeout: 0, no_coverage: 0 } } : b));
+  assert.equal(decide(gateInput({ config: cfg, bodies: atMin })).decision, "commit", "a mutation score exactly at min_score (0.6) passes");
+  const atTau = full.map((b) => (b.kind === "review" ? { ...b, score: 0.75, confidence: 1 } : b));
+  assert.equal(decide(gateInput({ config: cfg, bodies: atTau })).decision, "commit", "a review score exactly at tau (0.75) passes");
 });
 
 test("calibration: obligations no planted bug ever hit are named", () => {

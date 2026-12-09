@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { canon, hashOf } from "../skills/test-harness/scripts/lib/canon.mjs";
 import { appendChain, containsHead, headOf, readChain, verifyChain } from "../skills/test-harness/scripts/lib/chain.mjs";
-import { countTestcaseTags, decodeEntities, parseJUnit } from "../skills/test-harness/scripts/lib/junit.mjs";
+import { countTestcaseTags, decodeEntities, parseJUnit, reportProblem } from "../skills/test-harness/scripts/lib/junit.mjs";
 
 /** Small seeded generator (mulberry32) so a failing property can be replayed from its seed. @param {number} seed */
 export function rng(seed) {
@@ -198,4 +198,61 @@ test("JU8 the reader accounts for every testcase element, and comments and CDATA
   assert.equal(parseJUnit(ok).length, 2);
   const broken = '<testsuite><testcase name="[C1.a] x" classname=t><failure message="boom"/></testcase><testcase name="[C1.b] ok"/></testsuite>';
   assert.notEqual(countTestcaseTags(broken), parseJUnit(broken).length, "an unreadable case shows up as a mismatch");
+});
+
+// The shape pytest writes: a declaration, a testsuites root, one suite, a passing case, a failing case, then another passing case.
+const PYTEST = '<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="3" time="0.02">'
+  + '<testcase classname="test_slots" name="test_C1_b__overlap_is_symmetric" time="0.001" />'
+  + '<testcase classname="test_slots" name="test_C1_a__back_to_back_is_allowed" time="0.001"><failure message="assert not True">def test(): assert not overlaps((9, 10), (10, 11))</failure></testcase>'
+  + '<testcase classname="test_slots" name="test_C2_a__far_apart_is_free" time="0.001" /></testsuite></testsuites>\n';
+
+test("JU9 a report cut off at any point is refused, so a failure that was cut away never reads as a pass", () => {
+  assert.equal(reportProblem(PYTEST), "", "the whole report is accepted");
+  assert.equal(reportProblem(`<!-- written by a runner -->\n${PYTEST}\n<!-- end -->\n`), "", "comments and blank lines around the report are fine");
+  assert.equal(reportProblem('<testsuite name="empty" tests="0"/>'), "", "a root that closes itself is whole");
+  let accepted = 0;
+  for (let i = 1; i < PYTEST.trimEnd().length; i++) {
+    const cut = PYTEST.slice(0, i);
+    if (parseJUnit(cut).length > 0 && reportProblem(cut) === "") accepted += 1;
+  }
+  assert.equal(accepted, 0, "every cut that still holds test cases is refused");
+  assert.match(reportProblem(PYTEST.slice(0, PYTEST.indexOf("<failure"))), /cut off/);
+  const pass = '<testcase classname="t" name="C1_b__y"/>';
+  const fail = '<testcase classname="t" name="C1_a__x"><failure message="boom"/></testcase>';
+  const cuts = {
+    "a suite nested in a suite, cut after the first": `<testsuite name="all"><testsuite name="a">${pass}</testsuite><testsuite name="b">${fail}`,
+    "an outer element that is not testsuite": `<testrun name="r"><testsuite>${pass}</testsuite><testsuite>${fail}`,
+    "an empty suite first, then a cut one": `<testsuite name="empty"/><testsuite name="b">${pass}${fail.slice(0, 50)}`,
+    "a '/>' inside the root's attribute": `<testsuite name="in/>out">${pass}`,
+    "cut inside output that quotes a closing tag": `<testsuite>${pass}<system-out><![CDATA[log: <testsuite></testsuite>`,
+  };
+  for (const [what, xml] of Object.entries(cuts)) assert.match(reportProblem(xml), /cut off/, what);
+  assert.match(reportProblem(`<testsuite name=a>${pass}`), /could not be read/, "an opening tag the reader cannot read is not silently left out of the count");
+  const whole = {
+    "Eclipse export": `<?xml version="1.0"?><testrun name="all"><testsuite name="a">${pass}${fail}</testsuite></testrun>`,
+    "space before '>' in a closing tag": `<testsuite>${pass}${fail}</testsuite >`,
+    "a processing instruction after the root": `<testsuites><testsuite>${pass}</testsuite></testsuites><?done?>`,
+    "a self-closing suite inside testsuites": `<testsuites><testsuite name="empty"/><testsuite>${pass}</testsuite></testsuites>`,
+    "output that prints '<!--' and, later, '-->'": `<testsuite><testcase classname="t" name="a"><system-out><![CDATA[html: <!--]]></system-out></testcase>${pass}<testcase classname="t" name="b"><system-out><![CDATA[A --> B]]></system-out></testcase></testsuite>`,
+    "output that mentions <!ENTITY": `<testsuite><testcase classname="t" name="a"><system-out><![CDATA[parsed <!ENTITY x> ok]]></system-out></testcase></testsuite>`,
+  };
+  for (const [what, xml] of Object.entries(whole)) assert.equal(reportProblem(xml), "", what);
+  const printed = whole["output that prints '<!--' and, later, '-->'"];
+  assert.equal(countTestcaseTags(printed), 3, "JU8: a '<!--' printed inside CDATA does not swallow the test cases after it");
+  assert.equal(parseJUnit(printed).length, 3);
+});
+
+test("JU10 a failure, error or skipped element the reader cannot read, or that sits outside a test case, is refused", () => {
+  const suite = (/** @type {string} */ inner) => `<testsuite><testcase classname="t" name="C1_a__x">${inner}</testcase><testcase classname="t" name="C1_b__y"/></testsuite>`;
+  assert.equal(reportProblem(suite('<failure message="boom"/>')), "");
+  assert.equal(reportProblem(suite('<skipped/><system-out><![CDATA[<failure message="text only"/>]]></system-out>')), "", "JU5: a verdict inside CDATA is text");
+  assert.match(reportProblem(suite("<failure message=boom/>")), /could not be read/, "an unquoted attribute hides the failure from the reader");
+  assert.match(reportProblem(suite('<j:failure message="boom"/>')), /could not be read/, "a namespaced failure is not guessed at");
+  assert.match(reportProblem('<testsuite><error message="setup failed"/><testcase classname="t" name="C1_a__x"/></testsuite>'), /outside any test case/);
+  assert.match(reportProblem(suite("<FAILURE message=\"boom\"/>")), /could not be read/, "a verdict in capitals is not guessed at");
+});
+
+test("JU11 a report that declares its own entities is refused, because one could hide a failure", () => {
+  const xml = '<!DOCTYPE testsuite [<!ENTITY f \'&#60;failure message="x"/>\'>]><testsuite><testcase classname="t" name="C1_a__x">&f;</testcase></testsuite>';
+  assert.match(reportProblem(xml), /entities/);
 });
