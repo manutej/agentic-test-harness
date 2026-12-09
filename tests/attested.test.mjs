@@ -1028,3 +1028,14 @@ test("AT4 (mutant N16): flake evidence whose obligation hash is another obligati
   assert.match(r.attested[0].why, /another statement of C2\.a/);
   assert.equal(ob(r, "C2.a").status, "fail");
 });
+
+test("AT7 (R3): a record removed in a commit is listed with its kind, target and maker, found in the file's history", () => {
+  const root = desk({ quarantine: false });
+  const file = join(root, ".harness", "attested.jsonl");
+  const j = JSON.parse(readFileSync(file, "utf8").trim());
+  writeFileSync(file, "");
+  git(root, ["add", "-A"]); git(root, ["commit", "-qm", "the judgement removed"]);
+  const chk = cli(root, ["lock", "--check"], DESK);
+  assert.equal(chk.code, 2);
+  assert.match(chk.out, new RegExp(`- judgement C2\\.p pass by Dana \\(without a terminal: the test switch\\) on \\S+ {2}${j.id.slice(0, 12)}`));
+});

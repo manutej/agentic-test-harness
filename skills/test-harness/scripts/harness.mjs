@@ -1659,9 +1659,18 @@ function attestedChanges(root, lock, a) {
   const added = a.attested.filter((r) => was === null || !was.has(r.id));
   const nowIds = new Set(a.attested.map((r) => r.id));
   const gone = was === null ? [] : [...was].filter((id) => !nowIds.has(id)).sort();
-  // what a removed record was, when the last commit still holds it
-  const head = gone.length ? spawnSync("git", ["show", `HEAD:./${relative(root, a.p.attested).replace(/\\/g, "/")}`], { cwd: root, encoding: "utf8", maxBuffer: 1024 * 1024 * 1024 }) : null;
-  const old = head && head.status === 0 ? parseAttested(head.stdout).records : [];
+  // what a removed record was: looked for in the file as the last 50 commits that touched it held it
+  /** @type {import("./lib/attest.mjs").AttestedRecord[]} */
+  const old = [];
+  if (gone.length) {
+    const rel = relative(root, a.p.attested).replace(/\\/g, "/");
+    const log = spawnSync("git", ["log", "--format=%H", "-n", "50", "--", rel], { cwd: root, encoding: "utf8" });
+    for (const c of log.status === 0 ? log.stdout.split("\n").filter(Boolean) : []) {
+      if (gone.every((id) => old.some((r) => r.id === id))) break;
+      const v = spawnSync("git", ["show", `${c}:./${rel}`], { cwd: root, encoding: "utf8", maxBuffer: 1024 * 1024 * 1024 });
+      if (v.status === 0) old.push(...parseAttested(v.stdout).records);
+    }
+  }
   const lines = [
     ...added.map((r) => `+ ${describeRecord(r)}`),
     ...gone.map((id) => { const r = old.find((x) => x.id === id); return `- ${r ? describeRecord(r) : `record ${id.slice(0, 12)} (no longer in the file)`}`; }),
