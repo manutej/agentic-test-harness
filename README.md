@@ -179,11 +179,13 @@ judgement, a review, a fail-first record, a waiver, the flake evidence behind a 
 | A misspelt or wrong-typed setting in `config.json` (`"requierd": true`) | refused: the gate names it instead of using the default |
 | A test pass recorded by typing its exit code (`record --format exit --exit-code 0`) | not evidence: run it with `harness run`, or a person sets `evidence.require_run` to false and every report names it |
 | A test result written into `.harness/attested.jsonl`, a line of it edited by hand, or one added without the lock following | invalid; a judgement made for other code or another contract is listed as stale and does not count |
+| A record of `.harness/attested.jsonl` that tries to hide or take back a test result CI recorded | it takes back nothing: the file can never remove a ledger record |
+| A review or fail-first record an agent made without a terminal | written, but counts only once a person, shown it by `harness lock`, accepts it |
 
 What it cannot do is written down too: [`references/10-limits.md`](skills/test-harness/references/10-limits.md).
 The short version: the CLI records what a report says and cannot prove who typed a command, so the defences that
 matter are CI recording from its own run, a committed lock, and review of `.harness/` (CODEOWNERS). A record in
-`.harness/attested.jsonl` is trusted exactly as far as the signature is, and no further.
+`.harness/attested.jsonl` is trusted exactly as far as the lock and the signature are, and no further.
 
 ## Reuse is built in
 

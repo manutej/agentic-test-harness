@@ -87,6 +87,8 @@ Depth is the axis the pyramid leaves out. `harness guide <word>` explains a word
    person's act, like signing) and commit `lock.json`: CI's `harness lock --check` refuses to run without it.
    Commit `.harness/attested.jsonl` too: reviews, fail-first records, a person's judgements, waivers and the flake
    evidence of quarantines are written there, and CI's gate reads them from it (`references/09-ci-and-agents.md`).
+   A record you make without a terminal (your review, your fail-first run) does not count until a person runs
+   `harness lock`, which shows it to them first: tell the person it is waiting.
 
 ## Rules that are easy to break
 

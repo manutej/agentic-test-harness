@@ -594,7 +594,7 @@ Rails
 Decide
   sign --by &quot;&lt;person&gt;&quot;        a person signs the contract (refused without a terminal)
   gate [--as-of YYYY-MM-DD] [--json]   writes .harness/GATE.md; exit 0 commit, 2 reject, 3 invalid, 5 halt
-  lock [--check] [--with-ledger]   a person anchors the contract, settings, kept cases and packs (and the ledger, if you commit it); --check: anyone
+  lock [--check] [--with-ledger]   a person anchors the contract, settings, kept cases, packs and .harness/attested.jsonl (listing each record added or removed, then asking) (and the ledger, if you commit it); --check: anyone
   export-tnh --before N [--out DIR]   lens.yaml + bundle.json for tnh (default: .harness/tnh)
   attest --from-ledger        (a person) copy records an older version left in the local ledger into .harness/attested.jsonl
 

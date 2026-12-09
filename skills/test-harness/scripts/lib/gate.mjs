@@ -44,6 +44,7 @@ import { orderAttested } from "./attest.mjs";
  * @property {Record<string, string | null>} [proofFiles]  PF2: the sha256 of each proof file named by a proof record, read now (null: missing)
  * @property {import("./attest.mjs").AttestedRecord[]} [attested]  AT1-AT8: the records of .harness/attested.jsonl, each already matching its id
  * @property {string[] | null} [attestedCommitted]  AT8: the ids of those records in the last commit (HEAD), or null when that cannot be read
+ * @property {boolean} [attestedAnchored]  AT12 (R2): true only when the committed lock anchors exactly these records; otherwise none of them counts
  */
 
 /**
@@ -71,7 +72,7 @@ import { orderAttested } from "./attest.mjs";
 
 /**
  * AT8: one record of .harness/attested.jsonl as the report lists it.
- * @typedef {{ id: string, kind: string, target: string, verdict: string, by: string, on: string, via: string, status: "counts" | "stale" | "retracted", why: string, committed: boolean | null }} AttestedLine
+ * @typedef {{ id: string, kind: string, target: string, verdict: string, by: string, on: string, via: string, status: "counts" | "stale" | "retracted" | "not anchored", why: string, committed: boolean | null }} AttestedLine
  */
 
 /**
@@ -335,7 +336,11 @@ function withAttested(input, hashNow, known) {
   const inFile = new Set(attested.map((r) => r.id));
   /** @type {Map<string, string>} */
   const stale = new Map();
+  // AT12 (R2, V2R-8): the file is exactly as trustworthy as the lock: with no lock, or a lock that does not anchor the
+  // file as it is now, none of its records counts; each is listed as "not anchored"
+  const anchored = input.attestedAnchored === true;
   for (const r of attested) {
+    if (!anchored) { stale.set(r.id, "not anchored by the lock: the lock is missing or does not anchor the file as it is now. A person reads the records (harness lock lists each) and runs harness lock in a terminal"); continue; }
     // AT11 (V2R-2, R1): a retraction in the file takes back a record of the file, never one of the ledger: a test
     // result is taken back, if ever, where it was recorded, and one CI recorded always stands
     if (r.kind === "retract" && !inFile.has(String(r.retracts ?? ""))) { stale.set(r.id, "takes back a record that is not in .harness/attested.jsonl: a retraction in this file applies only to records of this file, and a test result is taken back, if ever, where it was recorded"); continue; }
@@ -354,7 +359,7 @@ function withAttested(input, hashNow, known) {
     lines: (gone) => attested.map((r) => {
       const takenBy = all.find((x) => x.kind === "retract" && x.retracts === r.id && !gone.has(x.id));
       /** @type {AttestedLine["status"]} */
-      const status = stale.has(r.id) ? "stale" : gone.has(r.id) ? "retracted" : "counts";
+      const status = !anchored ? "not anchored" : stale.has(r.id) ? "stale" : gone.has(r.id) ? "retracted" : "counts";
       const verdict = r.kind === "judgement" || r.kind === "failfirst" ? String(r.verdict) : r.kind === "review" ? `${String(r.lens)} ${String(r.score)} @ ${String(r.confidence)}` : r.kind === "waiver" ? `"${String(r.marker)}" in ${String(r.path)}` : r.kind === "flake" ? `flaky: ${(/** @type {unknown[]} */ (Array.isArray(r.cases) ? r.cases : [])).map((c) => caseLabel(String(c))).join(", ")}` : r.kind === "retract" ? `takes back ${String(r.retracts).slice(0, 12)}` : "";
       return { id: r.id.slice(0, 12), kind: String(r.kind), target: String(r.target ?? (r.kind === "review" ? "(review)" : "")), verdict, by: String(r.by ?? "?"), on: String(r.on ?? ""), via: String(r.via ?? ""), status, why: stale.get(r.id) ?? (status === "retracted" ? `taken back by ${String(takenBy?.by ?? "?")} (record ${String(takenBy?.id ?? "").slice(0, 12)})` : ""), committed: committed === null ? null : committed.has(r.id) };
     }).sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.target < b.target ? -1 : a.target > b.target ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
@@ -683,9 +688,13 @@ export function decide(input) {
 
   // soft lenses: independent review
   const reviews = at(ledger, "review", rev);
-  const reviewers = [...new Set(reviews.map((r) => String(r.reviewer ?? "")).filter((x) => x !== ""))].sort();
   // C14: "Alice" and "alice " are one person: names are compared without case or surrounding space
   const who = (/** @type {string} */ n) => n.trim().replace(/\s+/g, " ").toLowerCase();
+  // C14 (V2R-4): so they are one reviewer too: "Bob" and "bob " do not meet min_reviewers 2
+  /** @type {Map<string, string>} */
+  const byWho = new Map();
+  for (const r of reviews) { const n = String(r.reviewer ?? "").trim().replace(/\s+/g, " "); if (n !== "" && (!byWho.has(who(n)) || n < String(byWho.get(who(n))))) byWho.set(who(n), n); }
+  const reviewers = [...byWho.values()].sort();
   const authors = new Set(results.map((r) => who(String(r.author ?? ""))).filter((x) => x !== ""));
   let num = 0;
   let den = 0;
@@ -790,7 +799,7 @@ export function decide(input) {
     const n = (/** @type {AttestedLine["status"]} */ st) => lines.filter((l) => l.status === st).length;
     const quiet = lines.filter((l) => l.via === "no-terminal");
     const uncommitted = lines.filter((l) => l.committed === false);
-    notes.push(`From .harness/attested.jsonl (records made by a person or a reviewer, committed with the code): ${n("counts")} count here, ${n("stale")} stale, ${n("retracted")} retracted; each is listed under "Records that travel".${quiet.length ? ` Made without a terminal (for a judgement, retraction, waiver or quarantine: the test switch; outside demos and tests, treat it as not made by a person): ${quiet.map((l) => `${l.kind} ${l.target} by ${l.by}`).join("; ")}.` : ""}${uncommitted.length ? ` NOT COMMITTED yet (they will not reach CI until they are): ${uncommitted.map((l) => `${l.kind} ${l.target}`).join("; ")}.` : ""}`);
+    notes.push(`From .harness/attested.jsonl (records made by a person or a reviewer, committed with the code): ${n("counts")} count here, ${n("stale")} stale, ${n("retracted")} retracted, ${n("not anchored")} not anchored by the lock; each is listed under "Records that travel".${quiet.length ? ` Made without a terminal (for a judgement, retraction, waiver or quarantine: the test switch; outside demos and tests, treat it as not made by a person): ${quiet.map((l) => `${l.kind} ${l.target} by ${l.by}`).join("; ")}.` : ""}${uncommitted.length ? ` NOT COMMITTED yet (they will not reach CI until they are): ${uncommitted.map((l) => `${l.kind} ${l.target}`).join("; ")}.` : ""}`);
   }
   const candidates = contract.claims.filter((c) => c.status === "candidate").map((c) => c.id);
   if (candidates.length) notes.push(`${candidates.length} candidate claim(s) are not gated and not signed: ${candidates.join(", ")}.`);

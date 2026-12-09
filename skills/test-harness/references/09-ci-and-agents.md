@@ -137,17 +137,30 @@ What the gate does with the file:
    it was made: the gate refuses it (exit 3) and says to remove the line and make the record again.
 4. The file is a set: line order does not matter, the same record twice counts once, Windows line endings and blank
    lines change nothing. `harness init` writes `.harness/.gitattributes` with `attested.jsonl merge=union`, so two
-   branches that each add a record merge without a conflict in the file. Both branches also moved the lock, so
-   `lock.json` conflicts: a person reads the merged records (`git diff`) and runs `harness lock` again.
+   branches that each add a record merge without a conflict in the file. After the merge the lock does not anchor
+   the merged file (and `lock.json` conflicts when both branches moved it): a person runs `harness lock`, which lists
+   every record added or removed since the last lock, reads them, and types `lock`.
+6. The records count only while the committed lock anchors the file exactly as it is. With no lock, or when the file
+   changed since the lock, none of them counts: the gate is invalid, lists each one as "not anchored", and says what
+   a person does next.
 5. Every gate report lists each record it took from the file, in one place ("Records that travel" in `GATE.md`,
    `attested` in `gate.json`, and on the console): its kind, target, verdict, who made it, on which day, whether at a
    terminal or through the test switch, whether it is in the last commit, and whether it counts.
 
-**Trust.** A record in `.harness/attested.jsonl` is a statement, not a proof of identity, the same as the signature:
-anyone who can edit `.harness/` can write one by hand, with a correct id. The defence is the same: code review on
-those files (`CODEOWNERS`) and `harness lock --check` in CI. The lock covers the file. Adding a record is a person's
-act, so the command moves the lock from the state it knew; a line added or changed by hand is drift for
-`lock --check` and is refused by the gate until a person reads it and runs `harness lock`.
+**Trust.** The file is exactly as trustworthy as the lock and the signature, and no more. A record in it is a
+statement, not a proof of identity: anyone who can edit `.harness/` can write one by hand, with a correct id, and
+anyone who can write `lock.json` can make the lock anchor it. The defence is the same as for the signature: code
+review of `.harness/` (`CODEOWNERS`) and `harness lock --check` in CI.
+
+1. The lock covers the file. A record counts only while the committed lock anchors the file exactly as it is.
+2. A person who records at a terminal (a judgement, a waiver, a retraction, a quarantine) moves the lock with that
+   same command, from the state it knew. Nothing more is asked of them.
+3. A record made without a terminal (a reviewer that is an agent, a fail-first run an agent made, a script, the
+   test switch) is written but does not move the lock. It is drift for `lock --check` and does not count until a
+   person has been shown it and locks again. A line added, removed or edited by hand is the same.
+4. `harness lock` lists, before it writes, every record added or removed since the last lock: kind, target, what,
+   by whom, how the record says it was made, and its id. At a terminal it asks the person to type `lock`. A line
+   written by hand can claim anything (`at a terminal`, any name), so the person reads `git diff` too.
 
 **A project that recorded before 0.2.0.** Such records sit in the local ledger only. They still count at your desk,
 and every report names them. `harness attest --from-ledger` (a person) copies them, and the flake evidence of each

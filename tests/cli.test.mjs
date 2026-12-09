@@ -256,6 +256,9 @@ test("quarantine is refused without recorded disagreement, and accepted with it"
   cli(root, ["run", "--target", "C2.a", "--", process.execPath, "-e", "0"]);
   assert.equal(cli(root, args).code, 3, "setting a check aside is a person's act: refused without a terminal");
   assert.equal(cli(root, args, SIGN).code, 0);
+  // AT12, AT7 (R2, R3): its flake evidence counts once a person has locked it (made through the test switch, it did not move a lock)
+  assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 3, "not anchored by a lock yet");
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"], SIGN).code, 0);
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
   assert.equal(cli(root, ["gate", "--as-of", "2027-01-05"]).code, 2, "the quarantine expired");
   assert.equal(cli(root, ["quarantine", "lift", "--target", "C1.a"]).code, 3, "not quarantined");
@@ -279,7 +282,12 @@ test("LK2, Q1: a quarantine written by hand is refused by the gate and is drift 
   assert.equal(entry.added, "2026-12-07");
   assert.equal(entry.via, "no-terminal");
   assert.deepEqual(entry.cases, [""]);
-  assert.equal(cli(root, ["lock", "--check", "--as-of", "2026-12-07"]).code, 0, "the CLI moved the lock");
+  // the CLI moved the lock for quarantine.json; the flake record, made through the test switch, waits for a person (AT7, R3)
+  const after = cli(root, ["lock", "--check", "--as-of", "2026-12-07"]);
+  assert.equal(after.code, 2, after.out);
+  assert.doesNotMatch(after.out, /quarantine\.json changed/, "the CLI moved the lock for quarantine.json");
+  assert.match(after.out, /\+ flake C2\.a flaky: \(the whole check\) by ana \(without a terminal: the test switch\)/);
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"], SIGN).code, 0);
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 0);
   writeFileSync(qfile, JSON.stringify([{ ...entry, expires: "2027-03-01" }], null, 2) + "\n");
   const g = cli(root, ["gate", "--as-of", "2026-12-07"]);
@@ -529,6 +537,7 @@ test("X2: retiring a kept case and recording a judgement are refused without a t
   assert.equal(cli(root, ["gate", "--as-of", "2026-12-07"]).code, 2, "nothing an agent could run without a terminal moved the gate");
   assert.equal(cli(root, retire, SIGN).code, 0);
   assert.equal(cli(root, judge, SIGN).code, 0);
+  assert.equal(cli(root, ["lock", "--as-of", "2026-12-07"], SIGN).code, 0, "AT12: a person locks the judgement in");
   const g = cli(root, ["gate", "--as-of", "2026-12-07", "--json"]);
   assert.equal(g.code, 0);
   const notes = JSON.parse(g.out).notes.join("\n");

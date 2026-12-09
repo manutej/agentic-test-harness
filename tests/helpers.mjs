@@ -105,7 +105,8 @@ export function gateInput(over = {}) {
   const { bodies, keptBodies, ...rest } = over;
   return {
     contract: signed(baseContract()), config: lenient(), ledger: chainOf(bodies ?? greenLedger()), kept: chainOf(keptBodies ?? []), quarantine: [],
-    rev: REV, asOf: "2026-12-07", refusals: [], packItems: new Set(["core/symmetry"]), ...rest,
+    // AT12: the loader says whether the lock anchors the file; a pure test of the gate stands for an anchored file
+    rev: REV, asOf: "2026-12-07", refusals: [], packItems: new Set(["core/symmetry"]), attestedAnchored: true, ...rest,
   };
 }
 
@@ -127,4 +128,20 @@ export function cli(root, args, env = {}) {
 export function writeContract(root, contract) {
   mkdirSync(join(root, ".harness"), { recursive: true });
   writeFileSync(join(root, ".harness", "contract.json"), JSON.stringify(contract, null, 2) + "\n");
+}
+
+/**
+ * Run the real CLI at a pseudo-terminal (util-linux `script`), typing `input`: the way a person runs a person-only act.
+ * Returns null where `script` is missing, so a test can skip and say so.
+ * @param {string} root
+ * @param {string[]} args
+ * @param {string} [input]
+ * @param {Record<string, string>} [env]
+ */
+export function tty(root, args, input = "", env = {}) {
+  const q = (/** @type {string} */ a) => `'${a.replace(/'/g, "'\\''")}'`;
+  const line = [process.execPath, CLI, args[0], "--root", root, ...args.slice(1)].map(q).join(" ");
+  const r = spawnSync("script", ["-qec", line, "/dev/null"], { encoding: "utf8", env: { ...process.env, HARNESS_SIGN_NONINTERACTIVE: "", ...env }, input });
+  if (r.error) return null;
+  return { code: r.status ?? -1, out: (r.stdout ?? "").replace(/\r\n/g, "\n").replace(/\x1b\[[0-9;]*[A-Za-z]/g, "") };
 }

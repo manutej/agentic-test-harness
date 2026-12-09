@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { REPO, REV, baseContract, cli, gateInput, greenLedger, result, signed, tmp, writeContract } from "./helpers.mjs";
+import { REPO, REV, baseContract, cli, gateInput, greenLedger, lenient, result, signed, tmp, tty, writeContract } from "./helpers.mjs";
 import { decide } from "../skills/test-harness/scripts/lib/gate.mjs";
 import { canon } from "../skills/test-harness/scripts/lib/canon.mjs";
 import { attestedId, readAttested } from "../skills/test-harness/scripts/lib/attest.mjs";
@@ -256,7 +256,7 @@ test("AT4, AT7, AT8: desk to CI with real Git: the judgement and the quarantine 
 
 // ───────────────────────────────────────── D4: two branches, real Git merge
 
-test("AT3 (D4): two branches each add a record and merge by union without a conflict in the file; a later pass never erases a fail; a person re-locks after the merge", () => {
+test("AT3 (D4): two branches each add a record and merge by union without a conflict in the file; a later pass never erases a fail; a person re-locks after the merge, shown each record (R3)", () => {
   const c = walkContract();
   c.claims.push({ id: "C3", statement: "The help text is clear.", obligations: [{ id: "C3.p", scope: "product", depth: "policy", judge: "Eve" }] });
   const root = desk({ contract: c, judge: false, quarantine: false });
@@ -272,15 +272,17 @@ test("AT3 (D4): two branches each add a record and merge by union without a conf
   judgeOn("eve", "C3.p", "pass", "Eve");
   git(root, ["checkout", "-q", "dana"]);
   const m = spawnSync("git", ["merge", "--no-edit", "eve"], { cwd: root, encoding: "utf8" });
+  // AT7 (R3): a record made through the test switch does not move the lock, so neither branch moved it: nothing conflicts
   const conflicted = git(root, ["diff", "--name-only", "--diff-filter=U"]).trim().split("\n").filter(Boolean);
-  assert.deepEqual(conflicted, [".harness/lock.json"], `only the lock conflicts (both branches moved it): ${m.stdout}${m.stderr}`);
+  assert.deepEqual(conflicted, [], `nothing conflicts: ${m.stdout}${m.stderr}`);
   assert.equal(readFileSync(join(root, ".harness", "attested.jsonl"), "utf8").trim().split("\n").length, 2, "the union kept both records");
   // the person reads the merged records, then writes the lock again
-  git(root, ["checkout", "--ours", ".harness/lock.json"]);
   const before = cli(root, ["gate", "--as-of", TODAY], DESK);
   assert.equal(before.code, 3, "until a person re-locks, the merged file is drift");
   assert.match(before.out, /attested\.jsonl changed without the lock following/);
-  assert.equal(cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
+  const relock = cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN });
+  assert.equal(relock.code, 0);
+  assert.match(relock.out, /\+ judgement C2\.p pass by Dana [^\n]*\n {2}\+ judgement C3\.p pass by Eve|\+ judgement C3\.p pass by Eve [^\n]*\n {2}\+ judgement C2\.p pass by Dana/, "R3: after a merge, the person is shown each record");
   git(root, ["add", "-A"]); git(root, ["commit", "-qm", "merge eve"]);
   assert.equal(cli(root, ["record", "--format", "junit", "--file", report(GREEN)], DESK).code, 0);
   const merged = JSON.parse(cli(root, ["gate", "--as-of", TODAY, "--json"], DESK).out);
@@ -292,7 +294,6 @@ test("AT3 (D4): two branches each add a record and merge by union without a conf
   judgeOn("yes", "C2.p", "pass", "Mallory");
   git(root, ["checkout", "-q", "no"]);
   spawnSync("git", ["merge", "--no-edit", "yes"], { cwd: root, encoding: "utf8" });
-  git(root, ["checkout", "--ours", ".harness/lock.json"]);
   assert.equal(cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
   git(root, ["add", "-A"]); git(root, ["commit", "-qm", "merge yes"]);
   assert.equal(cli(root, ["record", "--format", "junit", "--file", report(GREEN)], DESK).code, 0);
@@ -535,11 +536,13 @@ test("AT9: a retraction of a record of the file goes to the file and travels; a 
   assert.equal(rt.code, 0, rt.err);
   assert.match(rt.out, /Written to \.harness\/attested\.jsonl/);
   assert.equal(readFileSync(file, "utf8").trim().split("\n").length, 2);
+  // AT7 (R3): made through the test switch, the retraction does not move the lock: a person re-locks
+  assert.equal(cli(root, ["lock", "--check"], DESK).code, 2, "the lock did not follow a record made without a terminal");
+  assert.equal(cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN }).code, 0);
   assert.equal(cli(root, ["record", "--format", "junit", "--file", report(GREEN)], DESK).code, 0);
   const g = JSON.parse(cli(root, ["gate", "--as-of", TODAY, "--json"], DESK).out);
   assert.equal(g.attested.find((/** @type {any} */ l) => l.kind === "judgement").status, "retracted");
   assert.equal(ob(g, "C2.p").status, "fail");
-  assert.equal(cli(root, ["lock", "--check"], DESK).code, 0, "the lock followed the retraction");
   // fail-first: who made the failing run is named
   const base = report([["[C1.a] refuses an overlapping slot", "fail"]]);
   const noBy = cli(root, ["record", "--format", "failfirst", "--target", "C1.a", "--base-rev", "abc", "--file", base], DESK);
@@ -578,4 +581,108 @@ test("AT11 (V2R-2, R1): a retraction in the file takes back only a record of the
   assert.equal(line?.status, "stale");
   assert.match(String(line?.why), /takes back a record that is not in \.harness\/attested\.jsonl/);
   assert.ok(!r.notes.some((n) => /Retracted by dev/.test(n)), "nothing was taken back");
+});
+
+const NO_TTY = spawnSync("script", ["--version"], { encoding: "utf8" }).error ? "SKIPPED: util-linux `script` is not installed, so no pseudo-terminal: the person-at-a-terminal paths of AT7 were NOT checked here." : false;
+if (NO_TTY) process.stderr.write(`${NO_TTY}\n`);
+
+test("AT7 (V2R-4, R3): a record made without a terminal is written but does not move the lock: it is drift, it does not count, and harness lock lists it before a person accepts it", () => {
+  const root = desk({ quarantine: false, judge: false });
+  // an agent, no terminal and no test switch: the review is written
+  const rv = cli(root, ["record", "--format", "review", "--lens", "claim-coverage", "--score", "1", "--confidence", "1", "--reviewer", "Reviewer One", "--as-of", TODAY], DESK);
+  assert.equal(rv.code, 0, rv.err);
+  assert.match(rv.out, /the lock was not moved: this record was made without a terminal\. It does not count until a person has read it/);
+  const chk = cli(root, ["lock", "--check"], DESK);
+  assert.equal(chk.code, 2, chk.out);
+  assert.match(chk.out, /\+ review Reviewer One claim-coverage 1 @ 1 by Reviewer One \(without a terminal: an agent or a script\)/);
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", report(GREEN), "--author", "dev"], DESK).code, 0);
+  const g = cli(root, ["gate", "--as-of", TODAY, "--json"], DESK);
+  assert.equal(g.code, 3);
+  const rep = JSON.parse(g.out);
+  assert.equal(rep.soft.reviews, 0, "it does not count");
+  assert.equal(rep.attested[0].status, "not anchored");
+  assert.match(rep.refusals.join("\n"), /none of them counts .*harness lock/);
+  // a person re-locks: the record is listed first, then it counts
+  const l = cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN });
+  assert.equal(l.code, 0, l.err);
+  assert.match(l.out, /since the last lock \(1 change\(s\).*\n {2}\+ review Reviewer One .*without a terminal: an agent or a script/);
+  assert.equal(cli(root, ["lock", "--check"], DESK).code, 0);
+  assert.equal(JSON.parse(cli(root, ["gate", "--as-of", TODAY, "--json"], DESK).out).soft.reviews, 1);
+});
+
+test("G4, C14 (V2R-4): reviewer names compare without case or surrounding space: \"Bob\" and \"bob \" are one reviewer, short of min_reviewers 2", () => {
+  const cfg = lenient();
+  cfg.review.required = true; cfg.review.min_reviewers = 2; cfg.review.tau = 0.5;
+  const c = policyContract();
+  const j = attFor(c, { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana" });
+  const rv = (/** @type {string} */ who) => attFor(c, { kind: "review", rev: REV, lens: "claim-coverage", score: 1, confidence: 1, reviewer: who, by: who });
+  const bodies = greenLedger().map((b) => ({ ...b, author: "dev" }));
+  const r = decide(gateInput({ contract: c, config: cfg, bodies, attested: [j, rv("Bob"), rv("bob ")] }));
+  assert.deepEqual(r.soft.reviewers, ["Bob"]);
+  assert.ok(r.failures.some((f) => /1 reviewer\(s\) recorded, 2 required/.test(f)), r.failures.join("\n"));
+  assert.equal(decide(gateInput({ contract: c, config: cfg, bodies, attested: [j, rv("Bob"), rv("Ann")] })).decision, "commit");
+});
+
+test("AT12 (V2R-8, R2): with no lock, the records of the file do not count; the gate refuses and lists each as not anchored", () => {
+  const root = desk({ quarantine: false });
+  rmSync(join(root, ".harness", "lock.json"));
+  assert.equal(cli(root, ["record", "--format", "junit", "--file", report(GREEN)], DESK).code, 0);
+  const g = cli(root, ["gate", "--as-of", TODAY], DESK);
+  assert.equal(g.code, 3, g.out);
+  assert.match(g.out, /lock\.json is missing: 1 record\(s\) of \.harness\/attested\.jsonl are not anchored by any lock, so none of them counts/);
+  const rep = JSON.parse(readFileSync(join(root, ".harness", "gate.json"), "utf8"));
+  assert.equal(rep.attested[0].status, "not anchored");
+  assert.equal(ob(rep, "C2.p").status, "fail", "the judgement did not count");
+  // the pure gate: records it is not told are anchored never count
+  const c = policyContract();
+  const pass = attFor(c, { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana" });
+  assert.equal(decide(gateInput({ contract: c, attested: [pass], attestedAnchored: undefined })).decision, "reject");
+});
+
+test("AT7 (V2R-6, R3): after a hand-added and a removed record, harness lock and lock --check list each change: kind, target, by, how made, id", () => {
+  const root = desk({ quarantine: false });
+  const file = join(root, ".harness", "attested.jsonl");
+  const j = JSON.parse(readFileSync(file, "utf8").trim());
+  const extra = { ...j, target: "C2.p", by: "Mallory", via: "terminal" };
+  delete extra.id;
+  const forged = { ...extra, id: attestedId(extra) };
+  writeFileSync(file, canon(forged) + "\n"); // Dana's judgement removed, Mallory's added by hand
+  const chk = cli(root, ["lock", "--check"], DESK);
+  assert.equal(chk.code, 2);
+  assert.match(chk.out, new RegExp(`\\+ judgement C2\\.p pass by Mallory \\(at a terminal\\) on \\S+ {2}${forged.id.slice(0, 12)}`));
+  assert.match(chk.out, new RegExp(`- judgement C2\\.p pass by Dana \\(without a terminal: the test switch\\) on \\S+ {2}${j.id.slice(0, 12)}`));
+  const l = cli(root, ["lock", "--as-of", TODAY], { ...DESK, ...SIGN });
+  assert.equal(l.code, 0);
+  assert.match(l.out, /a line written by hand can claim anything/);
+  assert.match(l.out, new RegExp(`\\+ judgement C2\\.p pass by Mallory \\(at a terminal\\)[^\\n]*${forged.id.slice(0, 12)}`));
+});
+
+test("AT7 (R3, M16) at a pseudo-terminal: a person's record moves the lock; after a hand edit it does not; harness lock asks, and writes nothing unless the person types lock", { skip: NO_TTY }, () => {
+  const root = desk({ quarantine: false, judge: false });
+  const j = tty(root, ["record", "--format", "judgement", "--target", "C2.p", "--verdict", "pass", "--by", "Dana", "--as-of", TODAY]);
+  assert.ok(j);
+  assert.equal(j.code, 0, j.out);
+  assert.equal(cli(root, ["lock", "--check"], DESK).code, 0, "a person at a terminal: the lock followed");
+  // a hand edit first, then a person's record: the lock stays where it was (M16)
+  const file = join(root, ".harness", "attested.jsonl");
+  const rec = JSON.parse(readFileSync(file, "utf8").trim());
+  const hand = { ...rec, by: "Mallory" };
+  delete hand.id;
+  writeFileSync(file, readFileSync(file, "utf8") + canon({ ...hand, id: attestedId(hand) }) + "\n");
+  const j2 = tty(root, ["record", "--format", "judgement", "--target", "C2.p", "--verdict", "pass", "--by", "Eve", "--as-of", TODAY]);
+  assert.equal(j2?.code, 0, j2?.out);
+  assert.match(String(j2?.out), /the lock was not moved: \.harness\/attested\.jsonl had changed by hand/);
+  const chk = cli(root, ["lock", "--check"], DESK);
+  assert.equal(chk.code, 2);
+  assert.match(chk.out, /\+ judgement C2\.p pass by Mallory/);
+  assert.match(chk.out, /\+ judgement C2\.p pass by Eve \(at a terminal\)/);
+  // the person is shown both and declines: nothing is written
+  const before = readFileSync(join(root, ".harness", "lock.json"), "utf8");
+  const no = tty(root, ["lock", "--as-of", TODAY], "no\n");
+  assert.equal(no?.code, 3, no?.out);
+  assert.match(String(no?.out), /Type "lock" to accept these records/);
+  assert.equal(readFileSync(join(root, ".harness", "lock.json"), "utf8"), before);
+  const yes = tty(root, ["lock", "--as-of", TODAY], "lock\n");
+  assert.equal(yes?.code, 0, yes?.out);
+  assert.equal(cli(root, ["lock", "--check"], DESK).code, 0);
 });

@@ -42,13 +42,17 @@ Stated plainly, so nobody discovers them in production.
    CI on a clean checkout is the real defence.
 11. **A record in `.harness/attested.jsonl` is a statement, not a proof of identity, the same as the signature.**
    Judgements, reviews, fail-first records, waivers, retractions and the flake evidence of a quarantine reach CI
-   through that committed file. Anyone who can edit `.harness/` can write a record into it by hand, with a correct
-   id. The defence is the same as for the signature: code review on those files (`CODEOWNERS`) and
-   `harness lock --check` in CI, which reports a line added or changed outside the harness commands. A judgement or a
-   review counts only for the code it was made for, so it is made again after the last code change; a reviewer who is
-   an agent writes its review without a terminal, which every report shows. After a merge in which both branches
-   added a record, `lock.json` conflicts and a person locks again; writing the lock accepts the merged file as it is,
-   so a line dropped while resolving the merge is seen only in the diff a person reads (`git diff .harness/attested.jsonl`). Records an older version left in the local
+   through that committed file, and count only while the committed lock anchors it exactly. So the file is exactly
+   as trustworthy as the lock: anyone who can edit `.harness/` can write a record into it by hand, with a correct
+   id, and anyone who can write `lock.json` can make the lock anchor it (the lock is a digest a script can rewrite).
+   The defence is the same as for the signature: code review on those files (`CODEOWNERS`) and
+   `harness lock --check` in CI, which lists each record added or removed since the lock. A record made without a
+   terminal (an agent's review or fail-first run, a script, the test switch) does not count until a person has been
+   shown it by `harness lock` and accepted it; a hand-written line can claim to have been made at a terminal, by any
+   name, so the person reads the diff too. A judgement or a
+   review counts only for the code it was made for, so it is made again after the last code change. After a merge,
+   a person locks again, shown each record added or removed; the listing stops at 500 lines and points at
+   `git diff .harness/attested.jsonl` for the rest. Records an older version left in the local
    ledger count only at the desk until a person runs `harness attest --from-ledger`. A
    required fail-first and mutation can be met without the file too: a mutation run CI makes itself counts.
 12. **One report is one run only byte for byte.** The same bytes count once toward `min_runs`; a rerun is trusted to

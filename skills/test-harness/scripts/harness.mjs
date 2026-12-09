@@ -389,6 +389,9 @@ function loadAll(root, flags) {
   // AT1, AT2: the records a person or a reviewer made, committed with the code; a line that is not a good record is refused
   const att = readAttested(p.attested);
   refusals.push(...att.problems);
+  // AT12 (R2, V2R-8): a record of the file counts only while the committed lock anchors exactly the file as it is now
+  let attestedAnchored = false;
+  const unanchored = (/** @type {string} */ why) => `${att.records.length} record(s) of .harness/attested.jsonl ${why}, so none of them counts (each is listed as "not anchored"). A person reads them (\`harness lock\` lists each one, with who made it and how) and runs \`harness lock\` in a terminal, then commits .harness/lock.json`;
   if (existsSync(p.lock)) {
     const lock = /** @type {Record<string, unknown> | null} */ (readJson(p.lock));
     if (lock === null || typeof lock !== "object" || Array.isArray(lock)) refusals.push("lock.json must be a JSON object: run `harness lock` again");
@@ -407,10 +410,14 @@ function loadAll(root, flags) {
       }
       // LK2: quarantine.json moves the lock only through `harness quarantine`; a lock written before it was anchored counts as an empty list
       // AT7: the lock covers .harness/attested.jsonl as it covers quarantine.json; a lock from before it counts as an empty file
-      if (String(lock.attested_sha256 ?? hashOf([])) !== att.digest) refusals.push(`.harness/attested.jsonl changed without the lock following: a line was added, removed or edited outside the harness commands (or two branches were merged). Once a person has read the change (git diff .harness/attested.jsonl), a person runs \`harness lock\` in a terminal`);
+      if (String(lock.attested_sha256 ?? hashOf([])) !== att.digest) refusals.push(`.harness/attested.jsonl changed without the lock following: a record was made without a terminal (by an agent, a script or the test switch), or a line was added, removed or edited by hand, or two branches were merged. ${unanchored("are not anchored by the lock")}`);
+      else attestedAnchored = true;
       if (String(lock.quarantine_sha256 ?? hashOf([])) !== hashOf(qList)) refusals.push(lock.quarantine_sha256 === undefined ? "the lock was written by an older version, before it covered quarantine.json: after a person reads quarantine.json, a person runs `harness lock` in a terminal (VB-11)" : "quarantine.json changed without the lock following: it was edited outside `harness quarantine` (once a person has read the diff, a person runs `harness lock` again)");
     }
-  } else notes.push("NO LOCK: .harness/lock.json is missing, so deleting kept cases or relaxing the settings would go unnoticed. A person runs `harness lock` in a terminal, and it is committed.");
+  } else {
+    notes.push("NO LOCK: .harness/lock.json is missing, so deleting kept cases or relaxing the settings would go unnoticed. A person runs `harness lock` in a terminal, and it is committed.");
+    if (att.records.length) refusals.push(`.harness/lock.json is missing: ${unanchored("are not anchored by any lock")}`);
+  }
   // code hidden under .harness/ would be outside the revision: nothing but the harness's own files may live there
   const expected = new Set(["contract.json", "config.json", "ledger.jsonl", "kept.jsonl", "quarantine.json", "lock.json", "GATE.md", "gate.json", "MAP.md", "INDEX.md", "packs", "tnh", ".gitignore", "attested.jsonl", ".gitattributes"]);
   const strays = existsSync(p.dir) ? readdirSync(p.dir).filter((n) => !expected.has(n) && !n.endsWith(".lock")).sort() : [];
@@ -429,7 +436,7 @@ function loadAll(root, flags) {
   if (localOnly.length) notes.push(`${localOnly.length} record(s) made by a person or a reviewer (${[...new Set(localOnly.map((r) => String(r.kind)))].sort().join(", ")}) are in the local ledger only, as a version before 0.2.0 wrote them: they count here, and never reach a CI gate that makes its own ledger. A person copies them into the committed file with: harness attest --from-ledger`);
   const git = attestedInGit(root, p.attested, att.records.length > 0);
   if (git.note) notes.push(git.note);
-  return { p, contract, config, ledger, kept, quarantine, refusals, notes, packs, items, packItems: new Set(items.map((i) => i.ref)), rev, tops, asOf: asOfOf(flags), attested: att.records, attestedCommitted: git.committed, attestedDigest: att.digest };
+  return { p, contract, config, ledger, kept, quarantine, refusals, notes, packs, items, packItems: new Set(items.map((i) => i.ref)), rev, tops, asOf: asOfOf(flags), attested: att.records, attestedCommitted: git.committed, attestedDigest: att.digest, attestedAnchored };
 }
 
 /** AT1: the kinds of record only a person or a reviewer makes; their commands write them to .harness/attested.jsonl. */
@@ -468,7 +475,10 @@ function attest(root, flags, body) {
   const before = attestedDigest(p.attested);
   const { record, added } = refusing(() => appendAttested(p.attested, { ...body, contract_sha256: contractHash(loadContract(root)), on: asOfOf(flags), recorded_in_ci: ci !== "", ci_env: ci || undefined }));
   if (!added) say(`note: this exact record is already in .harness/attested.jsonl (${record.id.slice(0, 12)}); it counts once.`);
-  else advanceLock(root, "attested", before);
+  // AT7 (R3, V2R-4): the lock follows by itself only a record a person made at a terminal in this command. One made
+  // without a terminal (an agent, a script, the test switch) is written and does not count until a person re-locks
+  else if (record.via === "terminal") advanceLock(root, "attested", before);
+  else if (existsSync(p.lock)) say(`Note: the lock was not moved: this record was made without a terminal${["review", "failfirst"].includes(String(record.kind)) ? "" : " (the test switch)"}. It does not count until a person has read it: a person runs \`harness lock\` in a terminal, which lists it, and commits .harness/lock.json.`);
   unionAttribute(root);
   return record;
 }
@@ -788,7 +798,9 @@ function advanceLock(root, which, before) {
   const stay = (/** @type {string} */ what) => say(`Note: the lock was not moved: ${what} had changed by hand before this command. The gate refuses that until a person reads the change and runs, in a terminal: harness lock`);
   if (which === "attested") {
     if (String(lock.attested_sha256 ?? hashOf([])) !== before) { stay(".harness/attested.jsonl"); return; }
-    lock.attested_sha256 = attestedDigest(p.attested);
+    const now = readAttested(p.attested);
+    lock.attested_sha256 = now.digest;
+    lock.attested_ids = now.records.map((r) => r.id).sort();
     writeFileSync(p.lock, JSON.stringify(lock, null, 2) + "\n");
     return;
   }
@@ -1510,7 +1522,7 @@ function gateOf(root, a) {
     if (path in proofFiles) continue;
     try { proofFiles[path] = sha256(readFileSync(resolve(root, path))); } catch { proofFiles[path] = null; }
   }
-  return decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, tops: a.tops, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems, notes: a.notes, proofFiles, attested: a.attested, attestedCommitted: a.attestedCommitted });
+  return decide({ contract: a.contract, config: a.config, ledger: a.ledger, kept: a.kept, quarantine: a.quarantine, rev: a.rev, tops: a.tops, asOf: a.asOf, refusals: a.refusals, packItems: a.packItems, notes: a.notes, proofFiles, attested: a.attested, attestedCommitted: a.attestedCommitted, attestedAnchored: a.attestedAnchored });
 }
 
 /** @param {string} root @param {Flags} flags */
@@ -1544,18 +1556,71 @@ function attestedLine(l) {
   return `${l.status === "counts" ? "counts " : l.status === "stale" ? "STALE  " : "retracted"} ${l.kind} ${l.target} ${l.verdict} by ${l.by} on ${l.on}${l.via === "no-terminal" ? (["review", "failfirst"].includes(l.kind) ? " (made without a terminal)" : " (no terminal: test switch)") : ""}${l.committed === false ? " NOT COMMITTED" : ""}  ${l.id}${l.why ? `: ${l.why}` : ""}`;
 }
 
+/**
+ * AT7 (R3, V2R-4): how a record of .harness/attested.jsonl says it was made. A line written by hand can say anything.
+ * @param {Record<string, unknown>} r
+ */
+function madeHow(r) {
+  if (typeof r.from_ledger === "string") return "copied from a ledger";
+  if (r.kind === "failfirst" && r.how === "observed") return "observed: harness run ran it";
+  if (r.via === "terminal") return "at a terminal";
+  return ["review", "failfirst"].includes(String(r.kind)) ? "without a terminal: an agent or a script" : "without a terminal: the test switch";
+}
+
+/**
+ * AT7 (R3): one record as `harness lock` lists it: kind, target, what, by whom, how it was made, the day and the id.
+ * @param {Record<string, unknown>} r
+ */
+function describeRecord(r) {
+  const what = r.kind === "judgement" || r.kind === "failfirst" ? String(r.verdict) : r.kind === "review" ? `${String(r.lens)} ${String(r.score)} @ ${String(r.confidence)}` : r.kind === "retract" ? `takes back ${String(r.retracts).slice(0, 12)}` : r.kind === "waiver" ? `"${String(r.marker)}" in ${String(r.path)}` : r.kind === "flake" ? `flaky: ${(Array.isArray(r.cases) ? r.cases : []).map((c) => String(c) || "(the whole check)").join(", ")}` : "";
+  return `${`${String(r.kind)} ${String(r.target ?? r.reviewer ?? "")} ${what}`.replace(/ +/g, " ").trim()} by ${String(r.by ?? "?")} (${madeHow(r)}) on ${String(r.on ?? "?")}  ${String(r.id ?? "").slice(0, 12)}`;
+}
+
+/**
+ * AT7 (R3, V2R-6): what changed in .harness/attested.jsonl since the lock: one line per record added or removed. A lock
+ * that does not list its records (written before 0.2.0's last round) can only say the file changed: every record now is listed.
+ * @param {string} root @param {Record<string, unknown> | null} lock
+ * @param {ReturnType<typeof loadAll>} a
+ * @returns {string[]}
+ */
+function attestedChanges(root, lock, a) {
+  const was = lock && Array.isArray(lock.attested_ids) ? new Set(lock.attested_ids.map(String)) : null;
+  const same = lock !== null && String(lock.attested_sha256 ?? hashOf([])) === a.attestedDigest;
+  if (same) return [];
+  const added = a.attested.filter((r) => was === null || !was.has(r.id));
+  const nowIds = new Set(a.attested.map((r) => r.id));
+  const gone = was === null ? [] : [...was].filter((id) => !nowIds.has(id)).sort();
+  // what a removed record was, when the last commit still holds it
+  const head = gone.length ? spawnSync("git", ["show", `HEAD:./${relative(root, a.p.attested).replace(/\\/g, "/")}`], { cwd: root, encoding: "utf8", maxBuffer: 1024 * 1024 * 1024 }) : null;
+  const old = head && head.status === 0 ? parseAttested(head.stdout).records : [];
+  const lines = [
+    ...added.map((r) => `+ ${describeRecord(r)}`),
+    ...gone.map((id) => { const r = old.find((x) => x.id === id); return `- ${r ? describeRecord(r) : `record ${id.slice(0, 12)} (no longer in the file)`}`; }),
+  ];
+  // a listing longer than a person reads at a terminal is cut, and says where the rest is
+  const CAP = 500;
+  return [
+    ...(was === null && lock !== null ? ["the last lock does not list its records, so every record of the file is listed:"] : []),
+    ...lines.slice(0, CAP),
+    ...(lines.length > CAP ? [`... and ${lines.length - CAP} more change(s): read them in git diff .harness/attested.jsonl`] : []),
+  ];
+}
+
 /** @param {string} root @param {Flags} flags */
-function cmdLock(root, flags) {
+async function cmdLock(root, flags) {
   const a = loadAll(root, flags);
   // re-locking is how a person accepts a change to the kept cases (after a merge, say), so "the lock did not follow" is not a refusal here.
   // AT7: `lock --check` reads only: a line of .harness/attested.jsonl that is not a good record is drift it reports, not a crash
   const badLines = a.refusals.filter((r) => r.startsWith(".harness/attested.jsonl line"));
-  const blocking = a.refusals.filter((r) => !r.includes("without the lock following") && !(flags.check === true && badLines.includes(r)));
+  // AT12: records not anchored are what writing the lock is for (and what lock --check reports as drift)
+  const blocking = a.refusals.filter((r) => !r.includes("without the lock following") && !r.startsWith(".harness/lock.json is missing:") && !(flags.check === true && badLines.includes(r)));
   if (blocking.length) throw new Refusal(blocking);
   const anchorsLedger = (() => { try { return typeof JSON.parse(readFileSync(a.p.lock, "utf8")).ledger_head === "string"; } catch { return false; } })();
   // VA-4: writing the lock is how a person accepts the contract, the settings, the kept cases and the quarantine as
   // they are now, so it is a person's act; `lock --check` reads only and is open to everyone (CI runs it)
   const via = flags.check === true ? undefined : personOnly("writing the lock");
+  const lockNow = (() => { try { const v = JSON.parse(readFileSync(a.p.lock, "utf8")); return v !== null && typeof v === "object" && !Array.isArray(v) ? /** @type {Record<string, unknown>} */ (v) : null; } catch { return null; } })();
+  const changes = attestedChanges(root, lockNow, a);
   const now = {
     format: "ath-lock/v1",
     ...(via ? { via } : {}),
@@ -1567,10 +1632,21 @@ function cmdLock(root, flags) {
     config: a.config,
     quarantine_sha256: hashOf(readQuarantine(a.p.quarantine)),
     attested_sha256: a.attestedDigest,
+    attested_ids: a.attested.map((r) => r.id).sort(),
     // the digest covers each item's file, not only the index: editing a cited pattern is a change
     packs: Object.fromEntries(a.packs.map((p) => [p.name, `${p.version}:${hashOf(p.items.map((it) => [it, (() => { try { return sha256(readFileSync(join(p.dir, it.file))); } catch { return "missing"; } })()])).slice(0, 16)}`])),
   };
   if (flags.check !== true) {
+    // AT7 (R3, V2R-6): before the lock accepts them, the person is shown every record added to or removed from the file
+    if (changes.length) {
+      say(`.harness/attested.jsonl since the last lock (${changes.filter((c) => /^[+-] /.test(c)).length} change(s); each line says how its record claims it was made: a line written by hand can claim anything, so read \`git diff .harness/attested.jsonl\` too):`, ...changes.map((c) => `  ${c}`));
+      if (process.stdin.isTTY) {
+        const rl = createInterface({ input: process.stdin, output: process.stdout });
+        const answer = await new Promise((res) => rl.question('Type "lock" to accept these records and write the lock: ', res));
+        rl.close();
+        if (String(answer).trim() !== "lock") throw new Refusal("the lock was not written: nothing was accepted");
+      }
+    }
     writeFileSync(a.p.lock, JSON.stringify(now, null, 2) + "\n");
     if (a.attested.length) unionAttribute(root);
     say(`LOCK: written (${now.obligations.length} obligation(s), kept ${now.kept_len}${"ledger_len" in now ? `, ledger ${now.ledger_len}` : ", ledger not anchored"}). Commit .harness/lock.json.`);
@@ -1598,7 +1674,7 @@ function cmdLock(root, flags) {
     drift.push(`the gate settings (config.json) changed since the lock${keys ? `: ${keys.join("; ")}` : " (this lock does not record the settings, so the keys cannot be named)"}`);
   }
   if (String(old.quarantine_sha256 ?? hashOf([])) !== now.quarantine_sha256) drift.push("quarantine.json changed since the lock");
-  if (String(old.attested_sha256 ?? hashOf([])) !== now.attested_sha256) drift.push(".harness/attested.jsonl changed since the lock (a line added, removed or edited outside the harness commands, or a merge): a person reads `git diff .harness/attested.jsonl`, then runs `harness lock`");
+  if (String(old.attested_sha256 ?? hashOf([])) !== now.attested_sha256) drift.push(".harness/attested.jsonl changed since the lock (a record made without a terminal, a line added, removed or edited by hand, or a merge); none of its records counts until a person reads them and runs `harness lock` in a terminal:", ...changes.map((c) => `  ${c}`));
   drift.push(...badLines.map((l) => `refused: ${l}`));
   // LK3 (V2A-3): say what a pack change is and what a person does. The harness's own pack changes with an upgrade, a team's pack with an edit
   const shipped = new Set(a.packs.filter((pk) => resolve(pk.dir).startsWith(resolve(SKILL_DIR, "packs") + sep)).map((pk) => pk.name));
@@ -1738,7 +1814,7 @@ Rails
 Decide
   sign --by "<person>"        a person signs the contract (refused without a terminal)
   gate [--as-of YYYY-MM-DD] [--json]   writes .harness/GATE.md; exit 0 commit, 2 reject, 3 invalid, 5 halt
-  lock [--check] [--with-ledger]   a person anchors the contract, settings, kept cases and packs (and the ledger, if you commit it); --check: anyone
+  lock [--check] [--with-ledger]   a person anchors the contract, settings, kept cases, packs and .harness/attested.jsonl (listing each record added or removed, then asking) (and the ledger, if you commit it); --check: anyone
   export-tnh --before N [--out DIR]   lens.yaml + bundle.json for tnh (default: .harness/tnh)
   attest --from-ledger        (a person) copy records an older version left in the local ledger into .harness/attested.jsonl
 
@@ -1778,7 +1854,7 @@ export async function main(argv) {
       case "keep": return cmdKeep(root, pos.slice(1), flags);
       case "quarantine": return cmdQuarantine(root, pos.slice(1), flags);
       case "gate": return cmdGate(root, flags);
-      case "lock": return cmdLock(root, flags);
+      case "lock": return await cmdLock(root, flags);
       case "pack": return cmdPack(root, pos.slice(1), flags);
       case "reuse": return cmdReuse(root, pos.slice(1), flags);
       case "capture": return cmdCapture(root, flags);

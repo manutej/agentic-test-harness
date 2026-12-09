@@ -281,6 +281,7 @@ test("PF5 (P-7): a person can waive a marker in one exact file; the waiver is re
   assert.match(agent.err, /needs a person at a terminal/);
   assert.equal(cli(root, [...waive.slice(0, 5), "--marker", "admit", ...waive.slice(7)], { HARNESS_SIGN_NONINTERACTIVE: "1" }).code, 3, "a marker the scan did not find cannot be waived");
   assert.equal(cli(root, waive, { HARNESS_SIGN_NONINTERACTIVE: "1" }).code, 0);
+  assert.equal(cli(root, ["lock"], { HARNESS_SIGN_NONINTERACTIVE: "1" }).code, 0, "AT12: a person locks the waiver in");
   const ok = gateOn(root);
   assert.equal(ok.status, "pass");
   assert.match(ok.detail, /1 marker\(s\) WAIVED/);
