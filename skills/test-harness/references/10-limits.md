@@ -152,10 +152,14 @@ them apart. It then reads the case as not passed, or says plainly that it cannot
    repository, not a script); a compiled wrapper installed outside the repository is trusted with them. The
    defences for that case:
    1. A person reads the lakefile, the context modules and the project modules the proof and the context import
-      (the harness finds them from their import lines, never from what the build or the check reports); every gate
-      report lists them with their hashes. A person who signs a contract signs for its context modules as the
+      (the harness finds them from their import lines as it reads them, never from what the build or the check
+      reports; an import with a name part in «» that is not a plain name makes the proof NOT PINNED); every gate
+      report lists them with their hashes. The list is the harness's reading, not a record of what Lean read: a
+      project written to attack the check can make Lean read a file it does not name, so for such a project the
+      list is not complete. A person who signs a contract signs for its context modules as the
       statement's vocabulary.
-   2. The tripwire (PF14, `06-proof-lanes.md`): it reads those files for known spellings of code that runs while a
+   2. The tripwire (PF14, `06-proof-lanes.md`): it reads the files of 1.1 as the harness found them (a file Lean
+      read that is not among them is not read) for known spellings of code that runs while a
       module is built or checked (`#eval`, `initialize`, `run_cmd`, `run_io`, `meta if`, elaborator attributes,
       `IO` names, `unsafe`, `@[extern]`, an IO action applied to `()`, an import of `Lean` or `Lake`, the lakefile
       settings listed there). Such code makes the proof NOT PINNED until a person waives each marker for the exact

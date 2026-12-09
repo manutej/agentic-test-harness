@@ -79,16 +79,22 @@ ran, `harness run --engine lean4` asks Lean itself, with the project's own Lean 
 4. A module counts as Lean's own library only when its name starts with `Init`, `Std`, `Lean`, `Lake` or `LakeMain`
    **and** its compiled file is exactly where the toolchain keeps it. Any other compiled file inside the toolchain,
    and a project build folder inside it, are refused. The kernel must check at least the theorem itself again.
-5. It works out, by itself, the files the proof rests on: the proof module, the context modules, every project
-   module their `import` lines name (followed through the repository), the lakefile and `lake-manifest.json`. It
-   never takes that list from the program or the build, whose code is the project's. It hashes every one and looks
-   for code that runs at build time (below) in the lakefile and the modules. A module it cannot find, or whose
-   imports it cannot read, makes the proof NOT PINNED.
+5. It works out, by itself, the files it takes the proof to rest on: the proof module, the context modules, every
+   project module their `import` lines name as the harness reads them (followed through the repository), the lakefile
+   and `lake-manifest.json`. It never takes that list from the program or the build, whose code is the project's. It
+   hashes every one and looks for code that runs at build time (below) in the lakefile and the modules. A module it
+   cannot find, imports it cannot read, or an import with a name part in «» that is not a plain name
+   (`import «Proofs.B»`, which Lean reads from `Proofs.B.lean`), makes the proof NOT PINNED, and the pass names the
+   line. The list is the harness's reading of the import lines, not a record of what Lean read: a project written to
+   attack the check can make Lean read a file the list does not name (`10-limits.md`, About proofs, item 1).
 
-`run` prints the statement as Lean read it, with full names (`∀ (n : Nat), Evil.f n > 0` tells you which `f`), and
-the gate prints it in the pass. It also prints the `lake` and `lean` that ran, by real path and version line, and says
+`run` prints the statement as Lean prints it back, with full names (`∀ (n : Nat), Evil.f n > 0` tells you which `f`),
+and the gate prints it in the pass. It is printed with the context's own notation, so a context can make it read as
+something it does not mean (`infix:50 (priority := high) " = " => Ne` shows `n + 1 = n` for `n + 1 ≠ n`): it helps
+reading and checks nothing; the context files are what a person reads. It also prints the `lake` and `lean` that ran, by real path and version line, and says
 when they are not the version `lean-toolchain` asks for. The context files (the context modules and the project
-modules they import) must be tracked by Git; the pass and every report name them with their hashes. Every file the
+modules they import, as step 5 finds them) must be tracked by Git; the pass and every report name them with their
+hashes. Every file the
 proof rests on is recorded with its hash: when one changes, the gate fails the proof until you run it again.
 
 A context whose words come from a dependency package (a context module that is, or imports, a Mathlib module) is
@@ -115,8 +121,8 @@ report and every `gate` run says so. `harness lock --check` shows the change.
 
 Building Lean code runs code. A `run_cmd`, an `#eval`, an `initialize` block, an elaborator or a lakefile script runs
 with your rights, before and while the harness asks Lean, and can change what Lean reads. The harness cannot stop
-that, so it looks for it. In the lakefile and in the modules of step 5 above (found from their import lines, never
-from a list the build or the check printed), it looks (outside comments) for:
+that, so it looks for it. In the lakefile and in the modules of step 5 above (found from their import lines as the
+harness reads them, never from a list the build or the check printed), it looks (outside comments) for:
 
 1. in a module: `initialize`, `@[init]`, `run_cmd`, `run_elab`, `run_meta`, `run_tac`, `#eval`, `elab`,
    `elab_rules`, elaborator, tactic, delaborator and simproc attributes (`@[...]` or `attribute [...]`), `simproc`,
@@ -352,8 +358,8 @@ Mathlib. It assumes the harness is set up (`harness init`, `02-the-run.md`) and 
 
    `lake build` builds what the package's root module imports. The harness then copies the files of the revision,
    builds the proof module and the context modules there from source, whatever the root imports, and asks Lean
-   (above). It prints what Lean said, the statement as Lean read it, the `lake` and `lean` that ran, and the files
-   the proof rests on (found from their import lines). The context files must be added to Git (`git add`) before
+   (above). It prints what Lean said, the statement as Lean prints it back, the `lake` and `lean` that ran, and the files
+   the harness found from the import lines. The context files must be added to Git (`git add`) before
    this step.
 5. Then `harness gate`. A pass reads "Lean checked the meaning (...)". A theorem resting on `sorry` fails with
    `sorryAx`; one whose file changes what the statement means fails with both types printed. A project with
@@ -468,7 +474,9 @@ the settings, so changing one shows.
    those the contract lists. It does not promise that the context modules define the words as the claim needs: a
    person reads them in full (they could, for example, define `=` or `+` differently: a context module with
    `macro_rules | \`($a = $b) => \`(True)` makes a proof of `n + 1 = n` count, by design), and every gate report
-   names them (the pass also shows the statement as Lean read it: a context that redefines `=` shows `True`). It
+   names them (the pass also shows the statement as Lean prints it back, with the context's own notation: a context
+   that redefines `=` with `macro_rules` shows `True`, but one that changes how `=` is written can show `n + 1 = n` for
+   `n + 1 ≠ n`, so the shown form does not replace reading the context). It
    holds against a careless or corner-cutting author; it does not hold against a project that attacks the check
    while it is being built (see `10-limits.md`, "About proofs", item 1). Lean and Lake themselves are trusted.
 4. For every other engine (Verus, Kani, Dafny, TLA+, Bend, SMT, declared engines, `other`), the harness asks the
