@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { REPO, REV, baseContract, cli, gateInput, greenLedger, lenient, result, signed, tmp, tty, writeContract } from "./helpers.mjs";
+import { REPO, REV, baseContract, cli, failFirst, gateInput, greenLedger, lenient, result, signed, tmp, tty, writeContract } from "./helpers.mjs";
 import { decide } from "../skills/test-harness/scripts/lib/gate.mjs";
 import { canon } from "../skills/test-harness/scripts/lib/canon.mjs";
 import { attestedId, obligationHash, readAttested } from "../skills/test-harness/scripts/lib/attest.mjs";
@@ -883,6 +883,8 @@ test("AT1 (V2R-10, R7): a field the reader does not know, or a kind it does not 
   assert.match(p, /line 1 \(judgement C1\.h by Dana\): it has a field this file does not know: recorded_in_ci_really/);
   assert.match(p, /line 2 \(blessing C1\.h by Dana\): "blessing" is not a kind this file holds/);
   assert.match(p, /line 3 .*on: YYYY-MM-DD, a real date/);
+  writeFileSync(f, canon(att({ kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana", on: "2026-02-30" })) + "\n");
+  assert.match(readAttested(f).problems.join("\n"), /a real date/, "February 30th is not a day (mutant N18)");
   assert.match(p, /line 4 .*from_ledger/);
   const c = policyContract();
   const future = attFor(c, { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana", on: "2027-01-01" });
@@ -926,4 +928,103 @@ test("AT1 (R7): the schema of a line names exactly the fields the reader accepts
   const schema = JSON.parse(readFileSync(join(REPO, "skills", "test-harness", "schemas", "attested-record.schema.json"), "utf8"));
   assert.deepEqual(Object.keys(schema.properties).sort(), [...new Set([...COMMON_FIELDS, ...Object.values(KIND_FIELDS).flat()])].sort());
   assert.equal(schema.additionalProperties, false);
+});
+
+// ───────────────────────────────────────── the verifier's surviving mutants (verify2-records.md, section d), each held here
+
+test("AT1, AT6 (mutants M3, M4, M14, M18, M19, M22): the reader refuses a flake run made with --rev, runs that are not two at one revision (the same run twice is one), and a record without its target, a real verdict or its maker", () => {
+  const c = signed(baseContract());
+  const run = (/** @type {Record<string, unknown>} */ extra) => { const x = { ...result("C1.a"), prev: "", ...extra }; return { ...x, id: idOf(x) }; };
+  const flake = (/** @type {any[]} */ runs) => att({ kind: "flake", target: "C1.a", cases: [""], runs, by: "x", obligation_sha256: obligationHash(c, "C1.a") });
+  const dir = tmp();
+  const f = join(dir, "attested.jsonl");
+  const problems = (/** @type {Record<string, unknown>} */ r) => { writeFileSync(f, canon(r) + "\n"); return readAttested(f).problems.join("\n"); };
+  const a = run({ author: "1" });
+  const b = run({ author: "2", verdict: "fail" });
+  assert.equal(problems(flake([a, b])), "", "two runs at one revision: a good record");
+  assert.match(problems(flake([a, run({ author: "2", verdict: "fail", rev_override: true })])), /explicit --rev/, "M3");
+  assert.match(problems(flake([a, run({ author: "2", verdict: "fail", rev: "b".repeat(40) })])), /not two runs at one revision/, "M4");
+  assert.match(problems(flake([a, a])), /not two runs at one revision/, "M14: the same run twice is one run");
+  const j = { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana" };
+  assert.match(problems(att({ ...j, target: undefined })), /names no target/, "M18");
+  assert.match(problems(att({ ...j, verdict: "maybe" })), /verdict of pass or fail/, "M19");
+  assert.match(problems(att({ ...j, by: undefined })), /who made it/, "M22");
+  assert.match(problems(att({ ...j, by: "  " })), /who made it/, "M22: blank");
+});
+
+test("Q2, AT6 (mutants M13, M14): the runs of a flake record show the other cases of a quarantined obligation, and a run carried twice is counted once", async () => {
+  const { flakeEvidence } = await import("../skills/test-harness/scripts/lib/gate.mjs");
+  const c = signed(baseContract());
+  const run = (/** @type {Array<[string, string]>} */ cases, /** @type {string} */ who) => { const x = { ...result("C2.a", cases.some(([, s]) => s !== "pass") ? "fail" : "pass", { author: who, cases: cases.map(([name, status]) => ({ name, status })) }), prev: "" }; return { ...x, id: idOf(x) }; };
+  const r1 = run([["steady", "pass"], ["timing", "pass"]], "1");
+  const r2 = run([["steady", "pass"], ["timing", "fail"]], "2");
+  const flake = att({ kind: "flake", target: "C2.a", cases: ["timing"], runs: [r1, r2], by: "ana", reason: "t", obligation_sha256: obligationHash(c, "C2.a") });
+  // M14: the ledger holds the same runs the flake record carries: each is one run
+  const ev = flakeEvidence(/** @type {any} */ ([r1, r2, { ...flake, prev: "" }]), "C2.a");
+  assert.equal(ev.runs.length, 2);
+  // M13: at this code only the set-aside case ran; the flake record shows "steady" is a case of C2.a: it must run too
+  const q = [{ target: "C2.a", reason: "t", owner: "ana", expires: "2026-12-31", added: "2026-12-07", via: "terminal", cases: ["timing"] }];
+  const onlySetAside = result("C2.a", "fail", { cases: [{ name: "timing", status: "fail" }] });
+  const r = decide(gateInput({ contract: c, bodies: [...greenLedger().slice(0, 2), onlySetAside], attested: [flake], quarantine: q }));
+  assert.equal(ob(r, "C2.a").status, "fail");
+  assert.match(ob(r, "C2.a").detail, /Only the set-aside case\(s\) were recorded; did not run at this revision: steady/);
+});
+
+test("AT4, AT8 (mutants M10, M17): a waiver made for another contract is stale; a record naming no obligation or kept case of this contract is stale, with the reason", () => {
+  const c = signed(baseContract());
+  const w = att({ kind: "waiver", rev: REV, target: "C1.a", marker: "sorry", path: "P/A.lean", sha256: "5".repeat(64), reason: "r", by: "Ana", contract_sha256: "0".repeat(64) });
+  const ghost = attFor(c, { kind: "judgement", rev: REV, target: "C9.z", verdict: "pass", by: "Dana" });
+  const r = decide(gateInput({ contract: c, attested: [w, ghost] }));
+  const why = Object.fromEntries(r.attested.map((l) => [l.kind, `${l.status}: ${l.why}`]));
+  assert.match(why.waiver, /^stale: made for another version of the contract/, "M10");
+  assert.match(why.judgement, /^stale: names C9\.z, which is not an obligation or a kept case/, "M17");
+});
+
+test("AT3 (mutant M9): appending a record already in the file writes nothing; the file holds it once", async () => {
+  const { appendAttested } = await import("../skills/test-harness/scripts/lib/attest.mjs");
+  const f = join(tmp(), "attested.jsonl");
+  const body = { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana", via: "terminal", on: "2026-12-07", contract_sha256: HASH };
+  assert.equal(appendAttested(f, body).added, true);
+  assert.equal(appendAttested(f, body).added, false);
+  assert.equal(readFileSync(f, "utf8").trim().split("\n").length, 1);
+});
+
+test("FF1 (mutants N5b, N8b): a fail-first ledger record made for another contract does not count; run --fail-first of a command that passes records nothing", () => {
+  const cfg = lenient();
+  cfg.calibration.fail_first = "require";
+  const c = signed(baseContract());
+  const c2 = baseContract();
+  c2.claims[0].statement += " Really.";
+  const other = signed(c2);
+  // obligation_sha256 is C1.a's of the current contract; the contract hash is another version's
+  const ffs = ["C1.a", "C1.b", "C2.a"].map((t) => ({ ...failFirst(t), contract_sha256: contractHash(other) }));
+  assert.match(decide(gateInput({ contract: c, config: cfg, bodies: [...greenLedger(), ...ffs] })).failures.join("\n"), /never seen failing: C1\.a, C1\.b, C2\.a/);
+  const root = desk({ quarantine: false, judge: false });
+  const before = existsSync(join(root, ".harness", "attested.jsonl")) ? readFileSync(join(root, ".harness", "attested.jsonl"), "utf8") : "";
+  const ok = cli(root, ["run", "--fail-first", "--target", "C1.a", "--by", "agent", "--", process.execPath, "-e", "0"], DESK);
+  assert.equal(ok.code, 3);
+  assert.match(ok.err, /passed \(exit 0\): a fail-first run must fail on the old code/);
+  assert.equal(existsSync(join(root, ".harness", "attested.jsonl")) ? readFileSync(join(root, ".harness", "attested.jsonl"), "utf8") : "", before);
+});
+
+test("AT8 (mutant N10): a review at this revision is used; one for other code is stale", () => {
+  const c = policyContract();
+  const j = attFor(c, { kind: "judgement", rev: REV, target: "C1.h", verdict: "pass", by: "Dana" });
+  const here = attFor(c, { kind: "review", rev: REV, lens: "claim-coverage", score: 0.9, confidence: 1, reviewer: "Pat", by: "Pat" });
+  const there = attFor(c, { kind: "review", rev: "b".repeat(40), lens: "claim-coverage", score: 0.9, confidence: 1, reviewer: "Lee", by: "Lee" });
+  const r = decide(gateInput({ contract: c, attested: [j, here, there] }));
+  const st = Object.fromEntries(r.attested.map((l) => [l.id, l.status]));
+  assert.equal(st[here.id.slice(0, 12)], "used");
+  assert.equal(st[there.id.slice(0, 12)], "stale");
+});
+
+test("AT4 (mutant N16): flake evidence whose obligation hash is another obligation's is stale, even for this contract version", () => {
+  const c = signed(baseContract());
+  const runs = [result("C2.a", "pass"), result("C2.a", "fail")].map((b, i) => { const x = { ...b, author: `r${i}`, prev: "" }; return { ...x, id: idOf(x) }; });
+  const flake = attFor(c, { kind: "flake", target: "C2.a", cases: [""], runs, by: "ana", reason: "timing", obligation_sha256: obligationHash(c, "C1.a") });
+  const q = [{ target: "C2.a", reason: "timing", owner: "ana", expires: "2026-12-31", added: "2026-12-07", via: "terminal", cases: [""] }];
+  const r = decide(gateInput({ contract: c, attested: [flake], quarantine: q }));
+  assert.equal(r.attested[0].status, "stale");
+  assert.match(r.attested[0].why, /another statement of C2\.a/);
+  assert.equal(ob(r, "C2.a").status, "fail");
 });

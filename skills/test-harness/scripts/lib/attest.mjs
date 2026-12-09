@@ -75,6 +75,8 @@ function flakeIssue(r) {
   if (!Array.isArray(r.runs) || r.runs.length < 2) return "a flake record carries the two or more runs that disagree (runs)";
   /** @type {Map<string, number>} */
   const perRev = new Map();
+  /** @type {Set<string>} */
+  const ids = new Set();
   for (const x of r.runs) {
     if (x === null || typeof x !== "object" || Array.isArray(x)) return "a run in a flake record is not a record";
     const run = /** @type {Record<string, unknown>} */ (x);
@@ -82,6 +84,9 @@ function flakeIssue(r) {
     if (run.target !== r.target) return `a run in a flake record is about ${String(run.target)}, not ${String(r.target)}`;
     if (typeof run.id !== "string" || typeof run.prev !== "string" || idOf(run) !== run.id) return "a run in a flake record does not match its own id: it was edited after it was recorded";
     if (run.rev_override === true || typeof run.rev !== "string") return "a run in a flake record was made with an explicit --rev, which is not evidence of a flake";
+    // the same run carried twice is one run (M14's spelling in the reader)
+    if (ids.has(run.id)) continue;
+    ids.add(run.id);
     perRev.set(run.rev, (perRev.get(run.rev) ?? 0) + 1);
   }
   if (![...perRev.values()].some((n) => n >= 2)) return "the runs of a flake record are not two runs at one revision";
